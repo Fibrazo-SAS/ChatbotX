@@ -171,7 +171,7 @@ export const ContactBlock = ({
   }
 
   return (
-    <section className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card">
+    <section className="mx-4 mt-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card">
       <Collapsible defaultOpen>
         <CollapsibleTrigger className="group flex w-full cursor-pointer select-none items-center justify-between border-border border-b px-4 py-3 hover:bg-muted/35 dark:border-border dark:hover:bg-muted">
           <span className="font-bold text-foreground text-sm tracking-wide dark:text-foreground">
