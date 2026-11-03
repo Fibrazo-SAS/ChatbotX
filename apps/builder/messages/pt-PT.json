@@ -6101,7 +6101,11 @@
       "validated": "VALIDADO",
       "pending": "PENDENTE",
       "pendingChange": "Alteração pendente de validação: {value}",
-      "notValidated": "Não validado"
+      "notValidated": "Não validado",
+      "resend": "Reenviar validação",
+      "resending": "A reenviar…",
+      "resendSuccess": "Ligação de validação reenviada.",
+      "resendError": "Não foi possível reenviar a ligação de validação."
     },
     "contact": {
       "title": "Contato",

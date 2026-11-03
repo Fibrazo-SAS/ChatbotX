@@ -37,6 +37,7 @@ import {
   getSysbrazoAutodiagnostics,
   getSysbrazoNotes,
   getSysbrazoTickets,
+  resendSysbrazoContactValidation,
   startSysbrazoAutodiagnostic,
   updateSysbrazoNote,
 } from "../queries/sysbrazo-support.query"
@@ -78,7 +79,9 @@ import { sysbrazoNotesResponseSchema } from "../schema/sysbrazo-notes"
 import {
   sysbrazoAutodiagnosticsLookupSchema,
   sysbrazoAutodiagnosticTicketOutcomeSchema,
+  sysbrazoContactValidationFieldSchema,
   sysbrazoDiagnosticDetailSchema,
+  sysbrazoResendContactValidationResponseSchema,
   sysbrazoStartDiagnosticResponseSchema,
   sysbrazoTicketsLookupSchema,
 } from "../schema/sysbrazo-support"
@@ -593,6 +596,40 @@ export const contactsAuthenticatedAPI = {
         )
       }
       return await startSysbrazoAutodiagnostic({ workspaceId, contactId })
+    }),
+
+  resendSysbrazoContactValidationAuthenticatedAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/contacts/{contactId}/sysbrazo-contact-validation-resend",
+      summary: "Resend a pending contact validation from ChatbotX",
+      tags: ["Contacts"],
+    })
+    .input(
+      z.object({
+        workspaceId: z.string().min(1),
+        contactId: z.string().min(1),
+        field: sysbrazoContactValidationFieldSchema,
+      }),
+    )
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(sysbrazoResendContactValidationResponseSchema)
+    .handler(async ({ input }) => {
+      const { workspaceId, contactId, field } = input
+      await requireContactPermissionScope(workspaceId)
+      // Misma puerta operativa que las notas: superAdmin o viewClientNotes.
+      if (!(await canViewSysbrazoNotes(workspaceId))) {
+        throw new ChatbotXException(
+          "You do not have permission to resend contact validations",
+          "resendContactValidationDenied",
+          403,
+        )
+      }
+      return await resendSysbrazoContactValidation({
+        workspaceId,
+        contactId,
+        field,
+      })
     }),
 
   getSysbrazoTicketsAuthenticatedAPI: authorizedAPI

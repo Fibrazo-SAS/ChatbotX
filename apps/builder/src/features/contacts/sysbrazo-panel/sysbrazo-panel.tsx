@@ -8,6 +8,7 @@ import type {
   SysbrazoConversationLookupResponse,
   SysbrazoOnuStatus,
 } from "../schema/sysbrazo-client"
+import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
 import { AutodiagnosticBlock } from "./autodiagnostic-block"
 import { ContactBlock } from "./contact-block"
 import { IdentityBlock } from "./identity-block"
@@ -190,6 +191,32 @@ export const SysbrazoPanel = ({
     }
   }, [workspaceId, contactId, conversationId, loadOnu])
 
+  // Reenvío de validación de contacto (#15716): llama al endpoint de
+  // Sysbrazo y refresca el snapshot del cliente para que las píldoras
+  // reflejen el estado nuevo.
+  const handleResendContactValidation = useCallback(
+    async (field: SysbrazoContactValidationField) => {
+      try {
+        const result =
+          await client.contactsAPIs.resendSysbrazoContactValidationAuthenticatedAPI(
+            {
+              workspaceId,
+              contactId,
+              field,
+            },
+          )
+        if (result?.status !== "sent") {
+          return false
+        }
+        await load()
+        return true
+      } catch {
+        return false
+      }
+    },
+    [workspaceId, contactId, load],
+  )
+
   useEffect(() => {
     // Al cambiar de contacto/documento, descartar los datos del cliente
     // anterior de inmediato: nunca mostrar información stale mientras la
@@ -286,7 +313,10 @@ export const SysbrazoPanel = ({
         client={sysbrazoClient}
         lastInteractionAt={normalizedLastInteractionAt}
       />
-      <ContactBlock client={sysbrazoClient} />
+      <ContactBlock
+        client={sysbrazoClient}
+        onResend={handleResendContactValidation}
+      />
       <ServicesBlock baseUrl={data.lookup.baseUrl} client={sysbrazoClient} />
       <OnuBlock
         onRefresh={handleRefreshOnu}

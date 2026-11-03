@@ -13,14 +13,17 @@ import {
   CopyIcon,
   MailIcon,
   PhoneIcon,
+  RotateCwIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { useState } from "react"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 import type {
   SysbrazoClient,
   SysbrazoContactValidations,
 } from "../schema/sysbrazo-client"
+import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
 import { formatPhoneDisplay } from "./format"
 
 type ValidationStatus = "validated" | "pending" | "notValidated"
@@ -85,9 +88,18 @@ const ValidationPill = ({ status }: { status: ValidationStatus }) => {
  * con ícono + píldora de validación, abajo valor + copiar — separadas por
  * borde sutil. Estado de validación desde `contact_validations` de Sysbrazo.
  */
-export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
+export const ContactBlock = ({
+  client,
+  onResend,
+}: {
+  client: SysbrazoClient
+  /** Resends the pending validation; resolves true when the link went out. */
+  onResend: (field: SysbrazoContactValidationField) => Promise<boolean>
+}) => {
   const t = useTranslations("sysbrazoPanel")
   const [, copy] = useCopyToClipboard()
+  const [resendingField, setResendingField] =
+    useState<SysbrazoContactValidationField | null>(null)
 
   const rows: Array<{
     icon: typeof PhoneIcon
@@ -97,6 +109,7 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
     copyToast: string
     status: ValidationStatus
     pendingValue: string | null
+    field: SysbrazoContactValidationField
   }> = [
     {
       icon: PhoneIcon,
@@ -104,6 +117,7 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
       value: formatPhoneDisplay(client.primary_phone),
       copyValue: client.primary_phone?.trim() || null,
       copyToast: t("phoneCopied"),
+      field: "phone_number",
       // El principal refleja su estado de validación real: si Sysbrazo marca
       // el número actual como validado, muestra VALIDADO aunque exista un
       // cambio pendiente de validar (el pendiente es el NUEVO número).
@@ -122,6 +136,7 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
       value: formatPhoneDisplay(client.alt_phone),
       copyValue: client.alt_phone?.trim() || null,
       copyToast: t("phoneCopied"),
+      field: "phone_number_alt",
       status:
         client.contact_validations?.phone_number_alt?.status ?? "notValidated",
       pendingValue: resolvePendingValue(
@@ -134,6 +149,7 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
       value: client.email?.trim() ?? "",
       copyValue: client.email?.trim() || null,
       copyToast: t("emailCopied"),
+      field: "email",
       status: client.contact_validations?.email?.status ?? "notValidated",
       pendingValue: resolvePendingValue(client.contact_validations?.email),
     },
@@ -141,6 +157,17 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
 
   const handleCopy = (value: string, toastKey: string) => {
     copy(value.replace(/\s/g, "")).then(() => toast.success(toastKey))
+  }
+
+  const handleResend = async (field: SysbrazoContactValidationField) => {
+    setResendingField(field)
+    const sent = await onResend(field)
+    setResendingField(null)
+    if (sent) {
+      toast.success(t("validation.resendSuccess"))
+    } else {
+      toast.error(t("validation.resendError"))
+    }
   }
 
   return (
@@ -206,6 +233,22 @@ export const ContactBlock = ({ client }: { client: SysbrazoClient }) => {
                       })}
                     </span>
                   </p>
+                ) : null}
+                {row.status === "pending" ? (
+                  <button
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/35 px-3 py-1.5 font-medium text-[11px] text-foreground transition-colors hover:bg-muted disabled:opacity-60 dark:border-border dark:bg-muted dark:text-foreground"
+                    disabled={resendingField !== null}
+                    onClick={() => handleResend(row.field)}
+                    type="button"
+                  >
+                    <RotateCwIcon
+                      aria-hidden="true"
+                      className={`size-3 ${resendingField === row.field ? "animate-spin" : ""}`}
+                    />
+                    {resendingField === row.field
+                      ? t("validation.resending")
+                      : t("validation.resend")}
+                  </button>
                 ) : null}
               </div>
             ))}
