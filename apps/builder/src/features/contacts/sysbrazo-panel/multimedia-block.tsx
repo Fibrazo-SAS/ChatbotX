@@ -81,16 +81,6 @@ const resolveSenderLabelKey = (
 
 const isImage = (item: MultimediaItem) => item.attachment.fileType === "image"
 
-const getTimestamp = (value: Date | string): number => {
-  const timestamp = new Date(value).getTime()
-  return Number.isNaN(timestamp) ? 0 : timestamp
-}
-
-const inactiveContextMessageKey = {
-  expired: "multimedia.expired",
-  missing: "multimedia.missing",
-} as const
-
 const senderFilterMatches = (item: MultimediaItem, filter: SenderFilter) =>
   filter === "all" ||
   (filter === "client"
@@ -110,24 +100,21 @@ export const MultimediaBlock = ({
   workspaceId,
   contactId,
   conversationId,
-  onContextConfirmed,
 }: {
   workspaceId: string
   contactId: string
   conversationId: string
-  onContextConfirmed?: () => void
 }) => {
   const t = useTranslations("sysbrazoPanel")
   const tGlobal = useTranslations()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<Mode>("active")
   const [status, setStatus] = useState<Status>("loading")
-  const [isConfirming, setIsConfirming] = useState(false)
   const [items, setItems] = useState<MultimediaItem[]>([])
   const [counts, setCounts] = useState({ active: 0, deleted: 0 })
   const [contextStatus, setContextStatus] = useState<
-    "active" | "expired" | "missing"
-  >("active")
+    "active" | "expired" | "missing" | null
+  >(null)
   const [viewer, setViewer] = useState<{
     itemId: string
     url: string
@@ -159,29 +146,6 @@ export const MultimediaBlock = ({
       },
     },
   )
-  const messages = useChatStore((state) => state.messages)
-  const recentAttachmentIds = useMemo(() => {
-    const now = Date.now()
-    const cutoff = now - 24 * 60 * 60 * 1000
-    return [
-      ...new Set(
-        messages
-          .filter(
-            (message) =>
-              message.conversationId === conversationId &&
-              getTimestamp(message.createdAt) >= cutoff,
-          )
-          .flatMap((message) =>
-            (message.attachments ?? [])
-              .filter((attachment) => {
-                const createdAt = getTimestamp(attachment.createdAt)
-                return createdAt >= cutoff && createdAt <= now
-              })
-              .map((attachment) => attachment.id),
-          ),
-      ),
-    ]
-  }, [messages, conversationId])
   const latestAttachmentEventKey = useChatStore((state) => {
     const latest = state.messages.at(-1)
     return latest?.conversationId === conversationId &&
@@ -238,44 +202,6 @@ export const MultimediaBlock = ({
     },
     [workspaceId, contactId, conversationId, mode],
   )
-
-  const confirmContext = useCallback(async () => {
-    setIsConfirming(true)
-    try {
-      const result =
-        await client.contactsAPIs.confirmSysbrazoMultimediaContextAuthenticatedAPI(
-          {
-            workspaceId,
-            contactId,
-            conversationId,
-            attachmentIds: recentAttachmentIds,
-          },
-        )
-      if (!result.found) {
-        toast.error(t("multimedia.confirmNotFound"))
-        return
-      }
-      toast.success(
-        t("multimedia.confirmSuccess", {
-          count: result.associatedCount,
-        }),
-      )
-      await load()
-      onContextConfirmed?.()
-    } catch {
-      toast.error(t("multimedia.confirmError"))
-    } finally {
-      setIsConfirming(false)
-    }
-  }, [
-    workspaceId,
-    contactId,
-    conversationId,
-    recentAttachmentIds,
-    load,
-    onContextConfirmed,
-    t,
-  ])
 
   useEffect(() => {
     load().catch(() => undefined)
@@ -450,6 +376,14 @@ export const MultimediaBlock = ({
     [workspaceId, contactId, conversationId, load, t],
   )
 
+  // La card solo existe con el documento del cliente confirmado (#15468):
+  // sin contexto activo no se renderiza nada (la confirmación vive en la
+  // card "Confirmar documento" del panel). Mientras carga, tampoco aparece,
+  // para que nunca se muestre contenido de un cliente no confirmado.
+  if (contextStatus !== "active") {
+    return null
+  }
+
   return (
     <Collapsible
       className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card"
@@ -466,31 +400,6 @@ export const MultimediaBlock = ({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="bg-muted/35 px-4 pb-4 dark:bg-muted/50">
-        {contextStatus !== "active" && status === "ready" ? (
-          <div className="flex flex-col items-start gap-2 py-3">
-            <p className="text-muted-foreground text-xs dark:text-muted-foreground">
-              {t(inactiveContextMessageKey[contextStatus])}
-            </p>
-            <button
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground text-xs transition-colors hover:bg-primary/90 disabled:opacity-60"
-              disabled={isConfirming}
-              onClick={confirmContext}
-              type="button"
-            >
-              {isConfirming ? (
-                <Loader2Icon
-                  aria-hidden="true"
-                  className="size-3.5 animate-spin"
-                />
-              ) : null}
-              {t(
-                isConfirming
-                  ? "multimedia.confirming"
-                  : "multimedia.confirmDocument",
-              )}
-            </button>
-          </div>
-        ) : null}
         {contextStatus === "active" ? (
           <>
             <div className="space-y-4 py-5">

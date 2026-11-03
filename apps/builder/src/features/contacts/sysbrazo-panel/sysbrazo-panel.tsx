@@ -42,17 +42,7 @@ const NotRegisteredCard = () => {
   )
 }
 
-const InactiveContextCard = ({
-  workspaceId,
-  contactId,
-  conversationId,
-  onContextConfirmed,
-}: {
-  workspaceId: string
-  contactId: string
-  conversationId: string
-  onContextConfirmed: () => void
-}) => {
+const InactiveContextCard = () => {
   const t = useTranslations("sysbrazoPanel")
 
   return (
@@ -68,14 +58,6 @@ const InactiveContextCard = ({
         <p className="max-w-52 font-medium text-muted-foreground text-xs">
           {t("inactive.hint")}
         </p>
-      </div>
-      <div className="border-border border-t">
-        <MultimediaBlock
-          contactId={contactId}
-          conversationId={conversationId}
-          onContextConfirmed={onContextConfirmed}
-          workspaceId={workspaceId}
-        />
       </div>
     </div>
   )
@@ -292,14 +274,7 @@ export const SysbrazoPanel = ({
     return <NotRegisteredCard />
   }
   if (data.contextStatus !== "active") {
-    return (
-      <InactiveContextCard
-        contactId={contactId}
-        conversationId={conversationId}
-        onContextConfirmed={() => load().catch(() => undefined)}
-        workspaceId={workspaceId}
-      />
-    )
+    return <InactiveContextCard />
   }
   if (!data.lookup.found) {
     return <NotRegisteredCard />
@@ -330,7 +305,6 @@ export const SysbrazoPanel = ({
       <MultimediaBlock
         contactId={contactId}
         conversationId={conversationId}
-        onContextConfirmed={() => load().catch(() => undefined)}
         workspaceId={workspaceId}
       />
     </div>
