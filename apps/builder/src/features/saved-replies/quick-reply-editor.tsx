@@ -287,7 +287,7 @@ const QuickReplyEditor = ({
             shouldValidate: true,
           })
         }
-        placeholder="/atajo"
+        placeholder={t("quickReplies.shortcutPlaceholder")}
         value={form.watch("shortcut") ?? ""}
       />
 

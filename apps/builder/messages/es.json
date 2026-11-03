@@ -6288,6 +6288,8 @@
     "useInChatSent": "Respuesta enviada al cliente.",
     "useInChatPartial": "Se enviaron {sent} de {total} mensajes; los restantes no se enviaron.",
     "useInChatWindowClosed": "La conversación está fuera de la ventana de 24 horas; no se envió nada.",
-    "useInChatNoConversation": "Selecciona una conversación para usar la respuesta."
+    "useInChatNoConversation": "Selecciona una conversación para usar la respuesta.",
+    "extraText": "+ texto",
+    "shortcutPlaceholder": "atajo"
   }
 }

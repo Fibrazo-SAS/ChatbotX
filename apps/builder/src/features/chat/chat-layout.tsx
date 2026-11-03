@@ -128,7 +128,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
           <div className="flex items-center gap-1 border-b px-2">
             <Button
               className={cn(
-                "rounded-none border-transparent border-b-2 data-[active=true]:border-foreground",
+                "rounded-none border-transparent border-b-2 px-6 font-medium data-[active=true]:border-foreground data-[active=true]:bg-muted/60 data-[active=true]:font-semibold",
               )}
               data-active={activeTab === "chat"}
               onClick={() => setActiveTab("chat")}
@@ -139,7 +139,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
             </Button>
             <Button
               className={cn(
-                "rounded-none border-transparent border-b-2 data-[active=true]:border-foreground",
+                "rounded-none border-transparent border-b-2 px-6 font-medium data-[active=true]:border-foreground data-[active=true]:bg-muted/60 data-[active=true]:font-semibold",
               )}
               data-active={activeTab === "quickReplies"}
               onClick={() => setActiveTab("quickReplies")}

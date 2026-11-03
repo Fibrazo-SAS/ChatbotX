@@ -6,63 +6,42 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@chatbotx.io/ui/components/ui/popover"
-import { Loader2Icon, MessageSquareMoreIcon, PlusIcon } from "lucide-react"
+import {
+  Image as ImageIcon,
+  Loader2Icon,
+  MessageSquareMoreIcon,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useMemo, useState } from "react"
-import { useWorkspaceId } from "@/hooks/routing"
+import { useEffect, useState } from "react"
 import { useSavedReplyStore } from "./provider/saved-reply-store-context"
-import { SavedReplyCreateForm } from "./saved-reply-create-form"
-import { SavedReplyEditForm } from "./saved-reply-edit-form"
-import { SavedReplyItem } from "./saved-reply-item"
 import type { SavedReplyResource } from "./schema/resource"
+import { withSlashPrefix } from "./schema/resource"
 import { useSavedReplyInChat } from "./use-saved-reply-in-chat"
 
-type ViewState =
-  | { type: "list" }
-  | { type: "create" }
-  | { type: "edit"; item: SavedReplyResource }
-
+/**
+ * Compact send-only palette in the composer: pick a reply to send it to the
+ * active conversation. Creation, editing and deletion live in the
+ * "Respuestas rápidas" tab.
+ */
 const SavedReplyManage = () => {
   const t = useTranslations()
-  const workspaceId = useWorkspaceId()
   const { requestUseInChat, confirmUseDialog } = useSavedReplyInChat()
 
   const [open, setOpen] = useState(false)
-  const [view, setView] = useState<ViewState>({ type: "list" })
-  const {
-    savedReplies,
-    isLoading: isLoadingSavedReplies,
-    getAllSavedReplies,
-    deleteSavedReply: deleteSavedReplyFromStore,
-  } = useSavedReplyStore((state) => state)
-
-  const upsertSavedReply = useSavedReplyStore((state) => state.upsertSavedReply)
-
-  const editingSavedReply = useMemo(
-    () => (view.type === "edit" ? view.item : null),
-    [view],
+  const { savedReplies, isLoading, getAllSavedReplies } = useSavedReplyStore(
+    (state) => state,
   )
-
-  const onSelectSavedReply = (item: SavedReplyResource) => {
-    // Picking a reply from the bubble popover sends it straight to the
-    // active conversation.
-    requestUseInChat(item, { confirm: false })
-    setOpen(false)
-    setView({ type: "list" })
-  }
-
-  const onDeleteSavedReply = (id: string) => {
-    deleteSavedReplyFromStore(id)
-    if (editingSavedReply?.id === id) {
-      setView({ type: "list" })
-    }
-  }
 
   useEffect(() => {
     if (open) {
       getAllSavedReplies()
     }
   }, [open, getAllSavedReplies])
+
+  const onSelectSavedReply = (item: SavedReplyResource) => {
+    requestUseInChat(item, { confirm: false })
+    setOpen(false)
+  }
 
   return (
     <>
@@ -74,71 +53,47 @@ const SavedReplyManage = () => {
             </Button>
           }
         />
-        <PopoverContent align="end" className="w-100 p-0">
-          {view.type === "create" ? (
-            <SavedReplyCreateForm
-              onCancel={() => setView({ type: "list" })}
-              onSaved={upsertSavedReply}
-              workspaceId={workspaceId}
-            />
-          ) : null}
-          {view.type === "edit" && editingSavedReply ? (
-            <SavedReplyEditForm
-              editingSavedReply={editingSavedReply}
-              onCancel={() => setView({ type: "list" })}
-              onSaved={upsertSavedReply}
-              workspaceId={workspaceId}
-            />
-          ) : null}
+        <PopoverContent align="end" className="w-80 p-0">
+          <p className="border-b px-4 py-2.5 font-semibold text-sm">
+            {t("quickReplies.title")}
+          </p>
 
-          {view.type === "list" ? (
-            <div>
-              <div className="flex items-center justify-between border-b px-4 py-3">
-                <h3 className="font-semibold text-xl">
-                  {t("fields.savedReplies.label")}
-                </h3>
-                <Button
-                  onClick={() => setView({ type: "create" })}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <PlusIcon />
-                  {t("actions.addNew")}
-                </Button>
+          <div className="max-h-72 overflow-y-auto">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-6">
+                <Loader2Icon className="animate-spin" />
               </div>
+            ) : null}
 
-              <div className="max-h-75 overflow-y-auto">
-                {isLoadingSavedReplies ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2Icon className="animate-spin" />
-                  </div>
-                ) : null}
+            {!isLoading && savedReplies.length === 0 ? (
+              <p className="px-4 py-6 text-center text-muted-foreground text-xs">
+                {t("messages.noDataAvailable")}
+              </p>
+            ) : null}
 
-                {!isLoadingSavedReplies && savedReplies.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-muted-foreground text-sm">
-                    {t("messages.noDataAvailable")}
-                  </div>
-                ) : null}
-
-                {isLoadingSavedReplies
-                  ? null
-                  : savedReplies.map((item, index) => (
-                      <SavedReplyItem
-                        isLast={index === savedReplies.length - 1}
-                        item={item}
-                        key={item.id}
-                        onDeleteSuccess={onDeleteSavedReply}
-                        onEdit={(savedReply) =>
-                          setView({ type: "edit", item: savedReply })
-                        }
-                        onSelect={onSelectSavedReply}
-                        workspaceId={workspaceId}
-                      />
-                    ))}
-              </div>
-            </div>
-          ) : null}
+            {isLoading
+              ? null
+              : savedReplies.map((reply) => (
+                  <Button
+                    className="flex h-auto w-full items-center justify-start gap-2.5 rounded-none border-b px-4 py-2.5 text-start hover:bg-accent"
+                    key={reply.id}
+                    onClick={() => onSelectSavedReply(reply)}
+                    type="button"
+                    variant="ghost"
+                  >
+                    <span className="shrink-0 rounded bg-muted px-2 py-0.5 font-medium text-muted-foreground text-xs">
+                      {withSlashPrefix(reply.shortcut) ??
+                        t("quickReplies.noShortcut")}
+                    </span>
+                    <span className="wrap-break-word line-clamp-2 min-w-0 flex-1 whitespace-normal text-xs">
+                      {reply.text}
+                    </span>
+                    {reply.imageUrl ? (
+                      <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    ) : null}
+                  </Button>
+                ))}
+          </div>
         </PopoverContent>
       </Popover>
       {confirmUseDialog}

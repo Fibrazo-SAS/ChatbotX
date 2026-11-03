@@ -16,3 +16,12 @@ export const savedReplyResource = createSelectSchema(savedReplyModel, {
   updatedByName: z.string().nullable(),
 })
 export type SavedReplyResource = z.infer<typeof savedReplyResource>
+
+const LEADING_SLASHES_RE = /^\/+/
+
+/**
+ * Shortcut rendered with its leading "/", normalizing any extra "/" the user
+ * typed (a stored shortcut is expected to have none).
+ */
+export const withSlashPrefix = (shortcut?: string | null): string | null =>
+  shortcut ? `/${shortcut.replace(LEADING_SLASHES_RE, "")}` : null

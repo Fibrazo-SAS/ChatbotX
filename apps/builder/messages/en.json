@@ -6288,6 +6288,8 @@
     "useInChatSent": "Reply sent to the customer.",
     "useInChatPartial": "Sent {sent} of {total} messages; the rest were not sent.",
     "useInChatWindowClosed": "The conversation is outside the 24-hour window; nothing was sent.",
-    "useInChatNoConversation": "Select a conversation to use the reply."
+    "useInChatNoConversation": "Select a conversation to use the reply.",
+    "extraText": "+ text",
+    "shortcutPlaceholder": "shortcut"
   }
 }
