@@ -10,7 +10,15 @@ import {
   TableHeader,
   TableRow,
 } from "@chatbotx.io/ui/components/ui/table"
-import { Eye, Loader2Icon, Pencil, Plus, Search, Trash2 } from "lucide-react"
+import {
+  Eye,
+  Image as ImageIcon,
+  Loader2Icon,
+  Pencil,
+  Plus,
+  Trash2,
+  Zap,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useEffect, useMemo, useState } from "react"
@@ -23,6 +31,7 @@ import { QuickReplyDeleteDialog } from "./quick-reply-delete-dialog"
 import { QuickReplyEditor } from "./quick-reply-editor"
 import { QuickReplyPreviewDialog } from "./quick-reply-preview-dialog"
 import type { SavedReplyResource } from "./schema/resource"
+import { withSlashPrefix } from "./schema/resource"
 import { useSavedReplyInChat } from "./use-saved-reply-in-chat"
 
 type ViewState =
@@ -103,7 +112,9 @@ const QuickRepliesPanel = () => {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
       <div className="flex items-center justify-between border-b px-4 py-3">
-        <h2 className="font-semibold text-xl">{t("quickReplies.title")}</h2>
+        <h2 className="font-bold text-xl tracking-tight">
+          {t("quickReplies.title")}
+        </h2>
         <Button
           onClick={() => setView({ type: "create" })}
           size="sm"
@@ -115,15 +126,11 @@ const QuickRepliesPanel = () => {
       </div>
 
       <div className="border-b p-3">
-        <div className="relative">
-          <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="ps-9"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={`${t("actions.search")}...`}
-            value={search}
-          />
-        </div>
+        <Input
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={`${t("actions.search")}...`}
+          value={search}
+        />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -168,36 +175,60 @@ const QuickRepliesPanel = () => {
             <TableBody>
               {filteredSavedReplies.map((reply) => (
                 <TableRow key={reply.id}>
-                  <TableCell className="whitespace-nowrap font-semibold">
-                    {reply.shortcut
-                      ? `/${reply.shortcut}`
-                      : t("quickReplies.noShortcut")}
+                  <TableCell className="whitespace-nowrap">
+                    <span className="inline-block rounded bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                      {withSlashPrefix(reply.shortcut) ??
+                        t("quickReplies.noShortcut")}
+                    </span>
                   </TableCell>
                   <TableCell className="max-w-96">
-                    <p className="truncate">{reply.text}</p>
+                    <div className="flex items-center gap-2">
+                      <Zap
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-primary"
+                        fill="currentColor"
+                      />
+                      <span className="truncate">{reply.text}</span>
+                      {reply.secondText ? (
+                        <span className="ml-1 shrink-0 font-medium text-[11px] text-muted-foreground">
+                          {t("quickReplies.extraText")}
+                        </span>
+                      ) : null}
+                      {reply.imageUrl ? (
+                        <ImageIcon
+                          aria-hidden="true"
+                          className="ml-auto size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1.5">
                       <Button
+                        className="size-8 rounded bg-muted text-foreground hover:bg-accent"
                         onClick={() => setPreviewReply(reply)}
                         size="icon"
+                        title={t("actions.view")}
                         type="button"
                         variant="ghost"
                       >
                         <Eye />
                       </Button>
                       <Button
+                        className="size-8 rounded bg-primary/10 text-primary hover:bg-primary/15"
                         onClick={() => setView({ type: "edit", item: reply })}
                         size="icon"
+                        title={t("actions.edit")}
                         type="button"
                         variant="ghost"
                       >
                         <Pencil />
                       </Button>
                       <Button
-                        className="text-destructive"
+                        className="size-8 rounded bg-destructive/10 text-destructive hover:bg-destructive/15"
                         onClick={() => setDeletingReply(reply)}
                         size="icon"
+                        title={t("actions.delete")}
                         type="button"
                         variant="ghost"
                       >

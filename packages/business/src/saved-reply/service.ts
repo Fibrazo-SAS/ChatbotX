@@ -9,6 +9,15 @@ export const QUICK_REPLY_MAX_TEXT_LENGTH = 4096
 export const QUICK_REPLY_MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const QUICK_REPLY_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png"])
 
+const LEADING_SLASHES_RE = /^\/+/
+
+/**
+ * Shortcuts are stored without the leading "/" (the UI renders it), so a
+ * user typing "/atajo" never ends up with "//atajo".
+ */
+const normalizeShortcut = (shortcut?: string | null): string | null =>
+  shortcut?.trim().replace(LEADING_SLASHES_RE, "") || null
+
 export type SavedReplyContentInput = {
   shortcut?: string | null
   text: string
@@ -81,7 +90,7 @@ class SavedReplyService extends BaseService {
       .values({
         id: createId(),
         workspaceId: input.workspaceId,
-        shortcut: input.content.shortcut?.trim() || null,
+        shortcut: normalizeShortcut(input.content.shortcut),
         text: input.content.text,
         imagePath,
         secondText: input.content.secondText?.trim() || null,
@@ -121,7 +130,7 @@ class SavedReplyService extends BaseService {
     const [updatedSavedReply] = await db
       .update(savedReplyModel)
       .set({
-        shortcut: input.content.shortcut?.trim() || null,
+        shortcut: normalizeShortcut(input.content.shortcut),
         text: input.content.text,
         imagePath,
         secondText: input.content.secondText?.trim() || null,

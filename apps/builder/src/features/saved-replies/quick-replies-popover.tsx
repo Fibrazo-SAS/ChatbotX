@@ -18,6 +18,7 @@ import {
 } from "react"
 import { useSavedReplyStore } from "./provider/saved-reply-store-context"
 import type { SavedReplyResource } from "./schema/resource"
+import { withSlashPrefix } from "./schema/resource"
 import { useSavedReplyInChat } from "./use-saved-reply-in-chat"
 
 type SavedReplySlashPopoverProps = {
@@ -163,13 +164,13 @@ export const QuickRepliesPopover = ({
           side="top"
         >
           {isLoadingSavedReplies ? (
-            <div className="px-2 py-3 text-muted-foreground text-sm">
+            <div className="px-2 py-3 text-muted-foreground text-xs">
               {t("messages.loadingData")}
             </div>
           ) : null}
 
           {!isLoadingSavedReplies && filteredSavedReplies.length === 0 ? (
-            <div className="px-2 py-3 text-muted-foreground text-sm">
+            <div className="px-2 py-3 text-muted-foreground text-xs">
               {t("messages.noDataAvailable")}
             </div>
           ) : null}
@@ -178,7 +179,7 @@ export const QuickRepliesPopover = ({
             ? null
             : filteredSavedReplies.map((reply, index) => (
                 <Button
-                  className={`flex h-auto w-full flex-col items-start justify-between gap-3 rounded-none border-b px-4 py-3 text-start hover:bg-accent ${
+                  className={`flex h-auto w-full items-center justify-start gap-2.5 rounded-none border-b px-4 py-2.5 text-start ${
                     index === activeIndex ? "bg-accent" : "hover:bg-accent"
                   }`}
                   key={reply.id}
@@ -191,12 +192,13 @@ export const QuickRepliesPopover = ({
                   type="button"
                   variant="ghost"
                 >
-                  <p className="truncate font-semibold text-sm">
-                    {reply.shortcut}
-                  </p>
-                  <p className="wrap-break-word line-clamp-2 whitespace-normal text-muted-foreground text-xs">
+                  <span className="shrink-0 rounded bg-muted px-2 py-0.5 font-medium text-muted-foreground text-xs">
+                    {withSlashPrefix(reply.shortcut) ??
+                      t("quickReplies.noShortcut")}
+                  </span>
+                  <span className="wrap-break-word line-clamp-2 min-w-0 flex-1 whitespace-normal text-xs">
                     {reply.text}
-                  </p>
+                  </span>
                 </Button>
               ))}
         </PopoverContent>

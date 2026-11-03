@@ -13,6 +13,7 @@ import { Pencil, Send } from "lucide-react"
 import ImageNext from "next/image"
 import { useTranslations } from "next-intl"
 import type { SavedReplyResource } from "./schema/resource"
+import { withSlashPrefix } from "./schema/resource"
 
 type QuickReplyPreviewDialogProps = {
   open: boolean
@@ -38,9 +39,7 @@ const QuickReplyPreviewDialog = ({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {reply?.shortcut
-              ? `/${reply.shortcut}`
-              : t("quickReplies.noShortcut")}
+            {withSlashPrefix(reply?.shortcut) ?? t("quickReplies.noShortcut")}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {t("quickReplies.previewDescription")}
