@@ -249,3 +249,23 @@ export const sysbrazoTicketsLookupSchema = z.discriminatedUnion("found", [
   }),
 ])
 export type SysbrazoTicketsLookup = z.infer<typeof sysbrazoTicketsLookupSchema>
+
+// ── Reenvío de validación de contacto desde el panel (#15716) ──
+
+export const sysbrazoContactValidationFieldSchema = z.enum([
+  "phone_number",
+  "phone_number_alt",
+  "email",
+])
+export type SysbrazoContactValidationField = z.infer<
+  typeof sysbrazoContactValidationFieldSchema
+>
+
+export const sysbrazoResendContactValidationResponseSchema =
+  z.discriminatedUnion("status", [
+    z.object({ status: z.literal("sent") }),
+    z.object({ status: z.literal("error"), message: z.string() }),
+  ])
+export type SysbrazoResendContactValidationResponse = z.infer<
+  typeof sysbrazoResendContactValidationResponseSchema
+>

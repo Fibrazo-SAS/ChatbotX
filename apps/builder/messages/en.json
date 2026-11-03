@@ -6101,7 +6101,11 @@
       "validated": "VALIDATED",
       "pending": "PENDING",
       "pendingChange": "Pending change awaiting validation: {value}",
-      "notValidated": "Not validated"
+      "notValidated": "Not validated",
+      "resend": "Resend validation",
+      "resending": "Resending…",
+      "resendSuccess": "Validation link resent.",
+      "resendError": "The validation link could not be resent."
     },
     "contact": {
       "title": "Contact",

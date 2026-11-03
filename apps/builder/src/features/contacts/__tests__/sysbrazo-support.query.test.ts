@@ -25,6 +25,7 @@ const {
   getSysbrazoAutodiagnostics,
   getSysbrazoAutodiagnosticDetail,
   getSysbrazoTickets,
+  resendSysbrazoContactValidation,
   startSysbrazoAutodiagnostic,
 } = await import("../queries/sysbrazo-support.query")
 
@@ -336,5 +337,74 @@ describe("getSysbrazoTickets", () => {
     })
 
     expect(result).toEqual({ found: false })
+  })
+})
+
+describe("resendSysbrazoContactValidation", () => {
+  const field = "phone_number"
+
+  test("returns error when the contact is not a Sysbrazo client", async () => {
+    lookupMock.mockResolvedValue({ found: false })
+
+    const result = await resendSysbrazoContactValidation({
+      workspaceId: "ws_1",
+      contactId: "ct_1",
+      field,
+    })
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Contact not found in Sysbrazo",
+    })
+    expect(executeMock).not.toHaveBeenCalled()
+  })
+
+  test("posts to the contact-validation resend endpoint with the field", async () => {
+    executeMock.mockResolvedValue(okResult("{}"))
+
+    const result = await resendSysbrazoContactValidation({
+      workspaceId: "ws_1",
+      contactId: "ct_1",
+      field,
+    })
+
+    expect(result).toEqual({ status: "sent" })
+    expect(executeMock).toHaveBeenCalledOnce()
+    const [request] = executeMock.mock.calls[0]
+    expect(request).toMatchObject({
+      method: "POST",
+      url: "https://sysbrazo.example.com/api/botmaker/client/88213/contact-validation/resend",
+      body: {
+        bodyType: "json",
+        jsonBody: JSON.stringify({ field }),
+      },
+    })
+    expect(request.headers).toEqual(
+      expect.arrayContaining([
+        { key: "Authorization", value: "Basic dGVzdA==" },
+        { key: "Content-Type", value: "application/json" },
+      ]),
+    )
+  })
+
+  test("normalizes an upstream 4xx into an error with its message", async () => {
+    executeMock.mockResolvedValue({
+      ...okResult("{}"),
+      statusCode: 422,
+      responseBody: JSON.stringify({
+        message: "No hay una validación pendiente para este dato.",
+      }),
+    })
+
+    const result = await resendSysbrazoContactValidation({
+      workspaceId: "ws_1",
+      contactId: "ct_1",
+      field,
+    })
+
+    expect(result).toEqual({
+      status: "error",
+      message: "No hay una validación pendiente para este dato.",
+    })
   })
 })

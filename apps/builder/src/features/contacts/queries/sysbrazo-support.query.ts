@@ -5,10 +5,12 @@ import {
   type SysbrazoNotesResponse,
   sysbrazoNotesResponseSchema,
 } from "../schema/sysbrazo-notes"
+import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
 import {
   type SysbrazoAutodiagnosticsLookup,
   type SysbrazoAutodiagnosticTicketOutcome,
   type SysbrazoDiagnosticDetail,
+  type SysbrazoResendContactValidationResponse,
   type SysbrazoStartDiagnosticResponse,
   type SysbrazoTicketsLookup,
   sysbrazoAutodiagnosticsResponseSchema,
@@ -32,6 +34,7 @@ import {
  */
 
 const AUTODIAGNOSTICS_PATH = "/api/botmaker/client"
+const CONTACT_VALIDATION_RESEND_PATH = "/contact-validation/resend"
 const CREATE_AUTODIAGNOSTIC_TICKET_PATH = "/api/technical_support/create-ticket"
 const DEFAULT_PAGE = 1
 const DEFAULT_PER_PAGE = 3
@@ -467,4 +470,62 @@ export const updateSysbrazoNote = async ({
   })
 
   return result.item
+}
+
+/**
+ * Reenvía la validación pendiente de un dato de contacto (#15716). Misma
+ * semántica que las rutas web del admin de Sysbrazo: pendiente → reenvía el
+ * link; sin pendiente → inicia con el valor actual. Un 4xx del upstream se
+ * normaliza a `{ status: "error", message }` sin romper el panel.
+ */
+export const resendSysbrazoContactValidation = async ({
+  workspaceId,
+  contactId,
+  field,
+}: {
+  workspaceId: string
+  contactId: string
+  field: SysbrazoContactValidationField
+}): Promise<SysbrazoResendContactValidationResponse> => {
+  const context = await resolveSupportContext({ workspaceId, contactId })
+  if (!context) {
+    return { status: "error", message: "Contact not found in Sysbrazo" }
+  }
+
+  const headers = [...context.headers]
+  if (!headers.some((h) => h.key.toLowerCase() === "content-type")) {
+    headers.push({ key: "Content-Type", value: "application/json" })
+  }
+
+  const result = await externalRequestService.execute(
+    {
+      method: "POST",
+      url:
+        `${context.origin}${AUTODIAGNOSTICS_PATH}` +
+        `/${encodeURIComponent(context.clientId)}${CONTACT_VALIDATION_RESEND_PATH}`,
+      headers,
+      body: {
+        bodyType: "json",
+        jsonBody: JSON.stringify({ field }),
+      },
+    },
+    { workspaceId },
+  )
+
+  if (result.statusCode >= 400) {
+    let message = `Sysbrazo resend failed with status ${result.statusCode}`
+    try {
+      const parsed = JSON.parse(result.responseBody) as {
+        message?: string
+      }
+      if (parsed.message) {
+        message = parsed.message
+      }
+    } catch {
+      // keep the generic message
+    }
+    return { status: "error", message }
+  }
+
+  return { status: "sent" }
 }
