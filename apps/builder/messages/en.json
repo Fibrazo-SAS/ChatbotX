@@ -4957,7 +4957,25 @@
         "revoke": "Revoke platform super admin",
         "granted": "Platform super admin granted.",
         "revoked": "Platform super admin revoked."
-      }
+      },
+      "sysbrazoSynced": "Synced with Sysbrazo",
+      "detail": {
+        "back": "Back to users",
+        "lastSysbrazoSync": "Last Sysbrazo sync",
+        "neverSynced": "Never synced",
+        "invitationPending": "Invitation pending — password not set",
+        "workspacesTitle": "Workspaces and permissions",
+        "emptyWorkspaces": "This user is not a member of any workspace.",
+        "sysbrazoPanel": "Sysbrazo client panel",
+        "communityNote": "Permissions are managed automatically in the Community edition.",
+        "resendInvitation": "Resend invitation",
+        "resendInvitationSuccess": "Invitation re-sent — the previous link no longer works.",
+        "resendInvitationError": "Could not resend the invitation.",
+        "panelAccessGranted": "With access",
+        "panelAccessDenied": "No access",
+        "panelAccessHint": "The workspace super admin or at least one of these permissions grants access to the client panel."
+      },
+      "sysbrazoSyncedTooltip": "Managed by the Sysbrazo sync — name, email, username and phone are updated automatically. Last sync: {date}."
     },
     "workspaces": {
       "title": "Workspaces",

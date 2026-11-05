@@ -3415,7 +3415,7 @@
     "setPasswordTitle": "Set your password",
     "setPasswordDescription": "Welcome! Set a password below to activate your account. You'll sign in with this password from now on.",
     "setPasswordSuccess": "Password set successfully. You can now sign in.",
-    "setPasswordLinkInvalid": "This link is invalid or has expired. Contact your administrator to request a new one.",
+    "setPasswordLinkInvalid": "Este link é inválido ou expirou. Contacte o administrador para pedir um novo.",
     "signUpTitle": "Registar-se em {name}",
     "changePasswordTitle": "Alterar a palavra-passe",
     "changePasswordDescription": "Defina uma nova palavra-passe antes de continuar.",
@@ -4668,7 +4668,25 @@
         "revoke": "Revoke platform super admin",
         "granted": "Platform super admin granted.",
         "revoked": "Platform super admin revoked."
-      }
+      },
+      "sysbrazoSynced": "Sincronizado com o Sysbrazo",
+      "detail": {
+        "back": "Voltar a utilizadores",
+        "lastSysbrazoSync": "Última sincronização com o Sysbrazo",
+        "neverSynced": "Nunca sincronizado",
+        "invitationPending": "Convite pendente — senha ainda não definida",
+        "workspacesTitle": "Workspaces e permissões",
+        "emptyWorkspaces": "Este utilizador não é membro de nenhum workspace.",
+        "sysbrazoPanel": "Painel de cliente Sysbrazo",
+        "communityNote": "As permissões são geridas automaticamente na edição Community.",
+        "resendInvitation": "Reenviar convite",
+        "resendInvitationSuccess": "Convite reenviado — o link anterior já não funciona.",
+        "resendInvitationError": "Não foi possível reenviar o convite.",
+        "panelAccessGranted": "Com acesso",
+        "panelAccessDenied": "Sem acesso",
+        "panelAccessHint": "O super admin do workspace ou pelo menos uma destas permissões dá acesso ao painel de cliente."
+      },
+      "sysbrazoSyncedTooltip": "Gerido pela sincronização com o Sysbrazo — nome, email, username e telefone são atualizados automaticamente. Última sync: {date}."
     },
     "workspaces": {
       "title": "Workspaces",
