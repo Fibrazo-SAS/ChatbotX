@@ -1,4 +1,9 @@
-import { and, db, eq } from "@chatbotx.io/database/client"
+import {
+  and,
+  db,
+  eq,
+  isUniqueViolationError,
+} from "@chatbotx.io/database/client"
 import { sessionModel, userModel } from "@chatbotx.io/database/schema"
 import type { UserModel } from "@chatbotx.io/database/types"
 import { BaseService } from "../base.service"
@@ -88,19 +93,19 @@ class UserService extends BaseService {
   }): Promise<void> {
     if (!props.actorIsEnvAdmin) {
       throw forbiddenException(
-        "Only the platform admin account can grant or revoke platform super admin",
+        "Solo la cuenta administradora de la plataforma puede otorgar o quitar el super admin.",
       )
     }
     const user = await this.findByIdOrFail(props.userId)
     if (isSuperAdmin(user) && !props.value) {
       throw forbiddenException(
-        "The PLATFORM_ADMIN_EMAIL account cannot lose platform super admin",
+        "La cuenta administradora de la plataforma no puede perder el super admin.",
       )
     }
     const ownedTenant = await tenantService.findByOwner(user.id)
     if (props.value && ownedTenant?.status === "active") {
       throw forbiddenException(
-        "A reseller owner cannot be promoted to platform super admin",
+        "Un dueño de reseller con un tenant activo no puede ser promovido a super admin.",
       )
     }
 
@@ -133,6 +138,155 @@ class UserService extends BaseService {
       .update(userModel)
       .set({ deactivatedAt: null })
       .where(eq(userModel.id, userId))
+  }
+
+  /**
+   * Look up a platform user by email. Plain lookup is used deliberately:
+   * synced users and platform users both live in the root tenant for this
+   * flow and the unique index `User_email_tenant_key` guards the email.
+   */
+  async findByEmail(email: string): Promise<UserModel | undefined> {
+    return await db.query.userModel.findFirst({
+      where: { email: email.trim().toLowerCase() },
+    })
+  }
+
+  /**
+   * Sysbrazo user sync (ticket 15418): match by email and update in place;
+   * missing accounts are created unverified. Existing accounts keep every
+   * other field untouched (password, emailVerified, roles, workspaces,
+   * deactivatedAt). The caller sends the invitation email when `created`.
+   */
+  async upsertSyncedUser(input: {
+    email: string
+    name: string
+    username: string | null
+    phone: string | null
+  }): Promise<{ result: "created" | "updated"; user: UserModel }> {
+    const email = input.email.trim().toLowerCase()
+    const name = input.name.trim()
+    const username = input.username?.trim() || null
+    const phone = input.phone?.trim() || null
+    const existing = await this.findByEmail(email)
+
+    // Single stamp for every non-error sync path.
+    const stamp = { sysbrazoSyncedAt: new Date() }
+
+    if (existing) {
+      const [user] = await db
+        .update(userModel)
+        .set({ name, username, phone, ...stamp })
+        .where(eq(userModel.id, existing.id))
+        .returning()
+
+      return { result: "updated", user }
+    }
+
+    try {
+      const [user] = await db
+        .insert(userModel)
+        .values({
+          email,
+          name,
+          username,
+          phone,
+          emailVerified: false,
+          ...stamp,
+        })
+        .returning()
+
+      return { result: "created", user }
+    } catch (error) {
+      if (!isUniqueViolationError(error, "User_email_tenant_key")) {
+        throw error
+      }
+
+      const [user] = await db
+        .update(userModel)
+        .set({ name, username, phone, ...stamp })
+        .where(eq(userModel.email, email))
+        .returning()
+
+      return { result: "updated", user }
+    }
+  }
+
+  /**
+   * Stamp the account as successfully synced with Sysbrazo (ticket 15418).
+   * Used only by the sync paths — manual /admin actions must not touch it.
+   */
+  private async markSysbrazoSynced(userId: string): Promise<void> {
+    await db
+      .update(userModel)
+      .set({ sysbrazoSyncedAt: new Date() })
+      .where(eq(userModel.id, userId))
+  }
+
+  /**
+   * Sysbrazo deactivate sync: blocks new sessions (via the `session.create.before`
+   * hook) and deletes every existing session row. The env PLATFORM_ADMIN_EMAIL
+   * account is never deactivated from Sysbrazo — it is the platform recovery anchor.
+   */
+  async deactivateSyncedUser(
+    email: string,
+  ): Promise<
+    "deactivated" | "already_in_state" | "protected_user" | "user_not_found"
+  > {
+    const user = await this.findByEmail(email)
+    if (!user) {
+      return "user_not_found"
+    }
+    if (isSuperAdmin(user)) {
+      return "protected_user"
+    }
+    if (user.deactivatedAt) {
+      await this.markSysbrazoSynced(user.id)
+      return "already_in_state"
+    }
+
+    await this.deactivatePlatformUser(user.id)
+    await this.markSysbrazoSynced(user.id)
+    return "deactivated"
+  }
+
+  async reactivateSyncedUser(
+    email: string,
+  ): Promise<"reactivated" | "already_in_state" | "user_not_found"> {
+    const user = await this.findByEmail(email)
+    if (!user) {
+      return "user_not_found"
+    }
+    if (!user.deactivatedAt) {
+      await this.markSysbrazoSynced(user.id)
+      return "already_in_state"
+    }
+
+    await this.reactivatePlatformUser(user.id)
+    await this.markSysbrazoSynced(user.id)
+    return "reactivated"
+  }
+
+  /**
+   * Minimal lookup for the /admin/users/[id] resend-invitation action.
+   * Returns null when the user does not exist.
+   */
+  async findPlatformUserById(userId: string): Promise<{
+    id: string
+    email: string
+    name: string | null
+    onboardingCompletedAt: Date | null
+  } | null> {
+    const user = await db.query.userModel.findFirst({
+      where: { id: userId },
+      columns: {
+        id: true,
+        email: true,
+        name: true,
+        onboardingCompletedAt: true,
+      },
+    })
+
+    return user ?? null
   }
 
   /**

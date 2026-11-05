@@ -43,7 +43,7 @@ export const setPasswordAction = actionClient
         throw error
       }
       throw new ChatbotXException(
-        "Failed to set password",
+        "No se pudo definir la contraseña.",
         "setPasswordFailed",
         400,
       )

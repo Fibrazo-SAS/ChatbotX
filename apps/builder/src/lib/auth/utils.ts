@@ -16,7 +16,9 @@ import { auth } from "./auth"
 // the auth session (see `additionalFields.tenantId.returned = false` in
 // `@chatbotx.io/auth/server`), so the session-derived user never carries it.
 // The onboarding/token columns (ticket 15137) are internal and likewise never
-// leave better-auth's session payload.
+// leave better-auth's session payload. `username`/`phone` (ticket 15418) are
+// synced from Sysbrazo and are not part of the session either; neither is
+// `sysbrazoSyncedAt` (ticket 15418).
 export type SessionUser = Omit<
   UserModel,
   | "tenantId"
@@ -24,6 +26,9 @@ export type SessionUser = Omit<
   | "onboardingCompletedAt"
   | "passwordSetupTokenHash"
   | "passwordSetupTokenExpiresAt"
+  | "username"
+  | "phone"
+  | "sysbrazoSyncedAt"
 >
 
 export const getCurrentUserId = async (): Promise<string | null> => {
