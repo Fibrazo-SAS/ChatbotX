@@ -17,30 +17,30 @@ function buildDefaultMjml(subject: string, bodyMjml: string): string {
 }
 
 export const DEFAULT_SIGNUP_SUBJECT =
-  "Welcome to {{brandName}} — set your password"
+  "Bienvenido a {{brandName}} — creá tu contraseña"
 
-export const SIGNUP_BODY_MJML = `<mj-section padding="0 0 16px 0">
+export const SIGNUP_BODY_MJML = `<mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0 0 8px 0">Hi {{userName}},</mj-text>
+        <mj-text padding="0 0 8px 0">Hola {{userName}},</mj-text>
         <mj-text padding="0">
-          Your {{brandName}} account has been created. Click the button below
-          to verify your email address and set your password.
+          Tu cuenta de {{brandName}} fue creada. Hacé clic en el botón de abajo
+          para verificar tu correo y definir tu contraseña.
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-button href="{{verificationUrl}}" align="left">Verify email & set password</mj-button>
-        <mj-text padding="8px 0 0 0" font-size="13px" color="#888888">
-          Or use this link: <a href="{{verificationUrl}}" style="color:#3b82f6">{{verificationUrl}}</a>
+        <mj-button href="{{verificationUrl}}" align="left">Verificar correo y definir contraseña</mj-button>
+        <mj-text padding="8px 0 0 0" font-size="13px" color="#64756c">
+          O usá este link: <a href="{{verificationUrl}}" style="color:#278f63">{{verificationUrl}}</a>
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0" font-size="14px" color="#888888">
-          This link will expire in 24 hours and can only be used once.
-          If you didn't expect this email, you can safely ignore it.
+        <mj-text padding="0" font-size="14px" color="#64756c">
+          Este link vence en 24 horas y solo puede usarse una vez.
+          Si no esperabas este correo, podés ignorarlo con seguridad.
         </mj-text>
       </mj-column>
     </mj-section>`
@@ -50,30 +50,30 @@ export const DEFAULT_SIGNUP_TEMPLATE = buildDefaultMjml(
   SIGNUP_BODY_MJML,
 )
 
-export const DEFAULT_FORGOT_PASSWORD_SUBJECT = "Reset your password"
+export const DEFAULT_FORGOT_PASSWORD_SUBJECT = "Restablecer tu contraseña"
 
-export const FORGOT_PASSWORD_BODY_MJML = `<mj-section padding="0 0 16px 0">
+export const FORGOT_PASSWORD_BODY_MJML = `<mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0 0 8px 0">Hi {{userName}},</mj-text>
+        <mj-text padding="0 0 8px 0">Hola {{userName}},</mj-text>
         <mj-text padding="0">
-          We received a request to reset the password for your account.
-          Click the button below to set a new password.
+          Recibimos una solicitud para restablecer la contraseña de tu cuenta.
+          Hacé clic en el botón de abajo para crear una nueva contraseña.
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-button href="{{resetPasswordUrl}}" align="left">Reset Password</mj-button>
-        <mj-text padding="8px 0 0 0" font-size="13px" color="#888888">
-          Or use this link: <a href="{{resetPasswordUrl}}" style="color:#3b82f6">{{resetPasswordUrl}}</a>
+        <mj-button href="{{resetPasswordUrl}}" align="left">Restablecer contraseña</mj-button>
+        <mj-text padding="8px 0 0 0" font-size="13px" color="#64756c">
+          O usá este link: <a href="{{resetPasswordUrl}}" style="color:#278f63">{{resetPasswordUrl}}</a>
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0" font-size="14px" color="#888888">
-          This link will expire in 1 hour. If you didn't request a password reset,
-          you can safely ignore this email — your password won't be changed.
+        <mj-text padding="0" font-size="14px" color="#64756c">
+          Este link vence en 1 hora. Si no pediste restablecer tu contraseña,
+          podés ignorar este correo: tu contraseña no cambiará.
         </mj-text>
       </mj-column>
     </mj-section>`
@@ -83,29 +83,30 @@ export const DEFAULT_FORGOT_PASSWORD_TEMPLATE = buildDefaultMjml(
   FORGOT_PASSWORD_BODY_MJML,
 )
 
-export const DEFAULT_MAGIC_LINK_SUBJECT = "Sign in to {{brandName}}"
+export const DEFAULT_MAGIC_LINK_SUBJECT = "Ingresar a {{brandName}}"
 
-export const MAGIC_LINK_BODY_MJML = `<mj-section padding="0 0 16px 0">
+export const MAGIC_LINK_BODY_MJML = `<mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0 0 8px 0">Hi {{userName}},</mj-text>
+        <mj-text padding="0 0 8px 0">Hola {{userName}},</mj-text>
         <mj-text padding="0">
-          Click the button below to securely sign in to your {{brandName}} account.
-          This link will expire in 15 minutes and can only be used once.
+          Hacé clic en el botón de abajo para ingresar de forma segura a tu
+          cuenta de {{brandName}}. Este link vence en 15 minutos y solo puede
+          usarse una vez.
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-button href="{{magicUrl}}" align="left">Sign in to {{brandName}}</mj-button>
-        <mj-text padding="8px 0 0 0" font-size="13px" color="#888888">
-          Or use this link: <a href="{{magicUrl}}" style="color:#3b82f6">{{magicUrl}}</a>
+        <mj-button href="{{magicUrl}}" align="left">Ingresar a {{brandName}}</mj-button>
+        <mj-text padding="8px 0 0 0" font-size="13px" color="#64756c">
+          O usá este link: <a href="{{magicUrl}}" style="color:#278f63">{{magicUrl}}</a>
         </mj-text>
       </mj-column>
     </mj-section>
-    <mj-section padding="0 0 16px 0">
+    <mj-section padding="0 28px 16px 28px">
       <mj-column>
-        <mj-text padding="0" font-size="14px" color="#888888">
-          If you didn't request this, you can safely ignore this email.
+        <mj-text padding="0" font-size="14px" color="#64756c">
+          Si no pediste este correo, podés ignorarlo con seguridad.
         </mj-text>
       </mj-column>
     </mj-section>`

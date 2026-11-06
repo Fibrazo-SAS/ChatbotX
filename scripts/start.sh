@@ -14,6 +14,9 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."   # raíz del repo
 
+# Los logs del stack viven en /tmp/opencode; crearlo si no existe
+mkdir -p /tmp/opencode
+
 BUILD=0
 MODE="prod"
 STOP_ONLY=0
@@ -190,6 +193,31 @@ else
   echo "=== 5/6 Actualizar .env + webhook de Telegram ==="
   sed -i "s#^NEXT_PUBLIC_BROKER_URL=.*#NEXT_PUBLIC_BROKER_URL=${CHATBOTX_URL}#" .env
 
+  # Sysbrazo (Docker) sincroniza usuarios con este builder vía el endpoint
+  # internal. Con ngrok free el dominio rota en cada arranque, así que lo
+  # actualizamos igual que NEXT_PUBLIC_BROKER_URL. Sysbrazo corre con config
+  # cacheada: hace falta config:clear para que tome el .env nuevo.
+  SYSBRAZO_DIR="${SYSBRAZO_DIR:-../sysbrazo}"
+  SYSBRAZO_ENV="$SYSBRAZO_DIR/.env"
+  if [ -f "$SYSBRAZO_ENV" ]; then
+    if grep -q '^CHAT_FIBRAZO_BASE_URL=' "$SYSBRAZO_ENV"; then
+      sed -i "s#^CHAT_FIBRAZO_BASE_URL=.*#CHAT_FIBRAZO_BASE_URL=\"${CHATBOTX_URL}\"#" "$SYSBRAZO_ENV"
+    else
+      printf '\nCHAT_FIBRAZO_BASE_URL="%s"\n' "$CHATBOTX_URL" >> "$SYSBRAZO_ENV"
+    fi
+    if docker ps --format '{{.Names}}' | grep -qx 'sysbrazo-app'; then
+      if docker exec sysbrazo-app php artisan config:clear >/dev/null 2>&1; then
+        echo "Sysbrazo: CHAT_FIBRAZO_BASE_URL actualizada y config:clear OK"
+      else
+        echo "⚠ Sysbrazo: .env actualizado pero falló php artisan config:clear"
+      fi
+    else
+      echo "⚠ Sysbrazo: .env actualizado; corré 'php artisan config:clear' cuando levantes sysbrazo-app"
+    fi
+  else
+    echo "⚠ No encontré $SYSBRAZO_ENV — configurá CHAT_FIBRAZO_BASE_URL a mano"
+  fi
+
   BOT_TOKEN=$(docker exec chatbotx-postgres-1 psql -U chatbotx -d chatbotx -t -A \
     -c "SELECT auth->>'secretText' FROM \"IntegrationTelegram\" LIMIT 1;" 2>/dev/null)
   BOT_ID=$(docker exec chatbotx-postgres-1 psql -U chatbotx -d chatbotx -t -A \
@@ -211,11 +239,13 @@ if [ "$MODE" = "dev" ]; then
   nohup pnpm --filter builder dev > /tmp/opencode/builder-dev.log 2>&1 &
 elif [ "$BUILD" = "1" ] || [ ! -f apps/builder/.next/BUILD_ID ]; then
   echo "Build del builder (tarda unos minutos la primera vez)..."
-  # Keep a conservative heap and low priority. On this machine CPUs 0 and 2
-  # belong to different physical cores; 0 and 1 are SMT siblings.
+  # Heap 4096 (same as build-builder.mjs) and the 6 physical cores (odd
+  # CPUs are SMT siblings). With only CPUs 0,2 the PostCSS/Tailwind loader
+  # blew Turbopack's deadline ("deadline has elapsed") and the build died
+  # on globals.css. nice 19 keeps the build polite to the desktop.
   # Override for other machines: NEXT_BUILD_CPUS=... NEXT_BUILD_HEAP=... .
-  BUILD_HEAP="${NEXT_BUILD_HEAP:-2560}"
-  BUILD_CPUS="${NEXT_BUILD_CPUS:-0,2}"
+  BUILD_HEAP="${NEXT_BUILD_HEAP:-4096}"
+  BUILD_CPUS="${NEXT_BUILD_CPUS:-0,2,4,6,8,10}"
   if ! [[ "$BUILD_HEAP" =~ ^[1-9][0-9]*$ ]]; then
     echo "❌ NEXT_BUILD_HEAP debe ser un entero positivo en MB."
     exit 1

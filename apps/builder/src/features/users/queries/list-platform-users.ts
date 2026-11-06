@@ -53,6 +53,8 @@ export async function listPlatformUsers(
         createdAt: true,
         deactivatedAt: true,
         isPlatformSuperAdmin: true,
+        onboardingCompletedAt: true,
+        sysbrazoSyncedAt: true,
         tenantId: true,
       },
       with: {

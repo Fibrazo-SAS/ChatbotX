@@ -4668,7 +4668,25 @@
         "revoke": "Quitar super admin de plataforma",
         "granted": "Super admin de plataforma otorgado.",
         "revoked": "Super admin de plataforma revocado."
-      }
+      },
+      "sysbrazoSynced": "Sincronizado con Sysbrazo",
+      "detail": {
+        "back": "Volver a usuarios",
+        "lastSysbrazoSync": "Última sync con Sysbrazo",
+        "neverSynced": "Nunca sincronizado",
+        "invitationPending": "Invitación pendiente — nunca definió contraseña",
+        "workspacesTitle": "Workspaces y permisos",
+        "emptyWorkspaces": "Este usuario no pertenece a ningún workspace.",
+        "sysbrazoPanel": "Panel de cliente de Sysbrazo",
+        "communityNote": "Los permisos se gestionan automáticamente en la edición Community.",
+        "resendInvitation": "Reenviar invitación",
+        "resendInvitationSuccess": "Invitación reenviada — el link anterior ya no funciona.",
+        "resendInvitationError": "No se pudo reenviar la invitación.",
+        "panelAccessGranted": "Con acceso",
+        "panelAccessDenied": "Sin acceso",
+        "panelAccessHint": "El super admin del workspace o al menos uno de estos permisos da acceso al panel de cliente."
+      },
+      "sysbrazoSyncedTooltip": "Gestionado por la sincronización con Sysbrazo — nombre, email, username y teléfono se actualizan automáticamente. Última sync: {date}."
     },
     "workspaces": {
       "title": "Espacios de trabajo",

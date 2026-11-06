@@ -43,9 +43,15 @@ export const platformUserResource = z.object({
   id: z.string(),
   name: z.string().nullish(),
   email: z.string(),
+  username: z.string().nullish(),
+  phone: z.string().nullish(),
   image: z.string().nullish(),
   createdAt: z.date(),
   deactivatedAt: z.date().nullish(),
+  // Set when the set-password flow completes; null = invitation still pending.
+  onboardingCompletedAt: z.date().nullish(),
+  // Last successful Sysbrazo sync; null = never synced (ticket 15418).
+  sysbrazoSyncedAt: z.date().nullish(),
   tenantId: z.string(),
   isPlatformSuperAdmin: z.boolean(),
   // The PLATFORM_ADMIN_EMAIL anchor: its super admin comes from the env, can

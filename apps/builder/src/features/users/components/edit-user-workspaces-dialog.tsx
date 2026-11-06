@@ -20,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@chatbotx.io/ui/components/ui/select"
-import { Switch } from "@chatbotx.io/ui/components/ui/switch"
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -37,6 +36,7 @@ import { normalizeContactsPermissions } from "@/features/workspace-members/helpe
 import { removeUserMembershipAction } from "../actions/remove-user-membership.action"
 import { updateUserMembershipAction } from "../actions/update-user-membership.action"
 import type { PlatformUserResource } from "../schema/platform-user"
+import { PermissionsGroups } from "./permissions-groups"
 
 type EditUserWorkspacesDialogProps = {
   user: PlatformUserResource
@@ -50,21 +50,6 @@ type MembershipState = {
   role: "owner" | "agent"
   permissions: WorkspaceMemberPermissions
 }
-
-const PERMISSION_FIELDS = [
-  "analytics",
-  "flows",
-  "contacts",
-  "onlyAssignedContacts",
-  "emailAndPhone",
-  "broadcast",
-  "ecommerce",
-  // Permiso operativo del panel Sysbrazo (#15466): ejecutar autodiagnósticos.
-  "runAutodiagnostic",
-  // Variables globales (#15466): ver / gestionar, explícitos y separados.
-  "viewBotFields",
-  "manageBotFields",
-] as const
 
 const initialMemberships = (user: PlatformUserResource): MembershipState[] =>
   user.workspaceMembers.map((member) => ({
@@ -243,83 +228,30 @@ export function EditUserWorkspacesDialog({
 
                 {!isCommunity() &&
                   expandedWorkspaceId === membership.workspaceId && (
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md bg-muted/50 p-3">
-                      <p className="col-span-2 font-medium text-muted-foreground text-xs">
-                        {t("platformAdmin.users.editWorkspaces.permissions")}
-                      </p>
-                      {PERMISSION_FIELDS.map((field) => {
-                        // i18n-check t('fields.permissions.runAutodiagnostic')
+                    <PermissionsGroups
+                      onToggle={(field, checked) => {
                         // Acople contacts ↔ onlyAssigned (misma regla que el
                         // flujo normal): onlyAssigned solo aplica con contacts.
-                        const onToggle = (checked: boolean) => {
-                          const next = normalizeContactsPermissions({
-                            ...membership.permissions,
-                            [field]: checked,
-                          })
-                          setMemberships((current) =>
-                            current.map((item) =>
-                              item.workspaceId === membership.workspaceId
-                                ? { ...item, permissions: next }
-                                : item,
-                            ),
-                          )
-                          updateRole({
-                            userId: user.id,
-                            workspaceId: membership.workspaceId,
-                            role: membership.role,
-                            permissions: next,
-                          })
-                        }
-                        return (
-                          <div
-                            className="flex items-center gap-2 text-sm"
-                            key={field}
-                          >
-                            <Switch
-                              checked={membership.permissions[field]}
-                              onCheckedChange={onToggle}
-                            />
-                            <span
-                              className={
-                                membership.permissions.superAdmin
-                                  ? "opacity-50"
-                                  : ""
-                              }
-                            >
-                              {t(`fields.permissions.${field}`)}
-                            </span>
-                          </div>
+                        const next = normalizeContactsPermissions({
+                          ...membership.permissions,
+                          [field]: checked,
+                        })
+                        setMemberships((current) =>
+                          current.map((item) =>
+                            item.workspaceId === membership.workspaceId
+                              ? { ...item, permissions: next }
+                              : item,
+                          ),
                         )
-                      })}
-                      <div className="col-span-2 mt-1 flex items-center gap-2 border-t pt-2">
-                        {/* Super admin manda sobre los demás switches */}
-                        <Switch
-                          checked={membership.permissions.superAdmin}
-                          onCheckedChange={(checked) => {
-                            const next = normalizeContactsPermissions({
-                              ...membership.permissions,
-                              superAdmin: checked,
-                            })
-                            setMemberships((current) =>
-                              current.map((item) =>
-                                item.workspaceId === membership.workspaceId
-                                  ? { ...item, permissions: next }
-                                  : item,
-                              ),
-                            )
-                            updateRole({
-                              userId: user.id,
-                              workspaceId: membership.workspaceId,
-                              role: membership.role,
-                              permissions: next,
-                            })
-                          }}
-                        />
-                        <span className="font-medium text-sm">
-                          {t("fields.permissions.superAdmin")}
-                        </span>
-                      </div>
-                    </div>
+                        updateRole({
+                          userId: user.id,
+                          workspaceId: membership.workspaceId,
+                          role: membership.role,
+                          permissions: next,
+                        })
+                      }}
+                      permissions={membership.permissions}
+                    />
                   )}
               </div>
             ))

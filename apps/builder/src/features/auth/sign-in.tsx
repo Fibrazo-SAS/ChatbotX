@@ -38,11 +38,6 @@ export const SignInForm = ({
   const t = useTranslations()
   const { name, policyUrl, termsOfServiceUrl } = useTenantSettings()
   // Registro deshabilitado: solo por invitación del admin (ver ticket 14997).
-  // const searchParams = useSearchParams()
-  // const signUpHref = withCallbackUrlParam(
-  //   "/auth/sign-up",
-  //   searchParams.get("callbackURL"),
-  // )
   const [activeMethod, setActiveMethod] = useState<SignInMethod | null>(null)
   return (
     <div className="flex flex-col gap-6" {...props}>

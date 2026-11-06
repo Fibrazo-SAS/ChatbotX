@@ -29,6 +29,7 @@ import {
   UserCheckIcon,
   UserPlusIcon,
 } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { use, useMemo, useState } from "react"
@@ -47,6 +48,8 @@ import { EditUserWorkspacesDialog } from "./edit-user-workspaces-dialog"
 
 type PlatformUsersTableProps = {
   promises: Promise<[Awaited<ReturnType<typeof listPlatformUsers>>]>
+  /** True only for the ENV (PLATFORM_ADMIN_EMAIL) account — it alone may grant/revoke super admin. */
+  isEnvAdmin: boolean
 }
 
 function UserNameCell({
@@ -69,7 +72,10 @@ function UserNameCell({
   )
 }
 
-export function PlatformUsersTable({ promises }: PlatformUsersTableProps) {
+export function PlatformUsersTable({
+  promises,
+  isEnvAdmin,
+}: PlatformUsersTableProps) {
   const [{ data, pageCount }] = use(promises)
   const t = useTranslations()
   const [addWorkspaceUser, setAddWorkspaceUser] =
@@ -119,7 +125,39 @@ export function PlatformUsersTable({ promises }: PlatformUsersTableProps) {
         ),
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
-            <UserNameCell image={row.original.image} name={row.original.name} />
+            <Link
+              className="hover:underline"
+              href={`/admin/users/${row.original.id}`}
+            >
+              <UserNameCell
+                image={row.original.image}
+                name={row.original.name}
+              />
+            </Link>
+            {row.original.sysbrazoSyncedAt ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Badge
+                      className="border-primary bg-primary/10 font-normal text-primary"
+                      variant="outline"
+                    >
+                      {t("platformAdmin.users.sysbrazoSynced")}
+                    </Badge>
+                  }
+                />
+                <TooltipContent>
+                  <p>
+                    {t("platformAdmin.users.sysbrazoSyncedTooltip", {
+                      date: new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(row.original.sysbrazoSyncedAt)),
+                    })}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
             {row.original.deactivatedAt ? (
               <Badge variant="destructive">
                 {t("platformAdmin.users.deactivated")}
@@ -232,12 +270,13 @@ export function PlatformUsersTable({ promises }: PlatformUsersTableProps) {
                     {t("platformAdmin.users.addToWorkspace.button")}
                   </DropdownMenuItem>
                 )}
-                {/* Visible for every console user, but only the ENV admin
-                    can actually flip the flag (server-side guard with a
-                    clear error for promoted admins). Hidden for the ENV
-                    admin itself: its access comes from the environment and
-                    can never be revoked nor deactivated. */}
-                {!user.isEnvSuperAdmin && (
+                {/* Grant/revoke is reserved for the ENV (PLATFORM_ADMIN_EMAIL)
+                    account — the action re-checks on the server and rejects
+                    promoted super admins with a clear Spanish message. The
+                    item is hidden for them. Also hidden for the ENV admin
+                    itself: its access comes from the environment and can
+                    never be revoked nor deactivated. */}
+                {isEnvAdmin && !user.isEnvSuperAdmin && (
                   <DropdownMenuItem
                     onClick={() =>
                       setSuperAdmin({
@@ -291,7 +330,7 @@ export function PlatformUsersTable({ promises }: PlatformUsersTableProps) {
         enableHiding: false,
       },
     ],
-    [t, reactivate, setSuperAdmin],
+    [t, reactivate, setSuperAdmin, isEnvAdmin],
   )
 
   const { table } = useDataTable({

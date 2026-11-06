@@ -1,3 +1,4 @@
+import { isSuperAdmin } from "@chatbotx.io/business"
 import { Input } from "@chatbotx.io/ui/components/ui/input"
 import { getTranslations } from "next-intl/server"
 import { Suspense } from "react"
@@ -5,6 +6,7 @@ import { CreatePlatformUserDialog } from "@/features/users/components/create-pla
 import { PlatformUsersTable } from "@/features/users/components/platform-users-table"
 import { listPlatformUsers } from "@/features/users/queries/list-platform-users"
 import { getPlatformUsersSearchParamsCache } from "@/features/users/schema/platform-user"
+import { getCurrentUser } from "@/lib/auth/utils"
 
 /**
  * Platform user directory. Only reachable by the platform super admin — the
@@ -20,6 +22,11 @@ export default async function AdminUsersPage({
   const { page, perPage, keyword } = getPlatformUsersSearchParamsCache.parse(
     await searchParams,
   )
+  const user = await getCurrentUser()
+  // Only the ENV (PLATFORM_ADMIN_EMAIL) account may grant/revoke super
+  // admin; promoted super admins keep the read-only console. The table
+  // hides the action for them and the action re-checks on the server.
+  const isEnvAdmin = user ? isSuperAdmin(user) : false
 
   const promises = Promise.all([listPlatformUsers({ page, perPage, keyword })])
 
@@ -43,7 +50,7 @@ export default async function AdminUsersPage({
       </div>
 
       <Suspense>
-        <PlatformUsersTable promises={promises} />
+        <PlatformUsersTable isEnvAdmin={isEnvAdmin} promises={promises} />
       </Suspense>
     </div>
   )

@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "sysbrazoSyncedAt" timestamp(6) with time zone;

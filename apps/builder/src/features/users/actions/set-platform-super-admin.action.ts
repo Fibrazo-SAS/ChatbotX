@@ -1,6 +1,7 @@
 "use server"
 
 import { isSuperAdmin, userService } from "@chatbotx.io/business"
+import { ChatbotXException } from "@chatbotx.io/business/errors"
 import { z } from "zod"
 import { superAdminActionClient } from "@/lib/safe-action"
 
@@ -19,8 +20,10 @@ export const setPlatformSuperAdminAction = superAdminActionClient
   .inputSchema(setPlatformSuperAdminRequest)
   .action(async ({ ctx, parsedInput }) => {
     if (!isSuperAdmin(ctx.user)) {
-      throw new Error(
-        "Only the platform admin account can grant or revoke platform super admin",
+      throw new ChatbotXException(
+        "Solo la cuenta administradora de la plataforma puede otorgar o quitar el super admin.",
+        "platformAdminOnly",
+        403,
       )
     }
 

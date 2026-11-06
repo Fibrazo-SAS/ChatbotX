@@ -20,6 +20,12 @@ export const userModel = pgTable(
   {
     ...sharedColumns,
     name: text(),
+    // Synced from Sysbrazo (ticket 15418); not unique, never used for login.
+    username: text(),
+    phone: text(),
+    // Last successful Sysbrazo sync of this account (ticket 15418). NULL
+    // means the account was never touched by the Sysbrazo sync.
+    sysbrazoSyncedAt: timestamp(timestampConfig),
     email: text().notNull(),
     emailVerified: boolean().default(false).notNull(),
     image: text(),

@@ -358,7 +358,7 @@ const guardDeactivatedUserSession = async (
   })
   if (user?.deactivatedAt) {
     throw new APIError("FORBIDDEN", {
-      message: "This account has been deactivated by an administrator",
+      message: "Esta cuenta fue desactivada por un administrador",
     })
   }
 }
