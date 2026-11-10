@@ -4,7 +4,11 @@ import {
   eq,
   isUniqueViolationError,
 } from "@chatbotx.io/database/client"
-import { sessionModel, userModel } from "@chatbotx.io/database/schema"
+import {
+  ROOT_TENANT_ID,
+  sessionModel,
+  userModel,
+} from "@chatbotx.io/database/schema"
 import type { UserModel } from "@chatbotx.io/database/types"
 import { BaseService } from "../base.service"
 import { tenantService } from "../enterprise/tenant/service"
@@ -13,7 +17,7 @@ import {
   forbiddenException,
   notFoundException,
 } from "../errors"
-import { isSuperAdmin } from "./utils"
+import { isPlatformSuperAdmin, isSuperAdmin } from "./utils"
 
 class UserService extends BaseService {
   /**
@@ -35,6 +39,105 @@ class UserService extends BaseService {
       throw notFoundException("User not found")
     }
     return user
+  }
+
+  /** Permission reads deliberately bypass session snapshots and caches. */
+  async canViewAuthAudit(userId: string): Promise<boolean> {
+    const user = await db.query.userModel.findFirst({
+      where: { id: userId, tenantId: ROOT_TENANT_ID },
+      columns: {
+        email: true,
+        isPlatformSuperAdmin: true,
+        authAuditView: true,
+        deactivatedAt: true,
+      },
+    })
+    return Boolean(
+      user &&
+        !user.deactivatedAt &&
+        (isPlatformSuperAdmin(user) || user.authAuditView),
+    )
+  }
+
+  /** Console administration is separate from viewing audit records. */
+  async canManageAuthAuditPermissions(userId: string): Promise<boolean> {
+    const user = await db.query.userModel.findFirst({
+      where: { id: userId, tenantId: ROOT_TENANT_ID },
+      columns: {
+        email: true,
+        isPlatformSuperAdmin: true,
+        deactivatedAt: true,
+      },
+    })
+    return Boolean(user && !user.deactivatedAt && isPlatformSuperAdmin(user))
+  }
+
+  /** Export permission alone must never expose records. */
+  async canExportAuthAudit(userId: string): Promise<boolean> {
+    const user = await db.query.userModel.findFirst({
+      where: { id: userId, tenantId: ROOT_TENANT_ID },
+      columns: {
+        email: true,
+        isPlatformSuperAdmin: true,
+        authAuditView: true,
+        authAuditExport: true,
+        deactivatedAt: true,
+      },
+    })
+    return Boolean(
+      user &&
+        !user.deactivatedAt &&
+        (isPlatformSuperAdmin(user) ||
+          (user.authAuditView && user.authAuditExport)),
+    )
+  }
+
+  async updateAuthAuditPermissions(props: {
+    actorId: string
+    userId: string
+    authAuditView?: boolean
+    authAuditExport?: boolean
+  }): Promise<void> {
+    const actor = await db.query.userModel.findFirst({
+      where: { id: props.actorId, tenantId: ROOT_TENANT_ID },
+      columns: {
+        email: true,
+        isPlatformSuperAdmin: true,
+        deactivatedAt: true,
+      },
+    })
+    if (!actor || actor.deactivatedAt || !isPlatformSuperAdmin(actor)) {
+      throw forbiddenException("Acceso no autorizado")
+    }
+    const target = await db.query.userModel.findFirst({
+      where: { id: props.userId, tenantId: ROOT_TENANT_ID },
+      columns: { id: true },
+    })
+    if (!target) {
+      throw notFoundException("User not found")
+    }
+    if (
+      props.authAuditView === undefined &&
+      props.authAuditExport === undefined
+    ) {
+      return
+    }
+    await db
+      .update(userModel)
+      .set({
+        ...(props.authAuditView === undefined
+          ? {}
+          : { authAuditView: props.authAuditView }),
+        ...(props.authAuditExport === undefined
+          ? {}
+          : { authAuditExport: props.authAuditExport }),
+      })
+      .where(
+        and(
+          eq(userModel.id, props.userId),
+          eq(userModel.tenantId, ROOT_TENANT_ID),
+        ),
+      )
   }
 
   /**
@@ -141,13 +244,11 @@ class UserService extends BaseService {
   }
 
   /**
-   * Look up a platform user by email. Plain lookup is used deliberately:
-   * synced users and platform users both live in the root tenant for this
-   * flow and the unique index `User_email_tenant_key` guards the email.
+   * Sysbrazo sync is platform-only. The same email may exist in reseller tenants.
    */
   async findByEmail(email: string): Promise<UserModel | undefined> {
     return await db.query.userModel.findFirst({
-      where: { email: email.trim().toLowerCase() },
+      where: { email: email.trim().toLowerCase(), tenantId: ROOT_TENANT_ID },
     })
   }
 
@@ -204,7 +305,12 @@ class UserService extends BaseService {
       const [user] = await db
         .update(userModel)
         .set({ name, username, phone, ...stamp })
-        .where(eq(userModel.email, email))
+        .where(
+          and(
+            eq(userModel.email, email),
+            eq(userModel.tenantId, ROOT_TENANT_ID),
+          ),
+        )
         .returning()
 
       return { result: "updated", user }

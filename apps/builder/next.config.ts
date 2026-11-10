@@ -48,6 +48,7 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
+    authInterrupts: true,
     serverActions: {
       bodySizeLimit: "20mb",
     },

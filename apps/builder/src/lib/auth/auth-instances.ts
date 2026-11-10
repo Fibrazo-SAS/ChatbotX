@@ -17,6 +17,7 @@ import type { CredentialType } from "@chatbotx.io/database/partials"
 import { ROOT_TENANT_ID } from "@chatbotx.io/database/schema"
 import { isCommunity } from "@/env"
 import { getBrokerOrigin } from "@/lib/oauth-broker"
+import { recordAuthAuditEvent } from "./auth-audit-origin"
 import { onUserCreated } from "./on-user-created"
 import {
   FACEBOOK_SSO_SCOPES,
@@ -111,6 +112,7 @@ function getAuthForCredential(
     socialCredentials: { [provider]: credential },
     socialRedirectOrigin: redirectOrigin,
     onUserCreated,
+    onAuthAuditEvent: recordAuthAuditEvent,
     // Facebook SSO requests the same Messenger-grade scopes as the channel
     // connect flow (so the token can later be reused to list Pages) and
     // upgrades the short-lived token it gets into a long-lived one before

@@ -57,9 +57,22 @@ export const platformUserResource = z.object({
   // The PLATFORM_ADMIN_EMAIL anchor: its super admin comes from the env, can
   // never be revoked nor deactivated — the UI hides grant/revoke for it.
   isEnvSuperAdmin: z.boolean(),
+  authAuditView: z.boolean().optional(),
+  authAuditExport: z.boolean().optional(),
   workspaceMembers: z.array(platformUserWorkspaceMemberResource),
 })
 export type PlatformUserResource = z.infer<typeof platformUserResource>
+
+export const updateAuthAuditPermissionsRequest = z
+  .object({
+    userId: z.string().min(1),
+    authAuditView: z.boolean().optional(),
+    authAuditExport: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.authAuditView !== undefined || value.authAuditExport !== undefined,
+  )
 
 export const listPlatformUsersResponse = z.object({
   data: z.array(platformUserResource),

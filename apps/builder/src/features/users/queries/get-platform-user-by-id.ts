@@ -1,7 +1,13 @@
 "use server"
 
-import { isPlatformSuperAdmin, isSuperAdmin } from "@chatbotx.io/business"
+import {
+  isPlatformSuperAdmin,
+  isSuperAdmin,
+  userService,
+} from "@chatbotx.io/business"
 import { db } from "@chatbotx.io/database/client"
+import { forbidden } from "next/navigation"
+import { getCurrentUserId } from "@/lib/auth/utils"
 import type { PlatformUserResource } from "../schema/platform-user"
 
 /**
@@ -12,6 +18,12 @@ import type { PlatformUserResource } from "../schema/platform-user"
 export async function getPlatformUserById(
   id: string,
 ): Promise<PlatformUserResource | null> {
+  const actorId = await getCurrentUserId()
+  if (
+    !(actorId && (await userService.canManageAuthAuditPermissions(actorId)))
+  ) {
+    forbidden()
+  }
   const user = await db.query.userModel.findFirst({
     where: { id },
     columns: {
@@ -26,6 +38,8 @@ export async function getPlatformUserById(
       onboardingCompletedAt: true,
       sysbrazoSyncedAt: true,
       isPlatformSuperAdmin: true,
+      authAuditView: true,
+      authAuditExport: true,
       tenantId: true,
     },
     with: {

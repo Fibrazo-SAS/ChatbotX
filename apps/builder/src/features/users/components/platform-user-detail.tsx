@@ -17,6 +17,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import type { ReactNode } from "react"
 import type { PlatformUserResource } from "../schema/platform-user"
+import { AuthAuditPermissions } from "./auth-audit-permissions"
 import { ResendInvitationButton } from "./resend-invitation-button"
 import { WorkspaceMembershipCard } from "./workspace-membership-card"
 
@@ -136,6 +137,15 @@ export function PlatformUserDetail({ user }: { user: PlatformUserResource }) {
               }
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("auditoria.permissions.title")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AuthAuditPermissions user={user} />
         </CardContent>
       </Card>
 

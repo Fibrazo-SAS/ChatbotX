@@ -1,4 +1,77 @@
 {
+  "auditoria": {
+    "title": "Authentication audit",
+    "unauthorized": "Acceso no autorizado",
+    "consult": "Search",
+    "exportCsv": "Export CSV",
+    "exportQueued": "The CSV will be sent to your email.",
+    "exportError": "Could not request the export.",
+    "loadError": "Could not load audit records.",
+    "invalidRange": "The start date must not be after the end date.",
+    "noResults": "No results",
+    "previous": "Previous",
+    "next": "Next",
+    "permissions": {
+      "title": "Authentication audit permissions",
+      "view": "View audit records",
+      "export": "Export audit records",
+      "exportHint": "Export requires view permission as well.",
+      "adminHint": "Platform super admins have both permissions automatically.",
+      "saved": "Permissions updated.",
+      "saveError": "Could not update permissions."
+    },
+    "filters": {
+      "user": "User",
+      "from": "From (local time)",
+      "to": "To (local time)",
+      "country": "Country",
+      "event": "Event",
+      "result": "Result",
+      "reason": "Reason",
+      "method": "Method",
+      "ipAddress": "IP address",
+      "all": "All"
+    },
+    "columns": {
+      "date": "Date and time",
+      "country": "Country",
+      "user": "User",
+      "method": "Method / channel",
+      "target": "Affected user",
+      "event": "Event",
+      "result": "Result",
+      "reason": "Reason",
+      "ipAddress": "IP",
+      "device": "Browser / device"
+    },
+    "countries": { "co": "Colombia", "ar": "Argentina", "unknown": "Unknown" },
+    "results": { "success": "Success", "rejected": "Rejected" },
+    "methods": {
+      "google": "Google",
+      "email": "Email",
+      "access_link": "Access link"
+    },
+    "channels": { "email": "Email", "phone": "Phone", "whatsapp": "WhatsApp" },
+    "events": {
+      "sign_in_success": "Sign-in successful",
+      "sign_in_rejected": "Sign-in rejected",
+      "email_magic_link_requested": "Email link requested",
+      "email_magic_link_used": "Email link used",
+      "sign_out": "Sign-out",
+      "sign_out_inactivity": "Inactivity sign-out",
+      "access_link_requested": "Access link requested",
+      "access_link_used": "Access link used",
+      "access_link_expired": "Access link expired",
+      "password_reset_requested": "Password reset requested",
+      "password_reset_completed": "Password reset completed",
+      "password_reset_failed": "Password reset failed",
+      "account_locked": "Account locked",
+      "account_unlocked": "Account unlocked",
+      "user_deactivated": "User deactivated",
+      "recaptcha_disabled": "reCAPTCHA disabled",
+      "recaptcha_enabled": "reCAPTCHA enabled"
+    }
+  },
   "actions": {
     "copy": "Copy",
     "copyUrl": "Copy URL",

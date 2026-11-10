@@ -1,4 +1,85 @@
 {
+  "auditoria": {
+    "title": "Auditoría",
+    "unauthorized": "Acceso no autorizado",
+    "consult": "Consultar",
+    "exportCsv": "Exportar CSV",
+    "exportQueued": "Recibirás el archivo CSV por correo electrónico.",
+    "exportError": "No se pudo solicitar la exportación.",
+    "loadError": "No se pudieron cargar los registros de auditoría.",
+    "invalidRange": "La fecha inicial no puede ser posterior a la final.",
+    "noResults": "Sin resultados",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "permissions": {
+      "title": "Permisos de auditoría de autenticación",
+      "view": "Consultar registros",
+      "export": "Exportar registros",
+      "exportHint": "Para exportar también se necesita el permiso de consulta.",
+      "adminHint": "Los superadministradores de plataforma tienen ambos permisos automáticamente.",
+      "saved": "Permisos actualizados.",
+      "saveError": "No se pudieron actualizar los permisos."
+    },
+    "filters": {
+      "user": "Usuario",
+      "from": "Desde (hora local)",
+      "to": "Hasta (hora local)",
+      "country": "País",
+      "event": "Evento",
+      "result": "Resultado",
+      "reason": "Motivo",
+      "method": "Método",
+      "ipAddress": "IP",
+      "all": "Todos"
+    },
+    "columns": {
+      "date": "Fecha y hora",
+      "country": "País",
+      "user": "Usuario",
+      "method": "Método / canal",
+      "target": "Usuario afectado",
+      "event": "Evento",
+      "result": "Resultado",
+      "reason": "Motivo",
+      "ipAddress": "IP",
+      "device": "Navegador / dispositivo"
+    },
+    "countries": {
+      "co": "Colombia",
+      "ar": "Argentina",
+      "unknown": "Desconocido"
+    },
+    "results": { "success": "Exitoso", "rejected": "Rechazado" },
+    "methods": {
+      "google": "Google",
+      "email": "Correo",
+      "access_link": "Enlace de acceso"
+    },
+    "channels": {
+      "email": "Correo",
+      "phone": "Teléfono",
+      "whatsapp": "WhatsApp"
+    },
+    "events": {
+      "sign_in_success": "Inicio de sesión exitoso",
+      "sign_in_rejected": "Inicio de sesión rechazado",
+      "email_magic_link_requested": "Enlace por correo solicitado",
+      "email_magic_link_used": "Enlace por correo utilizado",
+      "sign_out": "Cierre de sesión",
+      "sign_out_inactivity": "Cierre por inactividad",
+      "access_link_requested": "Enlace de acceso solicitado",
+      "access_link_used": "Enlace de acceso utilizado",
+      "access_link_expired": "Enlace de acceso vencido",
+      "password_reset_requested": "Restablecimiento solicitado",
+      "password_reset_completed": "Contraseña restablecida",
+      "password_reset_failed": "Restablecimiento fallido",
+      "account_locked": "Cuenta bloqueada",
+      "account_unlocked": "Cuenta desbloqueada",
+      "user_deactivated": "Usuario desactivado",
+      "recaptcha_disabled": "reCAPTCHA desactivado",
+      "recaptcha_enabled": "reCAPTCHA activado"
+    }
+  },
   "actions": {
     "retry": "Reintentar",
     "copy": "Copiar",

@@ -41,6 +41,8 @@ Responses (all JSON):
 | 409 | `{ ok: false, error: "protected_user" }` | Target is the env `PLATFORM_ADMIN_EMAIL` anchor account |
 | 500 | `{ ok: false, error: "invite_failed"\|"internal" }` | Invitation could not be sent (account rolled back) or unexpected error |
 
+For `deactivate`, the request may also carry an `actor` object: `name` and `email` are required within it; `occurredAt` (ISO date-time with offset), `ipAddress` (valid IPv4/IPv6), `country` (`co`, `ar`, `unknown`), and `userAgent` are optional. Older clients can omit `actor`. Only a transition returning `deactivated` creates an `AuthAuditLog` entry; retries returning `already_in_state` do not. These origin fields must come from the administrator's original request in Sysbrazo, not from the server-to-server request; updating the Sysbrazo sender is a separate change. See `docs/context/auth/auth-audit.md`.
+
 Internals: invitation mail uses the same `requestPasswordSetup` pipeline as `/admin/users` (branded per platform tenant, single-use 24 h). Re-syncing an existing account never re-sends the invitation. On create-race (concurrent syncs for the same email) the unique tenant index protects consistency and the loser degrades to `updated`.
 
 ## Configuration (per deployment, dev/prod pairing)

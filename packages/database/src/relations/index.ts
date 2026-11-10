@@ -22,6 +22,7 @@ import { appointmentCalendarRelations } from "./appointment-calendar"
 import { appointmentReminderDispatchRelations } from "./appointment-reminder-dispatch"
 import { attachmentRelations } from "./attachment"
 import { accountRelations } from "./auth-account"
+import { authAuditLogRelations } from "./auth-audit"
 import { invitationRelations } from "./auth-invitation"
 import { sessionRelations } from "./auth-session"
 import { automatedResponseRelations } from "./automated-response"
@@ -208,6 +209,7 @@ export const relations = {
   ...fbCommentAutomationRelations,
   ...fbCommentAutomationReplyRelations,
   ...auditLogRelations,
+  ...authAuditLogRelations,
   ...sessionRelations,
   ...spreadsheetRelations,
   ...sysbrazoClientMultimediaRelations,

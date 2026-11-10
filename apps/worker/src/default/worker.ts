@@ -12,6 +12,7 @@ import { logger } from "../lib/logger"
 import { resolveWorkspaceId } from "../lib/resolve-workspace-id"
 import { runJobWithAuditContext } from "../lib/run-job-with-audit-context"
 import { handleBulkTagContacts } from "./handlers/bulk-tag-contacts"
+import { exportAuthAudit } from "./handlers/export-auth-audit"
 import { loopableExportContacts } from "./handlers/export-contacts"
 import { exportCoupons } from "./handlers/export-coupons"
 import { installTemplate } from "./handlers/install-template"
@@ -59,6 +60,9 @@ async function startDefaultWorker() {
       switch (job.data.type) {
         case DefaultJobAction.sendAuditLog:
           await sendAuditLog(job.data.data)
+          return
+        case DefaultJobAction.exportAuthAudit:
+          await exportAuthAudit(job.data.data, job)
           return
         case DefaultJobAction.exportContacts: {
           const { type, data } = job.data

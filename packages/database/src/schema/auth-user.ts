@@ -36,6 +36,10 @@ export const userModel = pgTable(
     // this flag lets the platform admin grant console access to additional
     // users without touching the environment. Only the env admin can set it.
     isPlatformSuperAdmin: boolean().default(false).notNull(),
+    // Platform-wide authentication audit permissions (#15419). Missing grants
+    // deny access; isPlatformSuperAdmin grants both implicitly at read time.
+    authAuditView: boolean().default(false).notNull(),
+    authAuditExport: boolean().default(false).notNull(),
     // Soft-deactivation (platform admin /admin/users): when set, the user can
     // no longer create new auth sessions (see the session.create.before hook
     // in packages/auth) and existing sessions are revoked on deactivation.
