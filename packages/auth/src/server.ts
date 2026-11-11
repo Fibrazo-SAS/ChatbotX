@@ -18,10 +18,12 @@ import {
 import { createId, getPublicOriginFromRequest } from "@chatbotx.io/utils"
 import { APIError, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createAuthMiddleware } from "better-auth/api"
 import { nextCookies } from "better-auth/next-js"
 import { anonymous, bearer, magicLink, oneTimeToken } from "better-auth/plugins"
 import { PHASE_PRODUCTION_BUILD } from "next/constants"
 import { env, getBrokerUrl } from "./keys"
+import { logger } from "./logger"
 import { requestPasswordSetup } from "./password-setup"
 import { getTenantId, resolveTenantOwnerId } from "./tenant-context"
 import { getTenantSettings, resolveSmtpForTenant } from "./tenant-email"
@@ -234,6 +236,26 @@ export type AuthOAuthAccount = {
   accessToken: string | null
 }
 
+/** Only the existing authentication flows; future access-link events have their own call sites. */
+export type AuthAuditEvent = {
+  tenantId: string
+  event:
+    | "sign_in_success"
+    | "sign_in_rejected"
+    | "email_magic_link_requested"
+    | "email_magic_link_used"
+    | "sign_out"
+    | "password_reset_requested"
+  result: "success" | "rejected"
+  method?: "email" | "google"
+  channel?: "email"
+  reason?: string
+  attemptedIdentifier?: string
+  userId?: string
+  userName?: string
+  userEmail?: string
+}
+
 export type AuthConfig = {
   /**
    * The per-provider OAuth apps this instance signs in with. A provider is
@@ -267,6 +289,11 @@ export type AuthConfig = {
    * (self-hosted, tests) to disable.
    */
   onUserCreated?: (user: AuthCreatedUser) => Promise<void> | void
+  /** Never throw into the sign-in flow; supplied only by the hosting application. */
+  onAuthAuditEvent?: (
+    event: AuthAuditEvent,
+    request?: Request,
+  ) => Promise<void> | void
   /**
    * Origin to pin social `redirectURI`s to, in place of the broker. The
    * builder passes the reseller's active custom domain for a tenant-owned
@@ -274,6 +301,182 @@ export type AuthConfig = {
    * self-hosted).
    */
   socialRedirectOrigin?: string
+}
+
+type AuditHookContext = {
+  path?: string
+  params?: Record<string, string>
+  body?: unknown
+  query?: unknown
+  returned?: unknown
+  newSession?: unknown
+  session?: unknown
+}
+
+const auditObject = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" ? (value as Record<string, unknown>) : null
+
+const auditString = (value: unknown): string | undefined =>
+  typeof value === "string" && value.length > 0 ? value : undefined
+
+/** Never persist provider messages, redirect URLs, tokens or raw request bodies. */
+const auditRejectionReason = (returned: unknown): string => {
+  if (!(returned instanceof APIError)) {
+    return "authentication_rejected"
+  }
+  const code = auditString(auditObject(returned.body)?.code)?.toUpperCase()
+  if (code === "EMAIL_NOT_VERIFIED") {
+    return "email_not_verified"
+  }
+  if (code === "INVALID_EMAIL_OR_PASSWORD") {
+    return "invalid_credentials"
+  }
+  if (code === "INVALID_TOKEN") {
+    return "invalid_or_expired_link"
+  }
+  if (returned.statusCode === 403) {
+    return "account_restricted"
+  }
+  return "authentication_rejected"
+}
+
+const isAuditRejection = (returned: unknown): boolean => {
+  if (!(returned instanceof APIError)) {
+    return false
+  }
+  if (returned.statusCode >= 400) {
+    return true
+  }
+  const location = returned.headers
+    ? new Headers(returned.headers).get("location")
+    : null
+  if (!location) {
+    return false
+  }
+  try {
+    return new URL(location, "https://invalid.local").searchParams.has("error")
+  } catch {
+    return false
+  }
+}
+
+/** The installed Better Auth 1.6.22 dispatcher sets `returned` for endpoint APIErrors.
+ * Redirects (including OAuth and magic-link success) are APIErrors too: only a
+ * newly minted session proves that a redirect actually signed the user in.
+ */
+export function resolveAuthAuditEvent(
+  tenantId: string,
+  { path, params, body, returned, newSession, session }: AuditHookContext,
+): AuthAuditEvent[] {
+  const attemptedIdentifier = auditString(auditObject(body)?.email)
+  const user = auditObject(auditObject(newSession)?.user)
+  const signOutUser = auditObject(auditObject(session)?.user)
+  const responseUser = auditObject(auditObject(returned)?.user)
+  const identity = user ?? responseUser ?? signOutUser
+  const snapshot = identity
+    ? {
+        userId: auditString(identity.id),
+        userName: auditString(identity.name),
+        userEmail: auditString(identity.email),
+      }
+    : {}
+  const hasSession = Boolean(user)
+  const rejected = !hasSession && isAuditRejection(returned)
+  const reason = rejected ? auditRejectionReason(returned) : undefined
+
+  if (path === "/sign-in/email") {
+    return [
+      {
+        tenantId,
+        event: hasSession ? "sign_in_success" : "sign_in_rejected",
+        result: hasSession ? "success" : "rejected",
+        method: "email",
+        ...(hasSession
+          ? snapshot
+          : {
+              attemptedIdentifier,
+              reason: reason ?? "authentication_rejected",
+            }),
+      },
+    ]
+  }
+  if (path === "/callback/:id") {
+    // Account linking never creates a session. Only Google sign-in is in the
+    // current ticket's catalog; Facebook sign-in must not be mislabeled Google.
+    if (auditString(params?.id) !== "google") {
+      return []
+    }
+    if (!(hasSession || rejected)) {
+      return []
+    }
+    return [
+      {
+        tenantId,
+        event: hasSession ? "sign_in_success" : "sign_in_rejected",
+        result: hasSession ? "success" : "rejected",
+        method: "google",
+        ...snapshot,
+        ...(!hasSession && { reason: reason ?? "authentication_rejected" }),
+      },
+    ]
+  }
+  if (path === "/sign-in/social") {
+    // /sign-in/social succeeds by returning the provider URL, not a session.
+    if (!rejected || auditString(auditObject(body)?.provider) !== "google") {
+      return []
+    }
+    return [
+      {
+        tenantId,
+        event: "sign_in_rejected",
+        result: "rejected",
+        method: "google",
+        reason,
+      },
+    ]
+  }
+  if (path === "/sign-in/magic-link" || path === "/request-password-reset") {
+    return [
+      {
+        tenantId,
+        event:
+          path === "/sign-in/magic-link"
+            ? "email_magic_link_requested"
+            : "password_reset_requested",
+        result: rejected ? "rejected" : "success",
+        ...(path === "/request-password-reset" && {
+          channel: "email" as const,
+        }),
+        ...((rejected || !identity) && { attemptedIdentifier }),
+        ...(rejected && { reason }),
+      },
+    ]
+  }
+  if (path === "/magic-link/verify") {
+    if (!(hasSession || rejected)) {
+      return []
+    }
+    const used: AuthAuditEvent = {
+      tenantId,
+      event: "email_magic_link_used",
+      result: hasSession ? "success" : "rejected",
+      ...snapshot,
+      ...(!hasSession && { reason: reason ?? "invalid_or_expired_link" }),
+    }
+    return hasSession
+      ? [
+          used,
+          {
+            tenantId,
+            event: "sign_in_success",
+            result: "success",
+            method: "email",
+            ...snapshot,
+          },
+        ]
+      : [used]
+  }
+  return []
 }
 
 /**
@@ -436,6 +639,40 @@ export function createAuth(config: AuthConfig) {
   )
 
   return betterAuth({
+    ...(config.onAuthAuditEvent && {
+      hooks: {
+        after: createAuthMiddleware(async (ctx) => {
+          const events = resolveAuthAuditEvent(getTenantId(), {
+            path: ctx.path,
+            params: ctx.params,
+            body: ctx.body,
+            returned: ctx.context.returned,
+            newSession: ctx.context.newSession,
+            session: ctx.context.session,
+          })
+          for (const event of events) {
+            let timer: ReturnType<typeof setTimeout> | undefined
+            try {
+              await Promise.race([
+                Promise.resolve(config.onAuthAuditEvent?.(event, ctx.request)),
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(
+                    () => reject(new Error("audit timeout")),
+                    1500,
+                  )
+                }),
+              ])
+            } catch {
+              logger.warn({ event: event.event }, "Auth audit callback failed")
+            } finally {
+              if (timer) {
+                clearTimeout(timer)
+              }
+            }
+          }
+        }),
+      },
+    }),
     databaseHooks: buildDatabaseHooks({
       onUserCreated: config.onUserCreated,
       upgradeOAuthAccount: config.upgradeOAuthAccount,
@@ -477,6 +714,22 @@ export function createAuth(config: AuthConfig) {
         isPlatformSuperAdmin: {
           type: "boolean",
           required: false,
+          input: false,
+          returned: true,
+        },
+        // Display-only session fields. Authorization checks must read fresh
+        // permissions from the User row so revocation takes effect immediately.
+        authAuditView: {
+          type: "boolean",
+          required: true,
+          defaultValue: false,
+          input: false,
+          returned: true,
+        },
+        authAuditExport: {
+          type: "boolean",
+          required: true,
+          defaultValue: false,
           input: false,
           returned: true,
         },

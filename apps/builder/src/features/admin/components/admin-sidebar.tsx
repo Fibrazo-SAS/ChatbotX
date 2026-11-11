@@ -14,6 +14,7 @@ import {
   MailIcon,
   PaletteIcon,
   RadioTowerIcon,
+  ScrollTextIcon,
   UsersIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -25,13 +26,16 @@ import { isCloud } from "@/env"
 import { authClient } from "@/lib/auth/auth-client"
 
 /**
- * Super-admin sidebar for the `/admin` console.
- * Gated by `isSuperAdmin` in the parent layout; no auth check needed here.
+ * Access flags are server-derived by the page layout, never inferred from the session.
  */
 export function AdminSidebar({
   showEnterpriseItems,
+  isPlatformSuperAdmin = true,
+  canViewAuthAudit = false,
 }: {
   showEnterpriseItems: boolean
+  isPlatformSuperAdmin?: boolean
+  canViewAuthAudit?: boolean
 }) {
   const t = useTranslations()
   const tManage = useTranslations("manageSidebar")
@@ -44,47 +48,60 @@ export function AdminSidebar({
   }
 
   const platformItems = [
-    {
-      title: t("platformAdmin.platformCredentials.title"),
-      url: "/admin/platform-credentials",
-      icon: Grid2x2PlusIcon,
-    },
-    {
-      title: t("channels.title"),
-      url: "/admin/platform-channels",
-      icon: RadioTowerIcon,
-    },
-    {
-      title: t("platformAdmin.users.title"),
-      url: "/admin/users",
-      icon: UsersIcon,
-    },
-    {
-      title: t("platformAdmin.workspaces.title"),
-      url: "/admin/workspaces",
-      icon: Building2Icon,
-    },
-    ...(showEnterpriseItems && !isCloud()
+    ...(canViewAuthAudit || isPlatformSuperAdmin
       ? [
           {
-            title: t("platformBranding.title"),
-            url: "/admin/branding",
-            icon: PaletteIcon,
-          },
-          {
-            title: t("platformEmailTemplates.title"),
-            url: "/admin/email-templates",
-            icon: MailIcon,
+            title: t("auditoria.title"),
+            url: "/admin/auditoria",
+            icon: ScrollTextIcon,
           },
         ]
       : []),
-    ...(showEnterpriseItems
+    ...(isPlatformSuperAdmin
       ? [
           {
-            title: t("platformAdmin.helpItems.title"),
-            url: "/admin/help-items",
-            icon: CircleHelpIcon,
+            title: t("platformAdmin.platformCredentials.title"),
+            url: "/admin/platform-credentials",
+            icon: Grid2x2PlusIcon,
           },
+          {
+            title: t("channels.title"),
+            url: "/admin/platform-channels",
+            icon: RadioTowerIcon,
+          },
+          {
+            title: t("platformAdmin.users.title"),
+            url: "/admin/users",
+            icon: UsersIcon,
+          },
+          {
+            title: t("platformAdmin.workspaces.title"),
+            url: "/admin/workspaces",
+            icon: Building2Icon,
+          },
+          ...(showEnterpriseItems && !isCloud()
+            ? [
+                {
+                  title: t("platformBranding.title"),
+                  url: "/admin/branding",
+                  icon: PaletteIcon,
+                },
+                {
+                  title: t("platformEmailTemplates.title"),
+                  url: "/admin/email-templates",
+                  icon: MailIcon,
+                },
+              ]
+            : []),
+          ...(showEnterpriseItems
+            ? [
+                {
+                  title: t("platformAdmin.helpItems.title"),
+                  url: "/admin/help-items",
+                  icon: CircleHelpIcon,
+                },
+              ]
+            : []),
         ]
       : []),
   ]
@@ -110,7 +127,9 @@ export function AdminSidebar({
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={platformItems} label={tManage("platformGroup")} />
-        <NavMain items={toolsItems} label={tManage("toolsGroup")} />
+        {isPlatformSuperAdmin && (
+          <NavMain items={toolsItems} label={tManage("toolsGroup")} />
+        )}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />

@@ -1,4 +1,5 @@
 import mjml2html from "mjml"
+import type { Attachment } from "nodemailer/lib/mailer"
 import { esc } from "./emails/base-template"
 import {
   buildResetPasswordMjml,
@@ -72,6 +73,8 @@ const fallbackTransporter = env.SMTP_FALLBACK_SERVER
 type SendMailOptions = {
   from?: string
   transport?: SmtpTransportOptions
+  attachments?: Attachment[]
+  useFallback?: boolean
 }
 
 function formatFrom(options?: {
@@ -109,6 +112,7 @@ async function sendMail(
     to: email,
     subject,
     html,
+    attachments: options?.attachments,
   }
 
   try {
@@ -118,7 +122,11 @@ async function sendMail(
     // transport must never fall back to the platform relay — and only when a
     // fallback URL is configured. Keeps auth/transactional emails flowing when
     // the primary relay (e.g. Doppler) is down.
-    if (options?.transport || !fallbackTransporter) {
+    if (
+      options?.transport ||
+      options?.useFallback === false ||
+      !fallbackTransporter
+    ) {
       throw error
     }
     console.warn(
@@ -126,6 +134,31 @@ async function sendMail(
     )
     await fallbackTransporter.sendMail(mailOptions)
   }
+}
+
+/** Audit exports always use the platform SMTP relay, never a tenant's transport. */
+export async function sendAuthAuditExportEmail(
+  email: string,
+  csv: Buffer,
+  requestId: string,
+): Promise<void> {
+  await sendMail(
+    email,
+    "Exportación de auditoría de autenticaciones",
+    "<p>Se adjunta la exportación solicitada de la auditoría de autenticaciones.</p>",
+    {
+      // A primary SMTP timeout may follow successful delivery; fallback here
+      // would send the same confidential CSV a second time.
+      useFallback: false,
+      attachments: [
+        {
+          filename: `auditoria-autenticaciones-${requestId}.csv`,
+          content: csv,
+          contentType: "text/csv; charset=utf-8",
+        },
+      ],
+    },
+  )
 }
 
 async function sendEmailWithTemplate(

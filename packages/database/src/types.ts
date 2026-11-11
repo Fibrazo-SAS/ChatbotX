@@ -140,6 +140,7 @@ export type FBCommentAutomationReplyModel =
 export type IgStoryAutomationModel =
   typeof schema.igStoryAutomationModel.$inferSelect
 export type AuditLogModel = typeof schema.auditLogModel.$inferSelect
+export type AuthAuditLogModel = typeof schema.authAuditLogModel.$inferSelect
 export type SequenceModel = typeof schema.sequenceModel.$inferSelect
 export type SequenceStepModel = typeof schema.sequenceStepModel.$inferSelect
 export type ContactsOnSequenceModel =

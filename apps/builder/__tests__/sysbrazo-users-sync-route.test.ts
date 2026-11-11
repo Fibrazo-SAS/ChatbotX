@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 const {
   mockUpsertSyncedUser,
   mockDeactivateSyncedUser,
+  mockFindByEmail,
+  mockAuthAuditRecord,
   mockReactivateSyncedUser,
   mockDeleteUnverified,
   mockRequestPasswordSetup,
@@ -12,6 +14,8 @@ const {
 } = vi.hoisted(() => ({
   mockUpsertSyncedUser: vi.fn(),
   mockDeactivateSyncedUser: vi.fn(),
+  mockFindByEmail: vi.fn(),
+  mockAuthAuditRecord: vi.fn(),
   mockReactivateSyncedUser: vi.fn(),
   mockDeleteUnverified: vi.fn(async () => undefined),
   mockRequestPasswordSetup: vi.fn(async () => undefined),
@@ -19,9 +23,11 @@ const {
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
+  authAuditService: { record: mockAuthAuditRecord },
   userService: {
     upsertSyncedUser: mockUpsertSyncedUser,
     deactivateSyncedUser: mockDeactivateSyncedUser,
+    findByEmail: mockFindByEmail,
     reactivateSyncedUser: mockReactivateSyncedUser,
     deleteUnverifiedPlatformUser: mockDeleteUnverified,
   },
@@ -64,6 +70,12 @@ const upsertBody = {
 beforeEach(() => {
   vi.clearAllMocks()
   process.env.SYSBRAZO_SYNC_TOKEN = TOKEN
+  mockFindByEmail.mockResolvedValue({
+    id: "123",
+    tenantId: "1",
+    name: "Juan",
+    email: "a@b.co",
+  })
 })
 
 describe("sysbrazo users sync route", () => {
@@ -146,6 +158,7 @@ describe("sysbrazo users sync route", () => {
         )
       ).status,
     ).toBe(200)
+    expect(mockAuthAuditRecord).toHaveBeenCalledTimes(1)
 
     resolve("user_not_found")
     expect(
@@ -161,6 +174,60 @@ describe("sysbrazo users sync route", () => {
       buildRequest({ operation: "deactivate", user: { email: "a@b.co" } }),
     )
     expect(protectedRes.status).toBe(409)
+  })
+
+  test("records only an actual deactivation with the original actor's origin", async () => {
+    mockDeactivateSyncedUser.mockResolvedValue("deactivated")
+    const response = await POST(
+      buildRequest({
+        operation: "deactivate",
+        user: { email: "a@b.co" },
+        actor: {
+          name: "Admin Sysbrazo",
+          email: "admin@fibrazo.test",
+          occurredAt: "2026-11-10T16:00:00Z",
+          ipAddress: "203.0.113.2",
+          country: "co",
+        },
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(mockAuthAuditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: "1",
+        event: "user_deactivated",
+        result: "success",
+        country: "co",
+        ipAddress: "203.0.113.2",
+        targetUserId: "123",
+        actorUserEmail: "admin@fibrazo.test",
+        createdAt: new Date("2026-11-10T16:00:00Z"),
+      }),
+    )
+  })
+
+  test("rejects malformed actor origin and never logs a reseller account", async () => {
+    mockDeactivateSyncedUser.mockResolvedValue("deactivated")
+    const invalid = await POST(
+      buildRequest({
+        operation: "deactivate",
+        user: { email: "a@b.co" },
+        actor: { name: "Admin", email: "admin@b.co", ipAddress: "spoofed" },
+      }),
+    )
+    expect(invalid.status).toBe(400)
+    expect(mockDeactivateSyncedUser).not.toHaveBeenCalled()
+    mockFindByEmail.mockResolvedValue({
+      id: "456",
+      tenantId: "2",
+      name: "Reseller",
+      email: "a@b.co",
+    })
+    const res = await POST(
+      buildRequest({ operation: "deactivate", user: { email: "a@b.co" } }),
+    )
+    expect(res.status).toBe(200)
+    expect(mockAuthAuditRecord).not.toHaveBeenCalled()
   })
 
   test("reactivate returns 404 for unknown user and 200 for success", async () => {

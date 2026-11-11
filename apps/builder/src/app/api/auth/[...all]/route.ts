@@ -1,12 +1,21 @@
-import { SOCIAL_PROVIDERS, type SocialProvider } from "@chatbotx.io/auth/server"
+import {
+  type AuthAuditEvent,
+  SOCIAL_PROVIDERS,
+  type SocialProvider,
+} from "@chatbotx.io/auth/server"
 import {
   resolveOAuthStateCallbackURL,
   resolveTenantByDomain,
   resolveTenantFromOAuthState,
   withTenant,
 } from "@chatbotx.io/auth/tenant"
+import { ROOT_TENANT_ID } from "@chatbotx.io/database/schema"
 import { getPublicUrlFromRequest } from "@chatbotx.io/utils"
 import { auth } from "@/lib/auth/auth"
+import {
+  recordAuthAuditEvent,
+  recordAuthAuditFallback,
+} from "@/lib/auth/auth-audit-origin"
 import { getSocialAuthForTenant } from "@/lib/auth/auth-instances"
 import { rewriteAuthRedirectToPublicHost } from "@/lib/auth-redirect"
 import { resolveRelayTarget } from "@/lib/oauth-referer"
@@ -121,10 +130,59 @@ const handle = async (request: Request): Promise<Response> => {
       ? await getSocialAuthForTenant(tenantId, provider)
       : auth
 
+    // Better Auth's sign-out endpoint deletes the session before hooks.after,
+    // so its user snapshot must be read before invoking the handler. Keep the
+    // lookup best-effort; a failed audit read must never prevent sign-out.
+    let signOutSnapshot: Pick<
+      AuthAuditEvent,
+      "userId" | "userName" | "userEmail"
+    > = {}
+    const isSignOut =
+      request.method === "POST" && url.pathname.endsWith("/sign-out")
+    if (isSignOut && tenantId === ROOT_TENANT_ID) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const session = await Promise.race([
+          instance.api.getSession({ headers: request.headers }),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), 1000)
+          }),
+        ])
+        signOutSnapshot = {
+          userId: session?.user.id,
+          userName: session?.user.name,
+          userEmail: session?.user.email,
+        }
+      } catch {
+        // Audit identity is unavailable; the sign-out still proceeds.
+      } finally {
+        if (timer) {
+          clearTimeout(timer)
+        }
+      }
+    }
+
     // Re-home a baseURL-resolved verification redirect onto the branded host
     // the user is on (magic-link/verify, verify-email, reset-password).
-    const response = await instance.handler(request)
-    return rewriteAuthRedirectToPublicHost(request, response)
+    try {
+      const response = await instance.handler(request)
+      if (isSignOut && tenantId === ROOT_TENANT_ID && response.ok) {
+        await recordAuthAuditEvent(
+          {
+            tenantId,
+            event: "sign_out",
+            result: "success",
+            ...signOutSnapshot,
+          },
+          request,
+        )
+      }
+      await recordAuthAuditFallback(request, tenantId, response)
+      return rewriteAuthRedirectToPublicHost(request, response)
+    } catch (error) {
+      await recordAuthAuditFallback(request, tenantId)
+      throw error
+    }
   })
 }
 

@@ -7,7 +7,13 @@ import type {
   CouponIssueStatus,
   CouponUsageStatus,
 } from "@chatbotx.io/database/partials"
-import { appointmentExternalSyncOperations } from "@chatbotx.io/database/partials"
+import {
+  appointmentExternalSyncOperations,
+  authAuditCountries,
+  authAuditEvents,
+  authAuditMethods,
+  authAuditResults,
+} from "@chatbotx.io/database/partials"
 import type { ContactFilterCriteriaInput } from "@chatbotx.io/database/queries"
 import { Queue } from "bullmq"
 import { z } from "zod"
@@ -29,6 +35,7 @@ export const defaultQueue = isNoRedisEnv()
 export const DefaultJobAction = {
   exportContacts: "exportContacts",
   exportCoupons: "exportCoupons",
+  exportAuthAudit: "exportAuthAudit",
   bulkTagContacts: "bulkTagContacts",
   runImport: "runImport",
   sendAuditLog: "sendAuditLog",
@@ -95,6 +102,41 @@ export type JobExportCoupons = {
     outputFormat: "csv"
     filter?: ExportCouponsFilter
   }
+}
+
+/** Serializable snapshot; no destination email or output path comes from a client. */
+export const authAuditExportFiltersSchema = z
+  .object({
+    user: z.string().max(200).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    country: authAuditCountries.optional(),
+    event: authAuditEvents.optional(),
+    result: authAuditResults.optional(),
+    reason: z.string().max(200).optional(),
+    method: authAuditMethods.optional(),
+    ipAddress: z.string().max(200).optional(),
+  })
+  .strict()
+  .refine(
+    (filters) =>
+      !(filters.from && filters.to) ||
+      Date.parse(filters.from) <= Date.parse(filters.to),
+    {
+      message: "Invalid audit export date range",
+    },
+  )
+
+export const jobExportAuthAuditDataSchema = z.object({
+  requestedUserId: z.string().min(1),
+  requestId: z.string().min(1),
+  asOf: z.iso.datetime({ offset: true }),
+  filters: authAuditExportFiltersSchema,
+})
+
+export type JobExportAuthAudit = {
+  type: typeof DefaultJobAction.exportAuthAudit
+  data: z.infer<typeof jobExportAuthAuditDataSchema>
 }
 
 export type JobBulkTagContacts = {
@@ -265,6 +307,7 @@ export type JobInstallTemplate = {
 export type DefaultJobData =
   | JobExportContacts
   | JobExportCoupons
+  | JobExportAuthAudit
   | JobBulkTagContacts
   | JobRunImport
   | JobSendAuditLog

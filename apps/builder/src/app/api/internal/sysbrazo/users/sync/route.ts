@@ -1,6 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto"
+import { isIP } from "node:net"
 import { requestPasswordSetup } from "@chatbotx.io/auth/password-setup"
-import { userService } from "@chatbotx.io/business"
+import { authAuditService, userService } from "@chatbotx.io/business"
+import {
+  authAuditCountries,
+  ROOT_TENANT_ID,
+} from "@chatbotx.io/database/partials"
 import { z } from "zod"
 import { env } from "@/env"
 import { logger } from "@/lib/log"
@@ -25,6 +30,22 @@ const userSchema = z
   })
   .strict()
 
+// These fields describe the original administrator request in Sysbrazo, not
+// the server-to-server call received by this route. Legacy callers omit them.
+const actorSchema = z
+  .object({
+    name: z.string().trim().min(1).max(255),
+    email: z.email().max(255),
+    occurredAt: z.iso.datetime({ offset: true }).optional(),
+    ipAddress: z
+      .string()
+      .refine((value) => isIP(value) !== 0, "invalid IP address")
+      .optional(),
+    country: authAuditCountries.optional(),
+    userAgent: z.string().max(2048).optional(),
+  })
+  .strict()
+
 const bodySchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("upsert"),
@@ -32,7 +53,11 @@ const bodySchema = z.discriminatedUnion("operation", [
       name: z.string().trim().min(1).max(255),
     }),
   }),
-  z.object({ operation: z.literal("deactivate"), user: userSchema }),
+  z.object({
+    operation: z.literal("deactivate"),
+    user: userSchema,
+    actor: actorSchema.optional(),
+  }),
   z.object({ operation: z.literal("reactivate"), user: userSchema }),
 ])
 
@@ -147,6 +172,7 @@ export async function POST(request: Request) {
     }
 
     if (body.operation === "deactivate") {
+      const target = await userService.findByEmail(email)
       const result = await userService.deactivateSyncedUser(email)
 
       if (result === "user_not_found") {
@@ -157,6 +183,27 @@ export async function POST(request: Request) {
           ok: false,
           error: "protected_user",
           message: "The platform super admin cannot be deactivated",
+        })
+      }
+
+      if (result === "deactivated" && target?.tenantId === ROOT_TENANT_ID) {
+        await authAuditService.record({
+          tenantId: ROOT_TENANT_ID,
+          event: "user_deactivated",
+          result: "success",
+          country: body.actor?.ipAddress
+            ? (body.actor.country ?? "unknown")
+            : "unknown",
+          createdAt: body.actor?.occurredAt
+            ? new Date(body.actor.occurredAt)
+            : undefined,
+          targetUserId: target.id,
+          targetUserName: target.name,
+          targetUserEmail: target.email,
+          actorUserName: body.actor?.name,
+          actorUserEmail: body.actor?.email,
+          ipAddress: body.actor?.ipAddress,
+          userAgent: body.actor?.userAgent,
         })
       }
 

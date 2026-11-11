@@ -1,5 +1,6 @@
 export * from "./ai"
 export * from "./appointment"
+export * from "./auth-audit"
 export * from "./automated-response"
 export * from "./automation-throttle"
 export * from "./broadcast"
