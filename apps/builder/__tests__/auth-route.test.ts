@@ -53,6 +53,14 @@ vi.mock("@/lib/auth/auth-instances", () => ({
   getSocialAuthForTenant: mockGetSocialAuthForTenant,
 }))
 
+// The route now pulls the real business stack through the audit-origin helper.
+// Mocking it keeps this relay test free of the database/flow-config graph, whose
+// Snowflake collides with the importOriginal copy of @chatbotx.io/utils above.
+vi.mock("@/lib/auth/auth-audit-origin", () => ({
+  recordAuthAuditEvent: vi.fn(),
+  recordAuthAuditFallback: vi.fn(),
+}))
+
 vi.mock("@/lib/oauth-referer", () => ({
   resolveRelayTarget: mockResolveRelayTarget,
 }))
