@@ -13,6 +13,7 @@ const translationKeyByCustomFieldType = {
   datetime: "fields.datetime.label",
   boolean: "fields.boolean.label",
   longText: "fields.longText.label",
+  json: "fields.json.label",
 } as const satisfies Record<CustomFieldType, string>
 
 export default function CustomFieldTypeLabel({

@@ -1760,6 +1760,10 @@
     "longText": {
       "label": "Texto longo"
     },
+    "json": {
+      "label": "JSON",
+      "placeholder": "Informe um objeto ou array JSON"
+    },
     "replyFormat": {
       "label": "Formato da resposta",
       "number": "Número",
@@ -6366,8 +6370,41 @@
   },
   "quickReplies": {
     "title": "Respostas rápidas",
+    "manageReplies": "Gerenciar respostas",
+    "keyboardNavigate": "↑ ↓ navegar",
+    "keyboardInsert": "↵ inserir",
+    "keyboardClose": "Esc fechar",
     "chatTab": "Chat",
     "newReply": "Nova resposta",
+    "all": "Todas",
+    "mine": "Minhas",
+    "team": "Equipe",
+    "legacy": "Resposta antiga",
+    "scopeColumn": "Escopo",
+    "scopeFilter": "Filtrar respostas por escopo",
+    "searchPlaceholder": "Buscar por nome, atalho ou mensagem...",
+    "resultsCount": "{count} de {total} respostas",
+    "noResults": "Nenhuma resposta corresponde aos filtros.",
+    "duplicateShortcut": "Este atalho já é usado por {name}.",
+    "shortcutUnavailable": "Este atalho já está em uso.",
+    "fixShortcut": "Corrija o atalho para salvar. Não use espaços.",
+    "teamUnavailable": "Respostas de Equipe exigem a edição enterprise com equipes de caixa de entrada.",
+    "noInboxTeams": "Este workspace ainda não tem equipes de caixa de entrada. Crie uma em Configurações > Equipes para usar respostas de Equipe.",
+    "removeImage": "Remover imagem",
+    "toolbar": {
+      "undo": "Desfazer",
+      "redo": "Refazer",
+      "bold": "Negrito",
+      "italic": "Itálico",
+      "strike": "Tachado",
+      "code": "Monoespaçado",
+      "bulletList": "Lista com marcadores",
+      "orderedList": "Lista numerada",
+      "blockquote": "Citação",
+      "link": "Link",
+      "image": "Imagem",
+      "emoji": "Emoji"
+    },
     "shortcutColumn": "Atalho",
     "messageColumn": "Mensagem",
     "noShortcut": "Sem atalho",
@@ -6388,6 +6425,8 @@
     "useInChatPartial": "Foram enviadas {sent} de {total} mensagens; as demais não foram enviadas.",
     "useInChatWindowClosed": "A conversa está fora da janela de 24 horas; nada foi enviado.",
     "useInChatNoConversation": "Selecione uma conversa para usar a resposta.",
+    "useInChatQueued": "Resposta colocada na fila para envio.",
+    "useInChatPartialQueued": "{queued} de {total} mensagens foram enfileiradas; as demais não puderam ser enfileiradas.",
     "extraText": "+ texto",
     "shortcutPlaceholder": "atalho"
   }

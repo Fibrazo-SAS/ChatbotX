@@ -397,6 +397,18 @@ describe("contactVariableService.replaceAll bot fields", () => {
     ).resolves.toBe("URL: https://example.com")
   })
 
+  test("resolves a lowercase reference to the uppercase global variable", async () => {
+    await expect(
+      contactVariableService.replaceAll({
+        text: "URL: {{url_dev}}",
+        variables: createVariables(
+          [],
+          [{ id: "1", name: "URL_DEV", value: "https://example.com" }],
+        ),
+      }),
+    ).resolves.toBe("URL: https://example.com")
+  })
+
   test("renders a global variable with no stored value as an empty string", async () => {
     await expect(
       contactVariableService.replaceAll({

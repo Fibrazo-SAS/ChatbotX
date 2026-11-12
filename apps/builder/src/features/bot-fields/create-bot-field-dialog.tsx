@@ -109,9 +109,7 @@ export function CreateBotFieldDialog({
         render={
           <Button size="sm">
             <PlusIcon />
-            {t("actions.createFeature", {
-              feature: t("fields.botField.label"),
-            })}
+            {t("actions.create")}
           </Button>
         }
       />

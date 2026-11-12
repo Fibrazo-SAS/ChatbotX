@@ -7,6 +7,7 @@ import {
   FieldReferenceKind,
   parseFieldReference,
 } from "@chatbotx.io/flow-config"
+import { findBotFieldByName } from "./bot-field-lookup"
 import { isCouponVariable, resolveCouponVariable } from "./coupon-variable"
 import type { ReplaceVariableProps } from "./schema"
 import {
@@ -381,10 +382,29 @@ export const interpolateIntoJavascript = (
 }
 
 /**
+ * Value a `{{variable}}` placeholder can hand to an Execute JavaScript step:
+ * scalars for the scalar types, and a real object/array for `json` so the code
+ * can destructure it. `unknown[]` keeps arrays of objects useful too.
+ */
+export type JavascriptInputValue =
+  | string
+  | number
+  | boolean
+  | null
+  | Record<string, unknown>
+  | unknown[]
+
+/**
  * Coerces a custom field's raw stored string into the JS value its declared
  * `type` implies, so `{{age}}` for a `number`-typed field behaves like a
  * number in an Execute JavaScript step (`{{age}} + 5` adds numerically)
  * instead of always behaving like a string (`"30" + 5` === `"305"`).
+ *
+ * `json` fields are parsed into their object/array form, which is the whole
+ * point of the type: `const { cliente } = {{CONFIGURACION}}` works directly
+ * instead of requiring `JSON.parse`. A value that no longer parses (only
+ * possible for rows written before validation existed) falls back to its raw
+ * text so the step still sees something instead of silently getting `null`.
  *
  * `date`/`datetime` are deliberately left as their raw ISO string rather
  * than coerced to a JS `Date` — a `Date` changes semantics more than a
@@ -396,7 +416,7 @@ export const interpolateIntoJavascript = (
 export const coerceCustomFieldValueForJavascript = (
   value: string,
   type: CustomFieldType,
-): string | number | boolean | null => {
+): JavascriptInputValue => {
   if (type === "number") {
     const numberValue = Number(value)
     return Number.isFinite(numberValue) ? numberValue : null
@@ -404,23 +424,30 @@ export const coerceCustomFieldValueForJavascript = (
   if (type === "boolean") {
     return value === "true"
   }
+  if (type === "json") {
+    try {
+      return JSON.parse(value) as JavascriptInputValue
+    } catch {
+      return value
+    }
+  }
   return value
 }
 
 // Resolution order mirrors contact-variable.ts's variableResolvers so
 // `{{first_name}}` resolves the same way in JS-step code as in message
-// text: system fields, then `raw:`, then bot fields, then custom fields,
-// then coupons. `raw:` falls through to the later checks when its stripped
-// name doesn't match a custom field, exactly like rawCustomFieldResolver.matches
-// does — so a custom field literally named e.g. "raw:foo" (not itself found
-// under "foo") is still reachable by its own literal name. Returns
-// `undefined` (distinct from a resolved `null`) when the name doesn't match
-// anything — resolveJavascriptInput uses that to omit it from the result
-// entirely.
+// text: system fields, then `raw:`, then global variables (by `bot_field:<id>`
+// token or by name), then custom fields, then coupons. `raw:` falls through to
+// the later checks when its stripped name doesn't match a custom field, exactly
+// like rawCustomFieldResolver.matches does — so a custom field literally named
+// e.g. "raw:foo" (not itself found under "foo") is still reachable by its own
+// literal name. Returns `undefined` (distinct from a resolved `null`) when the
+// name doesn't match anything — resolveJavascriptInput uses that to omit it
+// from the result entirely.
 const resolveJavascriptInputValue = async (
   name: string,
   context: ReplaceVariableProps,
-): Promise<string | number | boolean | null | undefined> => {
+): Promise<JavascriptInputValue | undefined> => {
   if (Object.values(systemFieldTypes.enum).includes(name as SystemFieldType)) {
     return await getSystemFieldValue(context, name as SystemFieldType)
   }
@@ -441,12 +468,24 @@ const resolveJavascriptInputValue = async (
     }
     return
   }
+  // Workspace-wide global variable addressed by its NAME. Ordered after the
+  // contact-field lookup to keep the documented precedence (a legacy name
+  // clash still resolves the way it always did); the write path prevents new
+  // clashes, since globals are uppercase and cannot share a name with a
+  // contact field.
   if (context.customFieldsMap.has(name)) {
     const field = context.customFieldsMap.get(name)
     if (!field) {
       return null
     }
     return coerceCustomFieldValueForJavascript(field.value, field.type)
+  }
+  const globalVariable = findBotFieldByName(context, name)
+  if (globalVariable) {
+    return coerceCustomFieldValueForJavascript(
+      globalVariable.value ?? "",
+      globalVariable.type,
+    )
   }
   if (isCouponVariable(name)) {
     return await resolveCouponVariable(context, name)
@@ -465,13 +504,13 @@ const resolveJavascriptInputValue = async (
 export const resolveJavascriptInput = async (
   code: string,
   context: ReplaceVariableProps,
-): Promise<Map<string, string | number | boolean | null>> => {
+): Promise<Map<string, JavascriptInputValue>> => {
   const names = extractVariables(code)
   const values = await Promise.all(
     names.map((name) => resolveJavascriptInputValue(name, context)),
   )
 
-  const resolved = new Map<string, string | number | boolean | null>()
+  const resolved = new Map<string, JavascriptInputValue>()
   names.forEach((name, index) => {
     const value = values[index]
     if (value !== undefined) {

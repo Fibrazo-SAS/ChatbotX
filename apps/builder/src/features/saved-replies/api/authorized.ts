@@ -18,7 +18,10 @@ export const savedRepliesAuthorizedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(listSavedReplyResponse)
     .handler(
-      async ({ input }) =>
-        await listSavedReplies({ workspaceId: input.workspaceId }),
+      async ({ input, context }) =>
+        await listSavedReplies({
+          workspaceId: input.workspaceId,
+          userId: context.user.id,
+        }),
     ),
 }

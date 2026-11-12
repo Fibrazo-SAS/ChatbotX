@@ -4,6 +4,7 @@ import {
   contactInboxService,
   conversationService,
   resolveTenantSettings,
+  savedReplyService,
   sysbrazoClientMultimediaService,
 } from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
@@ -35,11 +36,13 @@ import {
   findMediaLibraryFileById,
   findMediaLibraryFileByPath,
 } from "@/features/media-library/queries/files"
+import { logger } from "@/lib/log"
 import { workspaceActionClient } from "@/lib/safe-action"
 import {
   type CreateMessageRequest,
   createMessageRequest,
 } from "../schema/mutation"
+import { isMessagingWindowExpired } from "../utils/messaging-window"
 
 export const createMessageAction = workspaceActionClient
   .bindArgsSchemas([zodBigintAsString(), zodBigintAsString()])
@@ -59,6 +62,43 @@ export const createMessageAction = workspaceActionClient
       },
       message: "Conversation not found",
     })
+
+    if (parsedInput.savedReplyId) {
+      if (
+        !(
+          "text" in parsedInput &&
+          parsedInput.text &&
+          parsedInput.contactInboxId
+        )
+      ) {
+        throw new ChatbotXException(
+          "Saved reply requires text and a selected inbox",
+        )
+      }
+      const selectedInbox = await db.query.contactInboxModel.findFirst({
+        where: {
+          id: parsedInput.contactInboxId,
+          contactId: conversation.contactId,
+        },
+        with: { inbox: true },
+      })
+      if (!selectedInbox || selectedInbox.inbox.workspaceId !== workspaceId) {
+        throw new ChatbotXException("Inbox not found")
+      }
+      const savedReply = await savedReplyService.findVisible({
+        workspaceId,
+        id: parsedInput.savedReplyId,
+        userId: ctx.user.id,
+      })
+      return sendSavedReplyParts({
+        conversation,
+        contactInbox: selectedInbox,
+        user: ctx.user,
+        imagePath: savedReply.imagePath,
+        text: parsedInput.text,
+        caption: parsedInput.caption ?? savedReply.secondText ?? "",
+      })
+    }
 
     const contactInbox = await db.query.contactInboxModel.findFirst({
       where: {
@@ -80,6 +120,83 @@ export const createMessageAction = workspaceActionClient
       user: ctx.user,
     })
   })
+
+export type SavedReplySendResult = {
+  status: "queued" | "partial" | "windowClosed"
+  queuedParts: number[]
+  totalParts: number
+}
+
+export const sendSavedReplyParts = async (props: {
+  conversation: ConversationModel
+  contactInbox: ContactInboxModel
+  user: UserModel
+  text: string
+  imagePath: string | null
+  caption: string
+}): Promise<SavedReplySendResult> => {
+  const { conversation, contactInbox, user, text, imagePath, caption } = props
+  const queuedParts: number[] = []
+  const totalParts = imagePath ? 2 : 1
+  for (let part = 1; part <= totalParts; part++) {
+    const missingWhatsappWindow =
+      contactInbox.channel === "whatsapp" &&
+      !(
+        contactInbox.lastIncomingMessageAt &&
+        Number.isFinite(new Date(contactInbox.lastIncomingMessageAt).getTime())
+      )
+    if (
+      missingWhatsappWindow ||
+      isMessagingWindowExpired({
+        channel: contactInbox.channel,
+        lastIncomingMessageAt: contactInbox.lastIncomingMessageAt,
+      })
+    ) {
+      return {
+        status: queuedParts.length ? "partial" : "windowClosed",
+        queuedParts,
+        totalParts,
+      }
+    }
+    try {
+      if (part === 1) {
+        await createMessage({
+          conversation,
+          contactInbox,
+          user,
+          parsedInput: { text, clientId: createId() },
+          requireChannelEnqueue: true,
+        })
+      } else if (imagePath) {
+        const [buffer, head] = await Promise.all([
+          uploader.getObject(imagePath),
+          uploader.headObject(imagePath),
+        ])
+        const file = new File([new Uint8Array(buffer)], "image", {
+          type: head.ContentType ?? "image/jpeg",
+        })
+        await createMessage({
+          conversation,
+          contactInbox,
+          user,
+          parsedInput: caption
+            ? { text: caption, files: [file], clientId: createId() }
+            : { files: [file], clientId: createId() },
+          savedReplyImageCaption: true,
+          requireChannelEnqueue: true,
+        })
+      }
+      queuedParts.push(part)
+    } catch (err) {
+      logger.error(
+        { err, conversationId: conversation.id, part },
+        "Saved reply part failed",
+      )
+      return { status: "partial", queuedParts, totalParts }
+    }
+  }
+  return { status: "queued", queuedParts, totalParts }
+}
 
 /**
  * Copies a Media Library file into a conversation-scoped path instead of
@@ -121,8 +238,17 @@ export const createMessage = async (props: {
   contactInbox: ContactInboxModel
   parsedInput: CreateMessageRequest
   user?: UserModel
+  savedReplyImageCaption?: boolean
+  requireChannelEnqueue?: boolean
 }) => {
-  const { conversation, parsedInput, user, contactInbox } = props
+  const {
+    conversation,
+    parsedInput,
+    user,
+    contactInbox,
+    savedReplyImageCaption,
+    requireChannelEnqueue,
+  } = props
 
   if ("flowId" in parsedInput) {
     await integrationQueue.add(IntegrationJobAction.sendFlow, {
@@ -233,9 +359,9 @@ export const createMessage = async (props: {
       ? ("comment" as const)
       : ("message" as const),
     parentId,
-    contentAttributes: parsedInput.isPrivateReply
-      ? { isPrivateReply: true }
-      : null,
+    contentAttributes: savedReplyImageCaption
+      ? { savedReplyImageCaption: true }
+      : (parsedInput.isPrivateReply && { isPrivateReply: true }) || null,
   }
 
   const attachmentInputs = uploadedFiles.map((file) => ({
@@ -332,7 +458,10 @@ export const createMessage = async (props: {
       : []),
   ]
 
-  await Promise.allSettled(promises)
+  const results = await Promise.allSettled(promises)
+  if (requireChannelEnqueue && results[1]?.status === "rejected") {
+    throw results[1].reason
+  }
 
   return messageWithAttachments
 }

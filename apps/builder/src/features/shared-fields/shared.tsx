@@ -36,6 +36,10 @@ export const getCustomFieldTypeLabels = (
     value: "longText",
     label: t("fields.longText.label"),
   },
+  {
+    value: "json",
+    label: t("fields.json.label"),
+  },
 ]
 
 export const useCustomFieldTypeLabels = (): CustomFieldTypeLabel[] => {

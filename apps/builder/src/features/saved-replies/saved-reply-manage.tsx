@@ -10,22 +10,23 @@ import {
   Image as ImageIcon,
   Loader2Icon,
   MessageSquareMoreIcon,
+  ZapIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 import { useSavedReplyStore } from "./provider/saved-reply-store-context"
 import type { SavedReplyResource } from "./schema/resource"
 import { withSlashPrefix } from "./schema/resource"
-import { useSavedReplyInChat } from "./use-saved-reply-in-chat"
 
 /**
- * Compact send-only palette in the composer: pick a reply to send it to the
- * active conversation. Creation, editing and deletion live in the
- * "Respuestas rápidas" tab.
+ * Composer palette: selecting a reply fills the draft; only submit sends it.
  */
-const SavedReplyManage = () => {
+const SavedReplyManage = ({
+  onStageReply,
+}: {
+  onStageReply: (reply: SavedReplyResource) => void
+}) => {
   const t = useTranslations()
-  const { requestUseInChat, confirmUseDialog } = useSavedReplyInChat()
 
   const [open, setOpen] = useState(false)
   const { savedReplies, isLoading, getAllSavedReplies } = useSavedReplyStore(
@@ -39,65 +40,84 @@ const SavedReplyManage = () => {
   }, [open, getAllSavedReplies])
 
   const onSelectSavedReply = (item: SavedReplyResource) => {
-    requestUseInChat(item, { confirm: false })
+    onStageReply(item)
     setOpen(false)
   }
 
   return (
-    <>
-      <Popover onOpenChange={setOpen} open={open}>
-        <PopoverTrigger
-          render={
-            <Button variant="ghost">
-              <MessageSquareMoreIcon size={20} />
-            </Button>
-          }
-        />
-        <PopoverContent align="end" className="w-80 p-0">
-          <p className="border-b px-4 py-2.5 font-semibold text-sm">
-            {t("quickReplies.title")}
-          </p>
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={t("quickReplies.title")}
+            className="size-8 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
+            title={t("quickReplies.title")}
+            type="button"
+            variant="ghost"
+          >
+            <MessageSquareMoreIcon aria-hidden="true" className="size-4" />
+          </Button>
+        }
+      />
+      <PopoverContent
+        align="end"
+        className="w-[30rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-popover p-0 shadow-xl"
+      >
+        <div className="flex items-center gap-1.5 border-b bg-muted/40 px-4 py-2.5 font-semibold text-sm">
+          <ZapIcon aria-hidden="true" className="size-4 text-emerald-600" />
+          {t("quickReplies.title")}
+        </div>
 
-          <div className="max-h-72 overflow-y-auto">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-6">
-                <Loader2Icon className="animate-spin" />
-              </div>
-            ) : null}
+        <div className="max-h-60 overflow-y-auto">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2Icon className="animate-spin" />
+            </div>
+          ) : null}
 
-            {!isLoading && savedReplies.length === 0 ? (
-              <p className="px-4 py-6 text-center text-muted-foreground text-xs">
-                {t("messages.noDataAvailable")}
-              </p>
-            ) : null}
+          {!isLoading && savedReplies.length === 0 ? (
+            <p className="px-4 py-6 text-center text-muted-foreground text-xs">
+              {t("messages.noDataAvailable")}
+            </p>
+          ) : null}
 
-            {isLoading
-              ? null
-              : savedReplies.map((reply) => (
-                  <Button
-                    className="flex h-auto w-full items-center justify-start gap-2.5 rounded-none border-b px-4 py-2.5 text-start hover:bg-accent"
-                    key={reply.id}
-                    onClick={() => onSelectSavedReply(reply)}
-                    type="button"
-                    variant="ghost"
-                  >
-                    <span className="shrink-0 rounded bg-muted px-2 py-0.5 font-medium text-muted-foreground text-xs">
+          {isLoading
+            ? null
+            : savedReplies.map((reply) => (
+                <Button
+                  className="flex h-auto w-full flex-col items-stretch gap-1 rounded-none border-s-4 border-s-transparent border-b px-4 py-2.5 text-start last:border-b-0 hover:border-s-emerald-600 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/30"
+                  key={reply.id}
+                  onClick={() => onSelectSavedReply(reply)}
+                  type="button"
+                  variant="ghost"
+                >
+                  <span className="flex w-full items-center gap-2 text-sm">
+                    <ZapIcon
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {reply.name?.trim() || reply.text.slice(0, 40)}
+                    </span>
+                    <span className="shrink-0 rounded bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs">
                       {withSlashPrefix(reply.shortcut) ??
                         t("quickReplies.noShortcut")}
                     </span>
-                    <span className="wrap-break-word line-clamp-2 min-w-0 flex-1 whitespace-normal text-xs">
-                      {reply.text}
-                    </span>
                     {reply.imageUrl ? (
-                      <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                      <ImageIcon
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
                     ) : null}
-                  </Button>
-                ))}
-          </div>
-        </PopoverContent>
-      </Popover>
-      {confirmUseDialog}
-    </>
+                  </span>
+                  <span className="w-full truncate ps-6 text-muted-foreground text-xs">
+                    {reply.text}
+                  </span>
+                </Button>
+              ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

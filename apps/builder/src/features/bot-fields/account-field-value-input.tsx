@@ -63,6 +63,14 @@ export const BotFieldValueInput = ({
           placeholder={t("fields.shortText.placeholder")}
         />
       )
+    case "json":
+      return (
+        <TextareaField
+          name={name}
+          placeholder={t("fields.json.placeholder")}
+          rows={8}
+        />
+      )
     default:
       return (
         <InputField

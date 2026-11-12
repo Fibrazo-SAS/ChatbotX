@@ -2,7 +2,7 @@
 
 import { FieldOperationType } from "@chatbotx.io/flow-config"
 import { TemporalInputParsing } from "@chatbotx.io/utils/datetime"
-import { afterEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 // `sql` is mocked to capture its tagged-template call (strings + interpolated
 // values) instead of building a real Postgres fragment, so tests can assert
@@ -119,6 +119,8 @@ vi.mock("@chatbotx.io/database/partials", () => ({
 
 vi.mock("@chatbotx.io/database/schema", () => ({
   botFieldModel,
+  // Reached by the global-name guard, which checks contact fields too.
+  customFieldModel: botFieldModel,
   auditLogModel: {},
 }))
 
@@ -1225,5 +1227,60 @@ describe("botFieldService audit writes", () => {
         action: "bot_field.values_reset",
       }),
     )
+  })
+})
+
+const CONTACT_FIELD_CLASH_RE = /contact field/i
+const GLOBAL_CLASH_RE = /another global variable/i
+
+describe("botFieldService global name rules", () => {
+  beforeEach(() => {
+    mocks.selectWhere.mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  test("stores the name uppercase, whatever casing the caller sent", async () => {
+    mocks.insertReturning.mockResolvedValue([existingRow({ name: "MY_VAR" })])
+
+    await botFieldService.create({
+      workspaceId: "ws-1",
+      data: { name: "  my_var  ", type: "shortText", value: "x" },
+    })
+
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "MY_VAR" }),
+    )
+  })
+
+  test("rejects a name already used by a contact field", async () => {
+    // First select: other globals (no clash). Second: contact fields.
+    mocks.selectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ name: "configuracion" }])
+
+    await expect(
+      botFieldService.create({
+        workspaceId: "ws-1",
+        data: { name: "CONFIGURACION", type: "json", value: "{}" },
+      }),
+    ).rejects.toThrow(CONTACT_FIELD_CLASH_RE)
+
+    expect(mocks.insertValues).not.toHaveBeenCalled()
+  })
+
+  test("rejects a name already used by another global variable", async () => {
+    mocks.selectWhere.mockResolvedValueOnce([{ name: "CONFIGURACION" }])
+
+    await expect(
+      botFieldService.create({
+        workspaceId: "ws-1",
+        data: { name: "configuracion", type: "shortText", value: "x" },
+      }),
+    ).rejects.toThrow(GLOBAL_CLASH_RE)
+
+    expect(mocks.insertValues).not.toHaveBeenCalled()
   })
 })

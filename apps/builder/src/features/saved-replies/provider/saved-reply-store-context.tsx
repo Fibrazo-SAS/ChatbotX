@@ -30,20 +30,27 @@ export const SavedReplyStoreProvider = ({
   workspaceId,
   autoInitialize = true,
 }: SavedReplyStoreProviderProps) => {
-  const storeRef = useRef<SavedReplyStoreApi>(null)
+  const storeRef = useRef<{
+    workspaceId: string
+    store: SavedReplyStoreApi
+  }>(null)
 
-  if (!storeRef.current) {
-    storeRef.current = createSavedReplyStore({ workspaceId })
+  if (!storeRef.current || storeRef.current.workspaceId !== workspaceId) {
+    storeRef.current = {
+      workspaceId,
+      store: createSavedReplyStore({ workspaceId }),
+    }
   }
+  const store = storeRef.current.store
 
   useEffect(() => {
-    if (storeRef.current && autoInitialize) {
-      storeRef.current.getState().initialize()
+    if (autoInitialize) {
+      store.getState().initialize()
     }
-  }, [autoInitialize])
+  }, [autoInitialize, store])
 
   return (
-    <SavedReplyStoreContext.Provider value={storeRef.current}>
+    <SavedReplyStoreContext.Provider value={store}>
       {children}
     </SavedReplyStoreContext.Provider>
   )

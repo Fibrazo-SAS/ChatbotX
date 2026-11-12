@@ -11,8 +11,11 @@ import type {
 
 type TemplateSavedReplyEntry = {
   sourceId: string
-  shortcut: string
+  shortcut: string | null
   text: string
+  textDocument?: Record<string, unknown> | null
+  name?: string | null
+  scope?: "team" | null
 }
 
 type TemplateBotFieldEntry = {
@@ -57,6 +60,9 @@ export const settingsAdapter: ResourceAdapter = {
             workspaceId: ctx.workspaceId,
             shortcut: entry.shortcut,
             text: entry.text,
+            textDocument: entry.textDocument ?? null,
+            name: entry.name ?? null,
+            scope: entry.scope ?? null,
           })
           .returning()
         ctx.track({
@@ -105,14 +111,17 @@ export const settingsAdapter: ResourceAdapter = {
       const [savedReplies, botFields] = await Promise.all([
         db.query.savedReplyModel.findMany({
           where: { workspaceId },
-          columns: { id: true },
+          columns: { id: true, scope: true },
         }),
         db.query.botFieldModel.findMany({
           where: { workspaceId },
           columns: { id: true },
         }),
       ])
-      return [...savedReplies, ...botFields].map((row) => row.id)
+      return [
+        ...savedReplies.filter((row) => row.scope === null),
+        ...botFields,
+      ].map((row) => row.id)
     },
 
     // `settings` bundles two tables under one category id space — an id may
@@ -127,14 +136,17 @@ export const settingsAdapter: ResourceAdapter = {
       const [savedReplies, botFields] = await Promise.all([
         db.query.savedReplyModel.findMany({
           where: { workspaceId, id: { in: uniqueIds } },
-          columns: { id: true },
+          columns: { id: true, scope: true },
         }),
         db.query.botFieldModel.findMany({
           where: { workspaceId, id: { in: uniqueIds } },
           columns: { id: true },
         }),
       ])
-      return [...savedReplies, ...botFields].map((row) => row.id)
+      return [
+        ...savedReplies.filter((row) => row.scope === null),
+        ...botFields,
+      ].map((row) => row.id)
     },
 
     async collect(workspaceId, ids) {
@@ -156,12 +168,20 @@ export const settingsAdapter: ResourceAdapter = {
         }),
       ])
 
-      const savedReplyEntries = savedReplies.map((row) => ({
-        sourceId: row.id,
-        kind: "savedReply" as const,
-        shortcut: row.shortcut,
-        text: row.text,
-      }))
+      // A workspace snapshot has no member identity: keep personal and team
+      // replies out. Team replies cannot be installed into another workspace
+      // because their inbox team does not exist there.
+      const savedReplyEntries = savedReplies
+        .filter((row) => row.scope === null)
+        .map((row) => ({
+          sourceId: row.id,
+          kind: "savedReply" as const,
+          shortcut: row.shortcut,
+          text: row.text,
+          textDocument: row.textDocument,
+          name: row.name,
+          scope: row.scope === "team" ? row.scope : null,
+        }))
       const botFieldEntries = botFields.map((row) => ({
         sourceId: row.id,
         kind: "botField" as const,

@@ -7,6 +7,6 @@ import { listSavedReplies } from "../queries"
 export const listSavedRepliesAction = workspaceActionClient
   .bindArgsSchemas(workspaceIdrequestParams)
   .action(
-    async ({ bindArgsParsedInputs: [workspaceId] }) =>
-      await listSavedReplies({ workspaceId }),
+    async ({ bindArgsParsedInputs: [workspaceId], ctx: { user } }) =>
+      await listSavedReplies({ workspaceId, userId: user.id }),
   )

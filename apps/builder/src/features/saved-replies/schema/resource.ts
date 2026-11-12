@@ -9,11 +9,14 @@ export const savedReplyResource = createSelectSchema(savedReplyModel, {
   workspaceId: z.string(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  inboxTeamId: z.string().nullable(),
 }).extend({
   /** Presigned URL resolved from `imagePath` at read time; null when no image. */
   imageUrl: z.string().url().nullable(),
   createdByName: z.string().nullable(),
   updatedByName: z.string().nullable(),
+  /** Inbox team name for team replies; null otherwise. */
+  inboxTeamName: z.string().nullable(),
 })
 export type SavedReplyResource = z.infer<typeof savedReplyResource>
 

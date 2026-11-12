@@ -16,6 +16,7 @@ import {
   type AuditChangesDetails,
   auditLogModel,
   botFieldModel,
+  customFieldModel,
   type userModel,
 } from "@chatbotx.io/database/schema"
 import type { AuditLogModel, BotFieldModel } from "@chatbotx.io/database/types"
@@ -30,6 +31,7 @@ import { createId } from "@chatbotx.io/utils"
 import {
   canonicalNumberLiteral,
   customFieldResolutionKey,
+  normalizeGlobalVariableName,
 } from "@chatbotx.io/utils/custom-field"
 import {
   SourceTimezoneStrategy,
@@ -227,20 +229,38 @@ class BotFieldService extends BaseService {
     tx?: DatabaseClient
   }): Promise<BotFieldModel | undefined> {
     const { workspaceId, key, tx = db } = props
-    return await withCache(
+    const isId = REGEX_BOT_FIELD_ID.test(key)
+
+    const exact = await withCache(
       `bot-fields:${workspaceId}:key:${key}`,
       async () =>
         await tx.query.botFieldModel.findFirst({
-          where: {
-            [REGEX_BOT_FIELD_ID.test(key) ? "id" : "name"]: key,
-            workspaceId,
-          },
+          where: { [isId ? "id" : "name"]: key, workspaceId },
         }),
       {
         dynamicTags: (result) =>
           result ? botFieldCacheTags(workspaceId, result.id) : undefined,
       },
     )
+    if (exact || isId) {
+      return exact
+    }
+
+    // Names are stored uppercase, but lookups stay case-insensitive so a
+    // flow/trigger that still passes the pre-rename lowercase name keeps
+    // resolving after the uppercase migration. Deliberately NOT cached: a
+    // cached miss from before the migration would otherwise hide the renamed
+    // row until its TTL expired.
+    const [row] = await tx
+      .select()
+      .from(botFieldModel)
+      .where(
+        and(
+          eq(botFieldModel.workspaceId, workspaceId),
+          sql`lower(btrim(${botFieldModel.name})) = ${key.trim().toLowerCase()}`,
+        ),
+      )
+    return row
   }
 
   async findByKeyOrFail(props: {
@@ -355,7 +375,7 @@ class BotFieldService extends BaseService {
           missing.map((field) => ({
             id: createId(),
             workspaceId,
-            name: field.name,
+            name: normalizeGlobalVariableName(field.name),
             type: field.type,
           })),
         )
@@ -402,6 +422,68 @@ class BotFieldService extends BaseService {
     }
 
     return { idMap, createdIds }
+  }
+
+  /**
+   * Global variable names are workspace-wide identifiers used by flows,
+   * triggers and JavaScript BY NAME, so a global may never share a name with
+   * another global or with a contact field (`CustomField`) in the same
+   * workspace. Comparison is case-insensitive because lookup and message
+   * rendering are.
+   *
+   * The name is also forced to uppercase: system fields (`first_name`,
+   * `email`, …) are lowercase by definition, so an uppercase global can never
+   * shadow one.
+   *
+   * Returns the normalized (uppercase) name the caller must persist.
+   */
+  private async assertGlobalNameAvailable(props: {
+    workspaceId: string
+    name: string
+    excludeId?: string
+    tx?: DatabaseClient
+  }): Promise<string> {
+    const { workspaceId, excludeId, tx = db } = props
+    const name = normalizeGlobalVariableName(props.name)
+    const folded = name.toLowerCase()
+
+    const botConditions = [
+      eq(botFieldModel.workspaceId, workspaceId),
+      sql`lower(btrim(${botFieldModel.name})) = ${folded}`,
+      ...(excludeId ? [sql`${botFieldModel.id} <> ${excludeId}`] : []),
+    ]
+    const [botClash] = await tx
+      .select({ name: botFieldModel.name })
+      .from(botFieldModel)
+      .where(and(...botConditions))
+
+    if (botClash) {
+      throw new ChatbotXException(
+        `The global variable name "${name}" is already used by another global variable ("${botClash.name}").`,
+        "invalidFieldName",
+        400,
+      )
+    }
+
+    const [customFieldClash] = await tx
+      .select({ name: customFieldModel.name })
+      .from(customFieldModel)
+      .where(
+        and(
+          eq(customFieldModel.workspaceId, workspaceId),
+          sql`lower(btrim(${customFieldModel.name})) = ${folded}`,
+        ),
+      )
+
+    if (customFieldClash) {
+      throw new ChatbotXException(
+        `The global variable name "${name}" is already used by the contact field "${customFieldClash.name}". Choose another name.`,
+        "invalidFieldName",
+        400,
+      )
+    }
+
+    return name
   }
 
   /**
@@ -508,9 +590,15 @@ class BotFieldService extends BaseService {
       data,
     )
 
+    const name = await this.assertGlobalNameAvailable({
+      workspaceId,
+      name: data.name,
+      tx,
+    })
+
     const [botField] = await tx
       .insert(botFieldModel)
-      .values({ id: createId(), workspaceId, ...preparedData })
+      .values({ id: createId(), workspaceId, ...preparedData, name })
       .returning()
 
     await this.recordAudit({
@@ -542,21 +630,39 @@ class BotFieldService extends BaseService {
       data,
     )
 
+    const normalizedName =
+      preparedData.name === undefined
+        ? undefined
+        : await this.assertGlobalNameAvailable({
+            workspaceId,
+            name: preparedData.name,
+            excludeId: existing.id,
+            tx,
+          })
+
     const updated = await this.persistUpdate({
       workspaceId,
       existing,
-      data: preparedData,
+      data:
+        normalizedName === undefined
+          ? preparedData
+          : { ...preparedData, name: normalizedName },
       tx,
     })
 
+    const appliedData =
+      normalizedName === undefined
+        ? preparedData
+        : { ...preparedData, name: normalizedName }
+
     const changed = BOT_FIELD_AUDIT_FIELDS.filter((field) => {
       const before = existing[field]
-      const after = preparedData[field]
+      const after = appliedData[field]
       return after !== undefined && after !== before
     }).map((field) => ({
       name: field,
       before: existing[field] ?? undefined,
-      after: preparedData[field] ?? undefined,
+      after: appliedData[field] ?? undefined,
     }))
 
     if (changed.length > 0) {

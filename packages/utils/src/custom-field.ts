@@ -18,6 +18,7 @@ export const customFieldTypes = z.enum([
   "datetime",
   "boolean",
   "longText",
+  "json",
 ])
 export type CustomFieldType = z.infer<typeof customFieldTypes>
 
@@ -105,3 +106,83 @@ export const canonicalNumberLiteral = (raw: string): string | null => {
   const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? String(parsed) : null
 }
+
+/**
+ * Byte ceiling for a `json`-typed value. Generous on purpose: a workspace
+ * configuration or a contact payload is far larger than a text field, and the
+ * whole point of the type is holding structured data. Measured in UTF-8 bytes,
+ * not characters, so the limit matches what actually reaches the API/database.
+ */
+export const CUSTOM_FIELD_JSON_MAX_BYTES = 64 * 1024
+
+/**
+ * Canonical storage form of a workspace-wide global variable name. Names are
+ * ALWAYS uppercase, which also keeps them impossible to confuse with a system
+ * field (`first_name`, `email`, … are lowercase by definition).
+ */
+export const normalizeGlobalVariableName = (name: string): string =>
+  name.trim().toUpperCase()
+
+export type JsonLiteralProblem =
+  | { code: "tooLarge"; actualBytes: number; limitBytes: number }
+  | { code: "invalidSyntax"; detail: string }
+
+export type JsonLiteralResult =
+  | { ok: true; serialized: string }
+  | { ok: false; problem: JsonLiteralProblem }
+
+const utf8Bytes = (value: string): number =>
+  new TextEncoder().encode(value).length
+
+/**
+ * Parses and canonicalizes a `json` value. Blank is NOT handled here — callers
+ * decide whether blank means "unset" (write paths) or "invalid" (message
+ * rendering). Valid input is re-serialized so storage is deterministic
+ * (stable key order, no stray whitespace), which keeps equality filters on the
+ * stored text predictable.
+ *
+ * Returns the failure detail (including the engine's syntax message) instead
+ * of a bare `null`, because callers must surface WHY a value was rejected.
+ */
+export const parseJsonLiteral = (raw: string): JsonLiteralResult => {
+  const bytes = utf8Bytes(raw)
+  if (bytes > CUSTOM_FIELD_JSON_MAX_BYTES) {
+    return {
+      ok: false,
+      problem: {
+        code: "tooLarge",
+        actualBytes: bytes,
+        limitBytes: CUSTOM_FIELD_JSON_MAX_BYTES,
+      },
+    }
+  }
+
+  try {
+    return { ok: true, serialized: JSON.stringify(JSON.parse(raw)) }
+  } catch (error) {
+    return {
+      ok: false,
+      problem: {
+        code: "invalidSyntax",
+        detail: error instanceof Error ? error.message : "Invalid JSON",
+      },
+    }
+  }
+}
+
+/** Null-returning variant for callers that only branch on validity. */
+export const normalizeJsonLiteral = (raw: string): string | null => {
+  const parsed = parseJsonLiteral(raw)
+  return parsed.ok ? parsed.serialized : null
+}
+
+/**
+ * Human-readable reason for a rejected JSON value, used in user-facing errors
+ * so the author can fix the input instead of guessing what the backend wanted.
+ */
+export const describeJsonLiteralProblem = (
+  problem: JsonLiteralProblem,
+): string =>
+  problem.code === "tooLarge"
+    ? `JSON is ${problem.actualBytes} bytes; the limit is ${problem.limitBytes} bytes`
+    : `Invalid JSON: ${problem.detail}`

@@ -193,6 +193,15 @@ export const SetCustomField = ({
           <TextareaField name={getFieldName("value")} required />
         )}
 
+        {selectedCustomFieldType === "json" && (
+          <TextareaField
+            name={getFieldName("value")}
+            placeholder={t("fields.json.placeholder")}
+            required
+            rows={8}
+          />
+        )}
+
         {selectedCustomFieldType === "shortText" && (
           <InputField name={getFieldName("value")} required />
         )}
