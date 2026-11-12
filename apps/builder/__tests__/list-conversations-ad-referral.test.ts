@@ -4,15 +4,33 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const mocks = vi.hoisted(() => {
   const repo = {
+    countByConversationIds: vi.fn().mockResolvedValue({}),
     findLastByConversation: vi.fn().mockResolvedValue([]),
   }
   return {
     assertCurrentUserCanAccessChatbot: vi.fn().mockResolvedValue(undefined),
+    buildConversationFilterSummaryWheres: vi.fn().mockReturnValue({
+      assigneeWhere: {},
+      baseWhere: {},
+      channelWhere: {},
+      filteredWhere: {},
+      mineWhere: {},
+      unassignedWhere: {},
+      unreadWhere: {},
+    }),
     buildConversationWhere: vi.fn().mockReturnValue({}),
     createMessageRepository: vi.fn().mockResolvedValue(repo),
     findManyQuery: vi.fn().mockResolvedValue([]),
     findWithFullRelations: vi.fn().mockResolvedValue(null),
     getCurrentUserAndTargetWorkspace: vi.fn().mockResolvedValue(null),
+    getFilterSummary: vi.fn().mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: { mine: 0, unassigned: 0, unread: 0 },
+      filteredTotal: 0,
+      total: 0,
+    }),
     getSafeSinceTime: vi.fn((value: Date | undefined) => value),
     notFoundException: (message: string) => new Error(message),
     repo,
@@ -23,6 +41,7 @@ vi.mock("@chatbotx.io/business", () => ({
   conversationService: {
     findManyQuery: mocks.findManyQuery,
     findWithFullRelations: mocks.findWithFullRelations,
+    getFilterSummary: mocks.getFilterSummary,
   },
 }))
 
@@ -43,6 +62,8 @@ vi.mock("@/lib/auth/utils", () => ({
 vi.mock(
   "../src/features/conversations/queries/build-conversation-where",
   () => ({
+    buildConversationFilterSummaryWheres:
+      mocks.buildConversationFilterSummaryWheres,
     buildConversationWhere: mocks.buildConversationWhere,
   }),
 )
@@ -88,9 +109,18 @@ describe("listConversations / findConversation adReferral mapping", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.createMessageRepository.mockResolvedValue(mocks.repo)
+    mocks.repo.countByConversationIds.mockResolvedValue({})
     mocks.repo.findLastByConversation.mockResolvedValue([])
     mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue(null)
     mocks.buildConversationWhere.mockReturnValue({})
+    mocks.getFilterSummary.mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: { mine: 0, unassigned: 0, unread: 0 },
+      filteredTotal: 0,
+      total: 0,
+    })
   })
 
   test("listConversations maps an ad-attributed contactInbox to a non-null adReferral", async () => {

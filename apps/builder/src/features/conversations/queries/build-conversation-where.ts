@@ -7,15 +7,36 @@ import {
   pruneEmailPhoneFilterConditions,
   UNASSIGNED_ASSIGNEE_VALUE,
 } from "@chatbotx.io/database/queries"
-import type { ListConversationsRequest } from "@/features/conversations/schema/query"
+import { endOfDay, startOfDay, subDays } from "date-fns"
+import type {
+  ConversationCreatedAtRange,
+  ListConversationsRequest,
+} from "@/features/conversations/schema/query"
 
 type ConversationCursor = {
   lastActivityAt: Date | null
   id: string
 }
 
-type BuildConversationWhereOptions = {
+export const conversationTicketFilterNames = [
+  "unread",
+  "mine",
+  "unassigned",
+  "openSysbrazoTicket",
+  "massiveSysbrazoIncident",
+  "channels",
+  "assignee",
+  "createdAt",
+] as const
+
+type ConversationTicketFilterName =
+  (typeof conversationTicketFilterNames)[number]
+
+export type BuildConversationWhereOptions = {
   includeEmailAndPhone?: boolean
+  currentUserId?: string
+  now?: Date
+  omitTicketFilters?: readonly ConversationTicketFilterName[]
 }
 
 type QueryWhere = Record<string, unknown>
@@ -49,6 +70,66 @@ const addContactWhere = (where: QueryWhere, contactWhere: QueryWhere): void => {
 
   where.contact = {
     AND: [...getAndParts(currentContactWhere), ...getAndParts(contactWhere)],
+  }
+}
+
+const addWhereClause = (where: QueryWhere, clause: QueryWhere): void => {
+  const currentAnd = Array.isArray(where.AND)
+    ? where.AND.filter(isQueryWhere)
+    : []
+
+  where.AND = [...currentAnd, clause]
+}
+
+const shouldOmitTicketFilter = (
+  options: BuildConversationWhereOptions,
+  filter: ConversationTicketFilterName,
+): boolean => options.omitTicketFilters?.includes(filter) ?? false
+
+const assignedWhere = (assignedId: string): QueryWhere | undefined => {
+  const assignedSelection = parseConversationAssigneeValues([assignedId])
+
+  if (assignedId === UNASSIGNED_ASSIGNEE_VALUE) {
+    return {
+      assignedUserId: { isNull: true },
+      assignedInboxTeamId: { isNull: true },
+    }
+  }
+  if (assignedSelection.userIds[0]) {
+    return { assignedUserId: assignedSelection.userIds[0] }
+  }
+  if (assignedSelection.inboxTeamIds[0]) {
+    return { assignedInboxTeamId: assignedSelection.inboxTeamIds[0] }
+  }
+}
+
+export const resolveConversationCreatedAtRange = (
+  range: ConversationCreatedAtRange | undefined,
+  now = new Date(),
+): { from: Date; to: Date } | null => {
+  if (!range) {
+    return null
+  }
+
+  const today = startOfDay(now)
+
+  switch (range.preset) {
+    case "today":
+      return { from: today, to: endOfDay(now) }
+    case "yesterday": {
+      const yesterday = subDays(today, 1)
+      return { from: yesterday, to: endOfDay(yesterday) }
+    }
+    case "last7Days":
+      return { from: subDays(today, 6), to: endOfDay(now) }
+    case "last30Days":
+      return { from: subDays(today, 29), to: endOfDay(now) }
+    case "custom":
+      return range.from && range.to
+        ? { from: startOfDay(range.from), to: endOfDay(range.to) }
+        : null
+    default:
+      return null
   }
 }
 
@@ -108,18 +189,60 @@ export function buildConversationWhere(
 
   // ── assignedId ───────────────────────────────────────────────────────────
   if (input.assignedId !== null && input.assignedId !== undefined) {
-    const assignedSelection = parseConversationAssigneeValues([
-      input.assignedId,
-    ])
-
-    if (input.assignedId === UNASSIGNED_ASSIGNEE_VALUE) {
-      where.assignedUserId = { isNull: true }
-      where.assignedInboxTeamId = { isNull: true }
-    } else if (assignedSelection.userIds[0]) {
-      where.assignedUserId = assignedSelection.userIds[0]
-    } else if (assignedSelection.inboxTeamIds[0]) {
-      where.assignedInboxTeamId = assignedSelection.inboxTeamIds[0]
+    const legacyAssignedWhere = assignedWhere(input.assignedId)
+    if (legacyAssignedWhere) {
+      Object.assign(where, legacyAssignedWhere)
     }
+  }
+
+  if (input.assigneeId && !shouldOmitTicketFilter(options, "assignee")) {
+    const ticketAssignedWhere = assignedWhere(input.assigneeId)
+    if (ticketAssignedWhere) {
+      addWhereClause(where, ticketAssignedWhere)
+    }
+  }
+
+  if (input.mineOnly && !shouldOmitTicketFilter(options, "mine")) {
+    addWhereClause(
+      where,
+      options.currentUserId
+        ? { assignedUserId: options.currentUserId }
+        : { id: { in: [] } },
+    )
+  }
+
+  if (input.unassignedOnly && !shouldOmitTicketFilter(options, "unassigned")) {
+    addWhereClause(where, {
+      assignedUserId: { isNull: true },
+      assignedInboxTeamId: { isNull: true },
+    })
+  }
+
+  const activeSysbrazoContext = {
+    expiresAt: { gt: options.now ?? new Date() },
+    ticketStatusVerified: true,
+  }
+  if (
+    input.hasOpenSysbrazoTicket &&
+    !shouldOmitTicketFilter(options, "openSysbrazoTicket")
+  ) {
+    addWhereClause(where, {
+      sysbrazoClientContext: {
+        ...activeSysbrazoContext,
+        hasOpenTicket: true,
+      },
+    })
+  }
+  if (
+    input.hasMassiveSysbrazoIncident &&
+    !shouldOmitTicketFilter(options, "massiveSysbrazoIncident")
+  ) {
+    addWhereClause(where, {
+      sysbrazoClientContext: {
+        ...activeSysbrazoContext,
+        hasMassiveIncident: true,
+      },
+    })
   }
 
   // ── channel (via contactInboxes relation) ────────────────────────────────
@@ -127,6 +250,22 @@ export function buildConversationWhere(
   // it is never a real value stored on contactInboxes.channel.
   if (input.channel && input.channel !== channelTypes.enum.omnichannel) {
     where.contactInboxes = { channel: input.channel }
+  }
+  const ticketChannels = input.channels?.filter(
+    (channel) => channel !== channelTypes.enum.omnichannel,
+  )
+  if (ticketChannels?.length && !shouldOmitTicketFilter(options, "channels")) {
+    addWhereClause(where, {
+      contactInboxes: { channel: { in: ticketChannels } },
+    })
+  }
+
+  const createdAtRange = resolveConversationCreatedAtRange(
+    input.createdAtRange,
+    options.now,
+  )
+  if (createdAtRange && !shouldOmitTicketFilter(options, "createdAt")) {
+    where.createdAt = { gte: createdAtRange.from, lte: createdAtRange.to }
   }
 
   // ── keyword (smart contact search, including sourceId) ───────────────────
@@ -143,7 +282,10 @@ export function buildConversationWhere(
   if (tags.includes("noAdminReply")) {
     where.contactRepliedAt = { gt: sql`"adminRepliedAt"` }
   }
-  if (tags.includes("unread")) {
+  if (
+    tags.includes("unread") ||
+    (input.unreadOnly && !shouldOmitTicketFilter(options, "unread"))
+  ) {
     where.lastActivityAt = {
       ...(typeof where.lastActivityAt === "object" &&
       where.lastActivityAt !== null
@@ -175,4 +317,31 @@ export function buildConversationWhere(
   }
 
   return where
+}
+
+export const buildConversationFilterSummaryWheres = (
+  workspaceId: string,
+  input: Omit<ListConversationsRequest, "workspaceId">,
+  options: Omit<BuildConversationWhereOptions, "omitTicketFilters"> = {},
+) => {
+  const build = (
+    overrides: Partial<Omit<ListConversationsRequest, "workspaceId">> = {},
+    omitTicketFilters: readonly ConversationTicketFilterName[] = [],
+  ) =>
+    buildConversationWhere(workspaceId, { ...input, ...overrides }, null, {
+      ...options,
+      omitTicketFilters,
+    })
+
+  return {
+    baseWhere: build({}, conversationTicketFilterNames),
+    filteredWhere: build(),
+    unreadWhere: build({ unreadOnly: true }),
+    mineWhere: build({ mineOnly: true }),
+    unassignedWhere: build({ unassignedOnly: true }),
+    openSysbrazoTicketWhere: build({ hasOpenSysbrazoTicket: true }),
+    massiveSysbrazoIncidentWhere: build({ hasMassiveSysbrazoIncident: true }),
+    channelWhere: build({}, ["channels"]),
+    assigneeWhere: build({}, ["assignee"]),
+  }
 }

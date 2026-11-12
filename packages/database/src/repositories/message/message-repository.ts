@@ -81,6 +81,11 @@ export interface FindLastByConversationOptions {
   workspaceId: string
 }
 
+export interface CountByConversationIdsParams {
+  conversationIds: string[]
+  workspaceId: string
+}
+
 export interface FindManyByConversationOptions {
   limit: number
   messageTypes?: ("incoming" | "outgoing" | "activity")[]
@@ -212,6 +217,10 @@ export interface IMessageRepository {
   bulkPatchContentAttributes(
     params: BulkPatchContentAttributesParams,
   ): Promise<void>
+
+  countByConversationIds(
+    params: CountByConversationIdsParams,
+  ): Promise<Record<string, number>>
 
   create(message: CreateMessageInput): Promise<MessageModel>
 

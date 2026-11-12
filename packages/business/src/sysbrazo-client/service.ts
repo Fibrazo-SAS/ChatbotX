@@ -5,6 +5,7 @@ import { flowVersionService } from "../flow-version/service"
 export const SYSBRAZO_DOCUMENT_FIELD_NAME = "document_id"
 
 const SYSBRAZO_BOT_PATH = "/api/botmaker/client/by-document"
+const SYSBRAZO_TICKETS_PATH = "/api/botmaker/client"
 const SYSBRAZO_BASE_URL_VARIABLE = "SYSBRAZO_CLIENT_API_URL"
 const DOCUMENT_ID_TOKEN_NAME = "document_id"
 const MAX_RESOLUTION_PASSES = 5
@@ -18,6 +19,15 @@ const DOCUMENT_SEPARATORS_RE = /[\s.]/g
 type CallApiConfig = {
   headers: Array<{ key: string; value: string }>
   url: string
+}
+
+export type SysbrazoTicketSnapshot = {
+  hasMassiveIncident: boolean
+  hasOpenTicket: boolean
+  openTicketCount: number
+  openTicketDisplayIds: string[]
+  ticketStatusVerified: boolean
+  ticketStatusCheckedAt: Date
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -164,7 +174,101 @@ const getClientId = (responseBody: string): string | null => {
   return id === "" ? null : id
 }
 
+const isVerifiedTicketsResponse = (raw: unknown): boolean => {
+  if (!(isRecord(raw) && Array.isArray(raw.providers))) {
+    return true
+  }
+
+  return raw.providers.every(
+    (provider) => isRecord(provider) && provider.verified === true,
+  )
+}
+
+const snapshotTickets = (
+  responseBody: string,
+): Omit<SysbrazoTicketSnapshot, "ticketStatusCheckedAt"> => {
+  const parsed: unknown = JSON.parse(responseBody)
+  const items =
+    isRecord(parsed) && Array.isArray(parsed.items) ? parsed.items : []
+  const openTickets = items.filter(
+    (ticket) => isRecord(ticket) && ticket.is_open === true,
+  )
+
+  return {
+    hasOpenTicket: openTickets.length > 0,
+    hasMassiveIncident: openTickets.some(
+      (ticket) => ticket.is_massive === true,
+    ),
+    openTicketCount: openTickets.length,
+    openTicketDisplayIds: openTickets.flatMap((ticket) => {
+      const displayId = ticket.display_id
+      return typeof displayId === "string" && displayId.trim() !== ""
+        ? [displayId.trim()]
+        : []
+    }),
+    ticketStatusVerified: isVerifiedTicketsResponse(parsed),
+  }
+}
+
 class SysbrazoClientLookupService {
+  async getTicketSnapshot(input: {
+    documentId: string
+    sysbrazoClientId: string
+    workspaceId: string
+  }): Promise<SysbrazoTicketSnapshot> {
+    const documentId = normalizeSysbrazoDocumentId(input.documentId)
+    if (!documentId) {
+      throw new Error("Invalid Sysbrazo document ID")
+    }
+
+    const config = await findSysbrazoCallApiConfig(input.workspaceId)
+    if (!config) {
+      throw new Error(
+        "Sysbrazo callApi step not found in the workspace published flows",
+      )
+    }
+    const field = await botFieldService.findByKey({
+      workspaceId: input.workspaceId,
+      key: SYSBRAZO_BASE_URL_VARIABLE,
+    })
+    const template =
+      typeof field?.value === "string" && field.value.trim() !== ""
+        ? field.value.trim()
+        : config.url
+    const lookupUrl = buildLookupUrl(
+      await resolveNestedVariables(input.workspaceId, template, documentId),
+      documentId,
+    )
+    const headers = await Promise.all(
+      config.headers.map(async (header) => ({
+        key: header.key,
+        value: await resolveNestedVariables(
+          input.workspaceId,
+          header.value,
+          documentId,
+        ),
+      })),
+    )
+    const result = await externalRequestService.execute(
+      {
+        method: "GET",
+        url: `${new URL(lookupUrl).origin}${SYSBRAZO_TICKETS_PATH}/${encodeURIComponent(input.sysbrazoClientId)}/tickets?page=1&per_page=100`,
+        headers,
+      },
+      { workspaceId: input.workspaceId },
+    )
+    if (result.statusCode >= 400) {
+      throw new Error(
+        `Sysbrazo tickets request failed with status ${result.statusCode}`,
+      )
+    }
+
+    return {
+      ...snapshotTickets(result.responseBody),
+      ticketStatusCheckedAt: new Date(),
+    }
+  }
+
   async findByDocument(input: {
     documentId: string
     workspaceId: string

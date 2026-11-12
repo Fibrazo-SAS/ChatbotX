@@ -1,5 +1,6 @@
 import {
   conversationService,
+  sysbrazoClientLookupService,
   sysbrazoClientMultimediaService,
 } from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
@@ -967,11 +968,26 @@ export const contactsAuthenticatedAPI = {
         return { found: false as const }
       }
 
+      const ticketSnapshot = await sysbrazoClientLookupService
+        .getTicketSnapshot({
+          workspaceId: input.workspaceId,
+          documentId,
+          sysbrazoClientId: String(lookup.client.id),
+        })
+        .catch(() => ({
+          hasOpenTicket: false,
+          hasMassiveIncident: false,
+          openTicketCount: 0,
+          openTicketDisplayIds: [],
+          ticketStatusVerified: false,
+          ticketStatusCheckedAt: new Date(),
+        }))
       const context = await sysbrazoClientMultimediaService.activateContext({
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
         documentId,
         sysbrazoClientId: String(lookup.client.id),
+        ticketSnapshot,
       })
       const associatedCount =
         await sysbrazoClientMultimediaService.associateRecentAttachmentsForConfirmedContext(

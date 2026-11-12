@@ -1121,6 +1121,17 @@ function makeConversationReadClient(messages: ReadMessage[]) {
   return { select: vi.fn().mockReturnValue(chain), chain }
 }
 
+function makeConversationCountClient(
+  rows: Array<{ conversationId: string; count: number }>,
+) {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    groupBy: vi.fn().mockResolvedValue(rows),
+  }
+  return { select: vi.fn().mockReturnValue(chain), chain }
+}
+
 describe("ShardedMessageRepository complete conversation reads", () => {
   const sinceTime = new Date("2026-01-01T00:00:00Z")
   const shardA = makeShardInfo("tr:a", "a")
@@ -1199,6 +1210,86 @@ describe("ShardedMessageRepository complete conversation reads", () => {
     await expect(call(true)).rejects.toBeInstanceOf(
       MessageShardUnavailableError,
     )
+  })
+})
+
+describe("ShardedMessageRepository.countByConversationIds", () => {
+  test("aggregates every read shard and the workspace write shard", async () => {
+    const shardA = makeShardInfo("tr:a", "a")
+    const shardB = makeShardInfo("tr:b", "b")
+    const writeShard = makeShardInfo("write:current", "write")
+    const clients = new Map([
+      [
+        "a",
+        makeConversationCountClient([
+          { conversationId: "conv-1", count: 2 },
+          { conversationId: "conv-2", count: 1 },
+        ]),
+      ],
+      [
+        "b",
+        makeConversationCountClient([{ conversationId: "conv-1", count: 3 }]),
+      ],
+      [
+        "write",
+        makeConversationCountClient([{ conversationId: "conv-2", count: 4 }]),
+      ],
+    ])
+    const shardManager = {
+      getShardsForTimeRange: vi.fn().mockResolvedValue([shardA, shardB]),
+      getWriteShardInfo: vi.fn().mockResolvedValue(writeShard),
+      withShardClientForRead: vi.fn(
+        (shard: { id: string }, fn: (client: unknown) => Promise<unknown>) =>
+          fn(clients.get(shard.id)),
+      ),
+    }
+    const repo = new ShardedMessageRepository(shardManager as never)
+
+    const result = await repo.countByConversationIds({
+      conversationIds: ["conv-1", "conv-2", "conv-empty"],
+      workspaceId: "ws-1",
+    })
+
+    expect(result).toEqual({ "conv-1": 5, "conv-2": 5, "conv-empty": 0 })
+    expect(shardManager.getShardsForTimeRange).toHaveBeenCalledWith(
+      new Date(0),
+      expect.any(Date),
+    )
+    expect(shardManager.withShardClientForRead).toHaveBeenCalledTimes(3)
+
+    for (const client of clients.values()) {
+      const whereArg = client.chain.where.mock.calls[0][0]
+      expect(objectContainsValue(whereArg, "workspaceId")).toBe(true)
+      expect(objectContainsValue(whereArg, "ws-1")).toBe(true)
+    }
+  })
+
+  test("rejects instead of reporting a partial count when a shard is unavailable", async () => {
+    const shardA = makeShardInfo("tr:a", "a")
+    const shardB = makeShardInfo("tr:b", "b")
+    const client = makeConversationCountClient([
+      { conversationId: "conv-1", count: 2 },
+    ])
+    const shardManager = {
+      getShardsForTimeRange: vi.fn().mockResolvedValue([shardA, shardB]),
+      getWriteShardInfo: vi.fn().mockResolvedValue(null),
+      withShardClientForRead: vi.fn(
+        (shard: { id: string }, fn: (value: unknown) => Promise<unknown>) => {
+          if (shard.id === "b") {
+            throw new Error("shard unavailable")
+          }
+          return fn(client)
+        },
+      ),
+    }
+    const repo = new ShardedMessageRepository(shardManager as never)
+
+    await expect(
+      repo.countByConversationIds({
+        conversationIds: ["conv-1"],
+        workspaceId: "ws-1",
+      }),
+    ).rejects.toBeInstanceOf(MessageShardUnavailableError)
   })
 })
 

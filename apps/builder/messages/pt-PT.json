@@ -6429,5 +6429,51 @@
     "useInChatPartialQueued": "{queued} de {total} mensagens foram colocadas na fila; as restantes não puderam ser colocadas.",
     "extraText": "+ texto",
     "shortcutPlaceholder": "atalho"
+  },
+  "conversationInbox": {
+    "filter": "Filtros",
+    "moreFilters": "Filtros de estado",
+    "statusFilters": "Filtros de estado da conversa",
+    "advanced": "Filtros avançados",
+    "unread": "Não lidas",
+    "mine": "Minhas",
+    "unassigned": "Não atribuídas",
+    "knownIssue": "Problema conhecido",
+    "openTicket": "Com ticket aberto",
+    "massiveIncident": "Incidente em massa",
+    "tickets": "Tickets {count}",
+    "byChannel": "Por canal",
+    "byAssignee": "Por agente",
+    "byCreatedAt": "Por data de entrada",
+    "removeFilter": "Remover filtro {filter}",
+    "summary": {
+      "total": "{total} conversas",
+      "filtered": "{filtered} de {total} conversas",
+      "unassigned": "{count} não atribuídas"
+    },
+    "botCategory": {
+      "all": "Todas",
+      "human": "Humano",
+      "bot": "Bot"
+    },
+    "dates": {
+      "today": "Hoje",
+      "yesterday": "Ontem",
+      "last7Days": "Últimos 7 dias",
+      "last30Days": "Últimos 30 dias",
+      "custom": "Intervalo personalizado"
+    },
+    "channels": {
+      "all": "Todos os canais",
+      "portal": "Portal",
+      "messenger": "Messenger",
+      "whatsapp": "WhatsApp",
+      "zalo": "Zalo OA",
+      "email": "E-mail",
+      "telegram": "Telegram",
+      "instagram": "Instagram",
+      "tiktok": "TikTok",
+      "api": "API"
+    }
   }
 }

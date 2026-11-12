@@ -16,16 +16,16 @@ import {
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { formatDistanceToNowStrict, isAfter } from "date-fns"
 import {
-  MailIcon,
   MessageCircleMoreIcon,
   StarIcon,
+  UserRoundIcon,
+  UserRoundXIcon,
   UsersRoundIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useEffect, useMemo } from "react"
 import { toast } from "sonner"
-import { useUserAvatarUrl } from "@/lib/auth/avatar"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { useAvatarUrl } from "../contacts/utils"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
@@ -39,56 +39,92 @@ type ConversationItemProps = {
   onSelect: () => void
 }
 
-const assignedIcon = (
-  conversation: ListConversationItemResource,
-  assignedAvatarUrl: string | undefined,
-  t: ReturnType<typeof useTranslations>,
-) => {
-  if (conversation.assignedUserId) {
-    const assignedUserName =
-      conversation.assignedUser?.name ||
-      conversation.assignedUser?.email ||
-      t("assignAdmin.user")
+// Figma reference A-01/A-02: the channel icon sits on a solid brand-colored
+// circle over the avatar's bottom-right corner, with a white ring.
+const CHANNEL_BADGE_BG: Record<ChannelType, string> = {
+  whatsapp: "#25d366",
+  messenger: "#0084ff",
+  instagram: "#e1306c",
+  telegram: "#2aabee",
+  zalo: "#0068ff",
+  tiktok: "#111111",
+  webchat: "#2a8c65",
+  smtp: "#64748b",
+  api: "#7c3aed",
+  omnichannel: "#94a3b8",
+}
 
+const ASSIGNMENT_PILL_CLASS =
+  "inline-flex h-[19px] max-w-28 shrink-0 items-center gap-1 rounded-[10px] bg-[#f4f4f5] ps-[7px] pe-2 py-[3px] font-medium text-[11px] text-[#525259] dark:bg-slate-800 dark:text-gray-300"
+
+const UNASSIGNED_PILL_CLASS =
+  "inline-flex h-[19px] shrink-0 items-center gap-1 rounded-[10px] bg-[#fff4d6] ps-[7px] pe-2 py-[3px] font-medium text-[11px] text-[#8a5900] dark:bg-[#3d2f10] dark:text-[#ffd98a]"
+
+const NO_DATA = ""
+
+const rowStateClass = ({
+  hasMassiveIncident,
+  hasOpenTicket,
+  isActive,
+}: {
+  hasMassiveIncident: boolean
+  hasOpenTicket: boolean
+  isActive: boolean
+}) => {
+  if (isActive) {
+    return "border-[#aeeacc] bg-[#fbfdfc] hover:bg-[#f6fbf8] dark:border-emerald-900 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/40"
+  }
+  if (hasMassiveIncident) {
+    return "border-[#b22b26] bg-[#fce8e5] hover:bg-[#f9ddd8] dark:border-red-900 dark:bg-red-950/30 dark:hover:bg-red-950/40"
+  }
+  if (hasOpenTicket) {
+    return "border-[#3c4c61] bg-[#e7edf4] hover:bg-[#dce5ef] dark:border-slate-700 dark:bg-slate-900/70 dark:hover:bg-slate-800"
+  }
+  return "border-[#ccd6e5] bg-[#f9fafc] hover:bg-[#f2f5f9] dark:border-slate-800 dark:bg-slate-900/40 dark:hover:bg-slate-800/50"
+}
+
+function AssignmentPill({
+  assignedUserName,
+  teamName,
+}: {
+  assignedUserName: string
+  teamName: string
+}) {
+  if (teamName) {
     return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Avatar className="size-4">
-              <AvatarImage src={assignedAvatarUrl ?? ""} />
-
-              <AvatarFallback className="text-[0.5rem]">
-                {conversation.assignedUser?.name?.slice(0, 2) ?? " "}
-              </AvatarFallback>
-            </Avatar>
-          }
-        />
-        <TooltipContent align="center" side="bottom">
-          {t("assignAdmin.assignedTo", { name: assignedUserName })}
-        </TooltipContent>
-      </Tooltip>
+      <span className={ASSIGNMENT_PILL_CLASS}>
+        <UsersRoundIcon className="size-3" />
+        <span className="truncate">{teamName}</span>
+      </span>
     )
   }
-  if (conversation.assignedInboxTeamId) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <div className="overflow-hidden rounded-full border border-zinc-600 bg-secondary">
-              <UsersRoundIcon size={16} strokeWidth={1} />
-            </div>
-          }
-        />
-        <TooltipContent align="center" side="bottom">
-          {t("assignAdmin.assignedTo", {
-            name:
-              conversation.assignedInboxTeam?.name ?? t("fields.team.label"),
-          })}
-        </TooltipContent>
-      </Tooltip>
-    )
+
+  if (!assignedUserName) {
+    return null
   }
-  return
+
+  return (
+    <span className={ASSIGNMENT_PILL_CLASS}>
+      <UserRoundIcon className="size-3" />
+      <span className="truncate">{assignedUserName}</span>
+    </span>
+  )
+}
+
+// The reference shows the contact's country flag pinned over the avatar. The
+// server resolves an ISO-3166 code from `Contact.country` or the phone number;
+// channels without reliable geography (webchat, Messenger, Instagram) send null
+// and the row renders without a flag.
+const flagEmoji = (countryCode: string | null | undefined) => {
+  if (!countryCode) {
+    return null
+  }
+  return String.fromCodePoint(
+    ...countryCode
+      .toUpperCase()
+      .split("")
+      .map((letter) => 0x1_f1_e6 + letter.charCodeAt(0) - 65),
+  )
 }
 
 // Violet palette for the "Ads" pill. Applied as an inline style (not Tailwind
@@ -113,7 +149,7 @@ function AdBadgePill({
 }) {
   const pill = (
     <Badge
-      className="shrink-0 rounded px-1.5 py-0 font-medium text-[10px] leading-4"
+      className="h-[19px] shrink-0 rounded-[10px] px-1.5 py-0 font-medium text-[11px] leading-4"
       style={AD_BADGE_STYLE}
       variant="outline"
     >
@@ -140,42 +176,60 @@ export default function ConversationItem({
   onSelect,
 }: ConversationItemProps) {
   const t = useTranslations()
+  const inboxT = useTranslations("conversationInbox")
   const { activeConversationId, readConversation } = useChatStore(
     (state) => state,
   )
   const isActive = conversation.id === activeConversationId
-  const isComment = conversation.messages?.[0]?.type === "comment"
   const avatarUrl = useAvatarUrl(conversation.contact)
-  const assignedAvatarUrl = useUserAvatarUrl(conversation.assignedUser?.image)
-  const previewText = resolveLastMessagePreview(conversation.messages?.[0], t)
+  const lastMessage = conversation.messages?.[0]
+  const previewText = resolveLastMessagePreview(lastMessage, t)
   const isUnread = Boolean(
-    conversation.agentLastReadAt &&
-      conversation.contactLastReadAt &&
-      !isAfter(conversation.agentLastReadAt, conversation.contactLastReadAt),
+    conversation.lastActivityAt &&
+      (!conversation.agentLastReadAt ||
+        isAfter(conversation.lastActivityAt, conversation.agentLastReadAt)),
   )
+  const conversationInbox =
+    conversation.contactInboxes.find(
+      (contactInbox) => contactInbox.id === lastMessage?.contactInboxId,
+    ) ?? conversation.contactInboxes[0]
+  const channel = conversationInbox?.channel as ChannelType | undefined
+  const flag = flagEmoji(conversation.countryCode)
+  const assignedUserName =
+    conversation.assignedUser?.name ||
+    conversation.assignedUser?.email ||
+    t("assignAdmin.user")
+  const teamName = conversation.assignedInboxTeamId
+    ? (conversation.assignedInboxTeam?.name ?? t("fields.team.label"))
+    : NO_DATA
   // Show one "Ads" badge if ANY of this conversation's contactInboxes came
   // from a Meta ad (WhatsApp CTWA or Messenger/Instagram CTM/CTID) — mirrors
   // WATI's "CTWA" tag. `adReferral` is computed server-side per contactInbox
   // (see `resolveAdReferral`); `selectAdBadge` picks the first non-empty
   // adTitle for the tooltip independently of which inbox triggered the badge.
   const adBadge = selectAdBadge(conversation.contactInboxes)
+  const ticketStatus = conversation.sysbrazoTicketStatus
+  const hasOpenTicket = Boolean(
+    ticketStatus?.ticketStatusVerified && ticketStatus.hasOpenTicket,
+  )
+  const hasMassiveIncident = Boolean(
+    ticketStatus?.ticketStatusVerified && ticketStatus.hasMassiveIncident,
+  )
 
   const contactAvatar = useMemo(
     () => (
-      <Avatar
-        className={cn("h-12 w-12", isUnread && "border-2 border-primary")}
-      >
+      <Avatar className="size-12">
         <AvatarImage
           alt={conversation.contact?.fullName ?? ""}
           className="object-cover"
           src={avatarUrl}
         />
-        <AvatarFallback className="bg-gray-300 dark:bg-zinc-100 dark:text-zinc-800">
+        <AvatarFallback className="bg-[#d1d6de] font-medium text-[#09090b] text-[17px] dark:bg-zinc-100 dark:text-zinc-800">
           {conversation.contact?.fullName?.slice(0, 2)}
         </AvatarFallback>
       </Avatar>
     ),
-    [conversation.contact, avatarUrl, isUnread],
+    [conversation.contact, avatarUrl],
   )
 
   const { execute } = useAction(
@@ -207,92 +261,113 @@ export default function ConversationItem({
     <div className="w-full">
       <Button
         className={cn(
-          "h-auto w-full justify-center px-3 py-2 font-normal hover:bg-zinc-200 hover:text-foreground dark:hover:bg-muted",
-          isActive
-            ? "bg-primary/12 text-foreground ring-1 ring-primary/25 dark:bg-primary/15!"
-            : "",
+          "relative h-auto w-full items-start justify-start gap-3 overflow-hidden rounded-xl border px-4 py-3 text-start font-normal",
+          rowStateClass({ hasMassiveIncident, hasOpenTicket, isActive }),
         )}
         onClick={() => onSelect()}
         type="button"
-        variant={isActive ? "secondary" : "ghost"}
+        variant="ghost"
       >
-        <div className="relative">
+        {(hasMassiveIncident || hasOpenTicket) && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-y-0 start-0 w-1",
+              hasMassiveIncident ? "bg-[#b22b26]" : "bg-[#3c4c61]",
+            )}
+          />
+        )}
+        <div className="relative shrink-0">
           {contactAvatar}
-          <div className="absolute start-0 bottom-0 transform">
-            {assignedIcon(conversation, assignedAvatarUrl, t)}
-          </div>
-          <div className="absolute end-0 bottom-0 transform">
-            {conversation.contactInboxes?.map((contactInbox) => (
-              <Tooltip key={contactInbox.id}>
-                <TooltipTrigger
-                  render={
-                    <span>
-                      <InboxIcon
-                        channel={contactInbox.channel as ChannelType}
-                        showLabel={false}
-                        size="small"
-                      />
-                    </span>
-                  }
-                />
-                <TooltipContent align="center" side="right">
-                  {contactInbox.inbox.name}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </div>
+          {channel && (
+            <span
+              className="absolute -end-1 -bottom-1 flex size-6 items-center justify-center rounded-xl border-2 border-white dark:border-slate-900"
+              style={{ backgroundColor: CHANNEL_BADGE_BG[channel] }}
+            >
+              <InboxIcon
+                channel={channel}
+                iconClassName="size-3.5 fill-white text-white"
+                showLabel={false}
+                size="small"
+                wrapperClassName="gap-0"
+              />
+            </span>
+          )}
+          {flag && (
+            <span className="absolute -start-1 -bottom-1 flex h-[13px] w-[18px] items-center justify-center overflow-hidden rounded-[2.5px] border-[1.5px] border-white bg-white text-[9px] leading-none dark:border-slate-900">
+              {flag}
+            </span>
+          )}
           {conversation.followed && (
-            <div className="absolute end-0 top-0 transform">
-              <StarIcon className="fill-yellow-400 text-zinc-500" />
-            </div>
+            <StarIcon className="absolute -end-1 -top-1 size-3.5 fill-yellow-400 text-yellow-500" />
           )}
         </div>
 
-        <div className="flex-1 overflow-hidden">
-          <div className="flex items-center justify-between gap-1">
-            <span className="truncate text-start font-medium dark:text-gray-200">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span
+              className={cn(
+                "truncate text-start text-[#09090b] text-[15px] dark:text-gray-100",
+                isUnread ? "font-semibold" : "font-medium",
+              )}
+            >
               {conversation.contact?.fullName}
             </span>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span>
-                    {isComment ? (
-                      <MessageCircleMoreIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <MailIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    )}
-                  </span>
-                }
-              />
-              <TooltipContent align="center" side="top">
-                {isComment
-                  ? t("fields.comment.label")
-                  : t("fields.directMessage.label")}
-              </TooltipContent>
-            </Tooltip>
+            <span className="flex shrink-0 items-center gap-1.5 text-[#63636e] text-xs dark:text-gray-400">
+              {isUnread && (
+                <span className="size-2 rounded-[4px] bg-[#2a8c65]" />
+              )}
+              {formatDistanceToNowStrict(conversation.createdAt, {
+                addSuffix: true,
+              })}
+            </span>
           </div>
           <div
             className={cn(
-              "w-full truncate text-start text-xs",
-              isUnread ? "font-semibold" : "text-gray-500",
+              "mt-0.5 w-full truncate text-start text-[13px]",
+              isUnread
+                ? "font-medium text-[#09090b] dark:text-gray-200"
+                : "text-[#63636e] dark:text-gray-400",
             )}
           >
             {previewText}
           </div>
-          <div className="flex items-center justify-between gap-1 text-xs">
-            {adBadge ? (
-              <AdBadgePill
-                adTitle={adBadge.adTitle}
-                label={t(adBadgeLabelKey(adBadge.channel))}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {adBadge && (
+                <AdBadgePill
+                  adTitle={adBadge.adTitle}
+                  label={t(adBadgeLabelKey(adBadge.channel))}
+                />
+              )}
+              {hasOpenTicket && ticketStatus && (
+                <Badge
+                  className="h-[19px] shrink-0 rounded-[10px] border-[#cbd5e1] bg-[#eef1f5] px-1.5 py-0 font-medium text-[#475569] text-[11px] leading-4 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  variant="outline"
+                >
+                  {inboxT("tickets", {
+                    count: ticketStatus.openTicketCount,
+                  })}
+                </Badge>
+              )}
+              <AssignmentPill
+                assignedUserName={
+                  conversation.assignedUserId ? assignedUserName : NO_DATA
+                }
+                teamName={teamName}
               />
-            ) : (
-              <span />
-            )}
-            <span className="text-neutral-400">
-              {conversation.lastActivityAt
-                ? formatDistanceToNowStrict(conversation.lastActivityAt)
-                : " "}
+              {!(
+                conversation.assignedUserId || conversation.assignedInboxTeamId
+              ) && (
+                <span className={UNASSIGNED_PILL_CLASS}>
+                  <UserRoundXIcon className="size-3" />
+                  {inboxT("unassigned")}
+                </span>
+              )}
+            </div>
+            <span className="flex shrink-0 items-center gap-1 font-medium text-[#525259] text-xs dark:text-gray-300">
+              <MessageCircleMoreIcon className="size-3.5" />
+              {conversation.messageCount}
             </span>
           </div>
         </div>

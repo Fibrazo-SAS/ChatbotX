@@ -26,6 +26,7 @@ import type {
   AttachmentLookupRow,
   BulkCreateAttachmentInput,
   BulkPatchContentAttributesParams,
+  CountByConversationIdsParams,
   CreateAttachmentInput,
   CreateMessageInput,
   CreateMessageResult,
@@ -366,6 +367,70 @@ export class ShardedMessageRepository implements IMessageRepository {
         .returning()
       return result as MessageModel
     })
+  }
+
+  async countByConversationIds({
+    conversationIds,
+    workspaceId,
+  }: CountByConversationIdsParams): Promise<Record<string, number>> {
+    const counts = Object.fromEntries(
+      conversationIds.map((conversationId) => [conversationId, 0]),
+    )
+    if (conversationIds.length === 0) {
+      return counts
+    }
+
+    let shards: MessageShardTimeRangeInfo[]
+    try {
+      shards = await this.getConversationReadShards(new Date(0), workspaceId)
+    } catch (error) {
+      throw this.toStorageError(
+        "select shards for conversation message counts",
+        error,
+      )
+    }
+    if (shards.length === 0) {
+      throw new MessageShardUnavailableError(
+        "No message shards are available for conversation message counts",
+      )
+    }
+
+    const countsByShard = await Promise.all(
+      shards.map(async (shardInfo) => {
+        try {
+          return await this.shardManager.withShardClientForRead(
+            shardInfo.shard,
+            async (shardClient) =>
+              await shardClient
+                .select({
+                  conversationId: messageModel.conversationId,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(messageModel)
+                .where(
+                  and(
+                    eq(messageModel.workspaceId, workspaceId),
+                    inArray(messageModel.conversationId, conversationIds),
+                  ),
+                )
+                .groupBy(messageModel.conversationId),
+          )
+        } catch (error) {
+          throw this.toStorageError("count messages by conversation", error)
+        }
+      }),
+    )
+
+    for (const rows of countsByShard) {
+      for (const row of rows) {
+        const count = Number(row.count)
+        if (Number.isFinite(count) && row.conversationId in counts) {
+          counts[row.conversationId] += count
+        }
+      }
+    }
+
+    return counts
   }
 
   /**

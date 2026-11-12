@@ -115,11 +115,37 @@ export async function setContactCustomField({
       return
     }
 
+    const documentId =
+      normalizeSysbrazoDocumentId(resolvedValue) ?? resolvedValue
+    const ticketSnapshot = await sysbrazoClientLookupService
+      .getTicketSnapshot({
+        workspaceId: conversation.workspaceId,
+        documentId,
+        sysbrazoClientId: lookup.sysbrazoClientId,
+      })
+      .catch((error: unknown) => {
+        // Ticket lookup must not invalidate a successfully confirmed client.
+        // An unavailable provider is distinct from "no open tickets".
+        logger.warn(
+          { err: error, conversationId: conversation.id },
+          "Failed to snapshot Sysbrazo tickets for confirmed client context",
+        )
+        return {
+          hasOpenTicket: false,
+          hasMassiveIncident: false,
+          openTicketCount: 0,
+          openTicketDisplayIds: [],
+          ticketStatusVerified: false,
+          ticketStatusCheckedAt: new Date(),
+        }
+      })
+
     await sysbrazoClientMultimediaService.activateContext({
       workspaceId: conversation.workspaceId,
       conversationId: conversation.id,
-      documentId: normalizeSysbrazoDocumentId(resolvedValue) ?? resolvedValue,
+      documentId,
       sysbrazoClientId: lookup.sysbrazoClientId,
+      ticketSnapshot,
     })
     broadcastToWorkspaceParty(conversation.workspaceId, {
       eventType: RealtimeEventType.contactCustomFieldChanged,

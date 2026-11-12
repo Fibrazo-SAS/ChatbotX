@@ -6421,5 +6421,51 @@
     "useInChatPartialQueued": "Queued {queued} of {total} messages; the rest were not queued.",
     "extraText": "+ text",
     "shortcutPlaceholder": "shortcut"
+  },
+  "conversationInbox": {
+    "filter": "Filter",
+    "moreFilters": "Status filters",
+    "statusFilters": "Conversation status filters",
+    "advanced": "Advanced filters",
+    "unread": "Unread",
+    "mine": "Mine",
+    "unassigned": "Unassigned",
+    "knownIssue": "Known issue",
+    "openTicket": "Open ticket",
+    "massiveIncident": "Massive incident",
+    "tickets": "Tickets {count}",
+    "byChannel": "By channel",
+    "byAssignee": "By assignee",
+    "byCreatedAt": "By created date",
+    "removeFilter": "Remove {filter} filter",
+    "summary": {
+      "total": "{total} conversations",
+      "filtered": "{filtered} of {total} conversations",
+      "unassigned": "{count} unassigned"
+    },
+    "botCategory": {
+      "all": "All",
+      "human": "Human",
+      "bot": "Bot"
+    },
+    "dates": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "custom": "Custom range"
+    },
+    "channels": {
+      "all": "All channels",
+      "portal": "Portal",
+      "messenger": "Messenger",
+      "whatsapp": "WhatsApp",
+      "zalo": "Zalo OA",
+      "email": "Email",
+      "telegram": "Telegram",
+      "instagram": "Instagram",
+      "tiktok": "TikTok",
+      "api": "API"
+    }
   }
 }

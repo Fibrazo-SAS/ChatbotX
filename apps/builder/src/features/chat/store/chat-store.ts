@@ -7,8 +7,12 @@ import ky from "ky"
 import { createStore } from "zustand/vanilla"
 import type { ContactFilterRequest } from "@/features/contact-filter/schema"
 import type { ContactResource } from "@/features/contacts/schema/resource"
-import type { PostDetails } from "@/features/conversations/schema/query"
 import type {
+  ConversationCreatedAtRange,
+  PostDetails,
+} from "@/features/conversations/schema/query"
+import type {
+  ConversationFilterSummaryResource,
   ConversationResource,
   ListConversationItemResource,
   ListConversationsResponse,
@@ -24,6 +28,14 @@ export type ConversationFilters = {
   botCategory?: ConversationBotCategory
   assignedId?: string
   channel?: ChannelType
+  channels?: ChannelType[]
+  unreadOnly?: boolean
+  mineOnly?: boolean
+  unassignedOnly?: boolean
+  hasOpenSysbrazoTicket?: boolean
+  hasMassiveSysbrazoIncident?: boolean
+  assigneeId?: string | null
+  createdAtRange?: ConversationCreatedAtRange
   status?: ConversationStatus[]
   keyword?: string
   tags?: ("noAdminReply" | "unread" | "followUp" | "archived" | "blocked")[]
@@ -43,6 +55,7 @@ export type ChatState = {
   isBootstrappingUrlConversation: boolean
   activeConversationId: string | null
   hasNextConversationPage: boolean
+  conversationSummary: ConversationFilterSummaryResource | null
   filters: ConversationFilters
 
   // message list
@@ -93,6 +106,7 @@ export type ChatActions = {
   resetState: () => void
   setAssignee: (value: string | null) => void
   setFilters: (filters: ConversationFilters) => void
+  refreshConversationSummary: (workspaceId: string) => void
 
   // Message actions
   appendMessage: (message: MessageResourceWithRelations) => void
@@ -166,6 +180,10 @@ const shouldAutoSelectConversation = ({
   !(activeConversationId || hasUrlConversationId) && conversations.length > 0
 
 export const createChatStore = () => {
+  // Realtime bursts (several messages in a row) collapse into one summary
+  // request. Scoped per store instance, so a remounted inbox gets a clean timer.
+  let summaryRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
   return createStore<ChatStore>((set, get, store) => ({
     // default conversation state
     isFirstLoadConversation: true,
@@ -174,6 +192,7 @@ export const createChatStore = () => {
     isLoadingConversation: false,
     isBootstrappingUrlConversation: false,
     hasNextConversationPage: true,
+    conversationSummary: null,
     activeConversationId: null,
     filters: {},
     customFieldChangeSignal: null,
@@ -271,7 +290,11 @@ export const createChatStore = () => {
       set({ isLoadingConversation: true })
 
       try {
-        const { data: newConversations, nextCursor } = await ky
+        const {
+          data: newConversations,
+          nextCursor,
+          summary,
+        } = await ky
           .post<ListConversationsResponse>(
             `/api/workspaces/${workspaceId}/conversations/list`,
             {
@@ -305,6 +328,9 @@ export const createChatStore = () => {
             newConversations,
           ),
           nextCursorConversation: nextCursor,
+          conversationSummary: state.isFirstLoadConversation
+            ? summary
+            : state.conversationSummary,
           isLoadingConversation: false,
           isFirstLoadConversation: false,
         }))
@@ -358,7 +384,7 @@ export const createChatStore = () => {
     },
 
     readConversation: (conversationId: string) => {
-      const { conversations } = get()
+      const { conversationSummary, conversations, filters } = get()
       const conversationIndex = conversations.findIndex(
         (c) => c.id === conversationId,
       )
@@ -369,7 +395,36 @@ export const createChatStore = () => {
         conversation.agentLastReadAt = new Date()
 
         updatedConversations[conversationIndex] = conversation
-        set({ conversations: updatedConversations })
+        const isUnreadFilterActive = Boolean(
+          filters.unreadOnly || filters.tags?.includes("unread"),
+        )
+        const nextConversations = isUnreadFilterActive
+          ? updatedConversations.filter(
+              (conversation) => conversation.id !== conversationId,
+            )
+          : updatedConversations
+        const updatedSummary =
+          isUnreadFilterActive && conversationSummary
+            ? {
+                ...conversationSummary,
+                total: filters.tags?.includes("unread")
+                  ? Math.max(0, conversationSummary.total - 1)
+                  : conversationSummary.total,
+                filteredTotal: Math.max(
+                  0,
+                  conversationSummary.filteredTotal - 1,
+                ),
+                direct: {
+                  ...conversationSummary.direct,
+                  unread: Math.max(0, conversationSummary.direct.unread - 1),
+                },
+              }
+            : conversationSummary
+
+        set({
+          conversations: nextConversations,
+          conversationSummary: updatedSummary,
+        })
       }
     },
 
@@ -382,6 +437,7 @@ export const createChatStore = () => {
         isBootstrappingUrlConversation: false,
         hasNextConversationPage: true,
         activeConversationId: null,
+        conversationSummary: null,
 
         messages: [],
         nextCursorMessage: null,
@@ -392,6 +448,29 @@ export const createChatStore = () => {
 
     setFilters: (filters: ConversationFilters) => {
       set({ filters })
+    },
+
+    refreshConversationSummary: (workspaceId: string) => {
+      if (typeof window === "undefined") {
+        return
+      }
+      if (summaryRefreshTimer) {
+        clearTimeout(summaryRefreshTimer)
+      }
+
+      summaryRefreshTimer = setTimeout(() => {
+        summaryRefreshTimer = null
+        const { filters } = get()
+        client.conversationsAPI
+          .getConversationFilterSummaryAuthenticatedAPI({
+            workspaceId,
+            ...filters,
+          })
+          .then((summary) => {
+            set({ conversationSummary: summary })
+          })
+          .catch(() => undefined)
+      }, 1500)
     },
 
     setAssignee: (value: string | null) => {

@@ -7,6 +7,14 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   executeAndMap: vi.fn(),
   activateContext: vi.fn(async () => undefined),
+  getTicketSnapshot: vi.fn(async () => ({
+    hasOpenTicket: true,
+    hasMassiveIncident: false,
+    openTicketCount: 1,
+    openTicketDisplayIds: ["#123"],
+    ticketStatusVerified: true,
+    ticketStatusCheckedAt: new Date("2026-11-12T00:00:00Z"),
+  })),
   setValues: vi.fn(async () => undefined),
 }))
 
@@ -22,6 +30,9 @@ vi.mock("@chatbotx.io/business", () => ({
     numericDocumentId.test(value) ? value : null,
   sysbrazoClientMultimediaService: {
     activateContext: mocks.activateContext,
+  },
+  sysbrazoClientLookupService: {
+    getTicketSnapshot: mocks.getTicketSnapshot,
   },
   // Faithful copy of the jsonBody cleaner (the real module cannot be
   // imported here: it pulls @chatbotx.io/integration-facebook-ads, which is
@@ -195,6 +206,14 @@ describe("externalRequest step handler", () => {
       conversationId: "conversation-1",
       documentId: "1045123456",
       sysbrazoClientId: "456",
+      ticketSnapshot: {
+        hasOpenTicket: true,
+        hasMassiveIncident: false,
+        openTicketCount: 1,
+        openTicketDisplayIds: ["#123"],
+        ticketStatusVerified: true,
+        ticketStatusCheckedAt: new Date("2026-11-12T00:00:00Z"),
+      },
     })
   })
 

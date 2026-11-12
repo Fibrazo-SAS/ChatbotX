@@ -111,6 +111,111 @@ describe("buildConversationWhere channel filter", () => {
     expect(where.contactInboxes).toEqual({ channel: "messenger" })
   })
 
+  test("combines selected channels into one contactInbox criterion", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, channels: ["whatsapp", "telegram"] },
+      null,
+    )
+
+    expect(where.AND).toContainEqual({
+      contactInboxes: { channel: { in: ["whatsapp", "telegram"] } },
+    })
+  })
+
+  test("derives the mine criterion from the server-provided user id", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, mineOnly: true },
+      null,
+      { currentUserId: "42" },
+    )
+
+    expect(where.AND).toContainEqual({ assignedUserId: "42" })
+  })
+
+  test("fails closed for mine when no authenticated user id is available", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, mineOnly: true },
+      null,
+    )
+
+    expect(where.AND).toContainEqual({ id: { in: [] } })
+  })
+
+  test("combines mine and unassigned filters instead of replacing either", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, mineOnly: true, unassignedOnly: true },
+      null,
+      { currentUserId: "42" },
+    )
+
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        { assignedUserId: "42" },
+        {
+          assignedUserId: { isNull: true },
+          assignedInboxTeamId: { isNull: true },
+        },
+      ]),
+    )
+  })
+
+  test("limits Sysbrazo ticket filters to verified, active conversation contexts", () => {
+    const now = new Date("2026-11-12T12:00:00Z")
+    const where = buildConversationWhere(
+      "1",
+      {
+        ...baseInput,
+        hasOpenSysbrazoTicket: true,
+        hasMassiveSysbrazoIncident: true,
+      },
+      null,
+      { now },
+    )
+
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        {
+          sysbrazoClientContext: {
+            expiresAt: { gt: now },
+            hasOpenTicket: true,
+            ticketStatusVerified: true,
+          },
+        },
+        {
+          sysbrazoClientContext: {
+            expiresAt: { gt: now },
+            hasMassiveIncident: true,
+            ticketStatusVerified: true,
+          },
+        },
+      ]),
+    )
+  })
+
+  test("filters a custom creation-date range inclusively", () => {
+    const where = buildConversationWhere(
+      "1",
+      {
+        ...baseInput,
+        createdAtRange: {
+          preset: "custom",
+          from: new Date(2026, 10, 1, 15),
+          to: new Date(2026, 10, 3, 15),
+        },
+      },
+      null,
+    )
+
+    expect(where.createdAt).toEqual({
+      gte: new Date(2026, 10, 1),
+      lte: new Date(2026, 10, 3, 23, 59, 59, 999),
+    })
+  })
+
   test("composes keyword and contact filter OR branches without overwriting either", () => {
     vi.mocked(applyContactFilter).mockReturnValueOnce({
       OR: [{ email: { ilike: "%ada%" } }],

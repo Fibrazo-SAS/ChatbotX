@@ -5,15 +5,40 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const mocks = vi.hoisted(() => {
   const repo = {
+    countByConversationIds: vi.fn().mockResolvedValue({}),
     findLastByConversation: vi.fn().mockResolvedValue([]),
   }
   return {
     assertCurrentUserCanAccessChatbot: vi.fn().mockResolvedValue(undefined),
+    buildConversationFilterSummaryWheres: vi.fn().mockReturnValue({
+      assigneeWhere: {},
+      baseWhere: {},
+      channelWhere: {},
+      filteredWhere: {},
+      mineWhere: {},
+      unassignedWhere: {},
+      unreadWhere: {},
+    }),
     buildConversationWhere: vi.fn().mockReturnValue({}),
     createMessageRepository: vi.fn().mockResolvedValue(repo),
+    getFilterSummary: vi.fn().mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: {
+        massiveSysbrazoIncident: 0,
+        mine: 0,
+        openSysbrazoTicket: 0,
+        unassigned: 0,
+        unread: 0,
+      },
+      filteredTotal: 0,
+      total: 0,
+    }),
     findManyQuery: vi.fn().mockResolvedValue([]),
     findWithFullRelations: vi.fn().mockResolvedValue(null),
     getCurrentUserAndTargetWorkspace: vi.fn().mockResolvedValue(null),
+    findActiveContext: vi.fn().mockResolvedValue(null),
     // Identity mock: resolveLastMessageSinceTime's output becomes exactly the
     // anchor it was given, so assertions can compare sinceTime straight
     // against each conversation's own lastActivityAt.
@@ -27,6 +52,10 @@ vi.mock("@chatbotx.io/business", () => ({
   conversationService: {
     findManyQuery: mocks.findManyQuery,
     findWithFullRelations: mocks.findWithFullRelations,
+    getFilterSummary: mocks.getFilterSummary,
+  },
+  sysbrazoClientMultimediaService: {
+    findActiveContext: mocks.findActiveContext,
   },
 }))
 
@@ -47,21 +76,37 @@ vi.mock("@/lib/auth/utils", () => ({
 vi.mock(
   "../src/features/conversations/queries/build-conversation-where",
   () => ({
+    buildConversationFilterSummaryWheres:
+      mocks.buildConversationFilterSummaryWheres,
     buildConversationWhere: mocks.buildConversationWhere,
   }),
 )
 
-const { listConversations, findConversation } = await import(
-  "../src/features/conversations/queries/list-conversations.query"
-)
+const { listConversations, findConversation, getConversationFilterSummary } =
+  await import("../src/features/conversations/queries/list-conversations.query")
 
 describe("listConversations / findConversation last-message sinceTime", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.createMessageRepository.mockResolvedValue(mocks.repo)
+    mocks.repo.countByConversationIds.mockResolvedValue({})
     mocks.repo.findLastByConversation.mockResolvedValue([])
     mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue(null)
     mocks.buildConversationWhere.mockReturnValue({})
+    mocks.getFilterSummary.mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: {
+        massiveSysbrazoIncident: 0,
+        mine: 0,
+        openSysbrazoTicket: 0,
+        unassigned: 0,
+        unread: 0,
+      },
+      filteredTotal: 0,
+      total: 0,
+    })
   })
 
   test("anchors each conversation's sinceTime on its own lastActivityAt, not a shared contactInbox anchor", async () => {
@@ -113,6 +158,44 @@ describe("listConversations / findConversation last-message sinceTime", () => {
     )
   })
 
+  test("enriches a cursor page with batch message totals and filter summary metadata", async () => {
+    const conversation = {
+      id: "conv-1",
+      contactId: "contact-1",
+      lastActivityAt: new Date("2026-01-01T00:00:00Z"),
+      contactInboxes: [],
+      contact: null,
+      assignedUser: null,
+      assignedInboxTeam: null,
+    }
+    const summary = {
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [{ channel: "whatsapp", count: 2 }],
+      direct: {
+        massiveSysbrazoIncident: 0,
+        mine: 1,
+        openSysbrazoTicket: 0,
+        unassigned: 0,
+        unread: 2,
+      },
+      filteredTotal: 2,
+      total: 5,
+    }
+    mocks.findManyQuery.mockResolvedValue([conversation])
+    mocks.getFilterSummary.mockResolvedValue(summary)
+    mocks.repo.countByConversationIds.mockResolvedValue({ "conv-1": 7 })
+
+    const response = await listConversations({ workspaceId: "ws-1" })
+
+    expect(mocks.repo.countByConversationIds).toHaveBeenCalledWith({
+      conversationIds: ["conv-1"],
+      workspaceId: "ws-1",
+    })
+    expect(response.data[0]?.messageCount).toBe(7)
+    expect(response.summary).toEqual(summary)
+  })
+
   test("findConversation anchors sinceTime on the conversation's own lastActivityAt", async () => {
     const conversation = {
       id: "conv-comment",
@@ -129,7 +212,12 @@ describe("listConversations / findConversation last-message sinceTime", () => {
     }
     mocks.findWithFullRelations.mockResolvedValue(conversation)
 
-    await findConversation({ id: "conv-comment", workspaceId: "ws-1" })
+    mocks.repo.countByConversationIds.mockResolvedValue({ "conv-comment": 4 })
+
+    const response = await findConversation({
+      id: "conv-comment",
+      workspaceId: "ws-1",
+    })
 
     expect(mocks.repo.findLastByConversation).toHaveBeenCalledWith(
       "conv-comment",
@@ -137,6 +225,75 @@ describe("listConversations / findConversation last-message sinceTime", () => {
         sinceTime: endOfHour(conversation.lastActivityAt),
       }),
     )
+    expect(response.data.messageCount).toBe(4)
+  })
+})
+
+describe("getConversationFilterSummary", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue(null)
+    mocks.getFilterSummary.mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: {
+        massiveSysbrazoIncident: 0,
+        mine: 0,
+        openSysbrazoTicket: 0,
+        unassigned: 0,
+        unread: 0,
+      },
+      filteredTotal: 0,
+      total: 0,
+    })
+    mocks.buildConversationFilterSummaryWheres.mockReturnValue({
+      assigneeWhere: {},
+      baseWhere: {},
+      channelWhere: {},
+      filteredWhere: {},
+      mineWhere: {},
+      unassignedWhere: {},
+      unreadWhere: {},
+    })
+  })
+
+  test("authenticates, derives Mías from the member, and returns the service summary", async () => {
+    mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue({
+      user: { id: "user-1" },
+      targetWorkspaceMember: { permissions: [] },
+    } as never)
+    const summary = {
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: {
+        massiveSysbrazoIncident: 0,
+        mine: 1,
+        openSysbrazoTicket: 0,
+        unassigned: 0,
+        unread: 2,
+      },
+      filteredTotal: 3,
+      total: 7,
+    }
+    mocks.getFilterSummary.mockResolvedValue(summary)
+
+    const result = await getConversationFilterSummary({
+      workspaceId: "ws-1",
+      mineOnly: true,
+    })
+
+    expect(mocks.assertCurrentUserCanAccessChatbot).toHaveBeenCalledWith("ws-1")
+    expect(mocks.buildConversationFilterSummaryWheres).toHaveBeenCalledWith(
+      "ws-1",
+      { mineOnly: true },
+      expect.objectContaining({ currentUserId: "user-1" }),
+    )
+    expect(mocks.getFilterSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: "ws-1" }),
+    )
+    expect(result).toEqual(summary)
   })
 })
 
@@ -144,9 +301,18 @@ describe("listConversations / findConversation attachment count", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.createMessageRepository.mockResolvedValue(mocks.repo)
+    mocks.repo.countByConversationIds.mockResolvedValue({})
     mocks.repo.findLastByConversation.mockResolvedValue([])
     mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue(null)
     mocks.buildConversationWhere.mockReturnValue({})
+    mocks.getFilterSummary.mockResolvedValue({
+      assigneeInboxTeams: [],
+      assigneeUsers: [],
+      channels: [],
+      direct: { mine: 0, unassigned: 0, unread: 0 },
+      filteredTotal: 0,
+      total: 0,
+    })
   })
 
   test("listConversations requests attachmentCountOnly instead of full attachment rows", async () => {

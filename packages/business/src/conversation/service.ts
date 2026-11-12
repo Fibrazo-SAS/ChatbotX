@@ -4,6 +4,8 @@ import {
   db,
   eq,
   inArray,
+  isNotNull,
+  resolveRelationsFilter,
   sql,
 } from "@chatbotx.io/database/client"
 import {
@@ -11,7 +13,10 @@ import {
   type ConversationAttributes,
   dmConversationUsesSourceId,
 } from "@chatbotx.io/database/partials"
-import { conversationModel } from "@chatbotx.io/database/schema"
+import {
+  contactInboxModel,
+  conversationModel,
+} from "@chatbotx.io/database/schema"
 import type {
   AttachmentModel,
   ContactCustomFieldModel,
@@ -20,6 +25,7 @@ import type {
   ContactNoteModel,
   ContactsOnSequenceModel,
   ConversationModel,
+  ConversationSysbrazoClientContextModel,
   InboxModel,
   InboxTeamModel,
   MessageModel,
@@ -77,6 +83,7 @@ type ConversationRelationMap = {
   assignedInboxTeam: InboxTeamModel | null
   messages: MessageModel[]
   attachments: AttachmentModel[]
+  sysbrazoClientContext: ConversationSysbrazoClientContextModel | null
 }
 
 type ConversationWithConfig = Partial<
@@ -109,6 +116,23 @@ type FindByProps = {
 
 export type ConversationWithContactInboxes = ConversationModel & {
   contactInboxes: ContactInboxModel[]
+}
+
+type ConversationQueryWhere = Record<string, unknown>
+
+export type ConversationFilterSummary = {
+  assigneeInboxTeams: Array<{ count: number; id: string }>
+  assigneeUsers: Array<{ count: number; id: string }>
+  channels: Array<{ channel: ChannelType; count: number }>
+  direct: {
+    massiveSysbrazoIncident: number
+    mine: number
+    openSysbrazoTicket: number
+    unassigned: number
+    unread: number
+  }
+  filteredTotal: number
+  total: number
 }
 
 class ConversationService extends BaseService {
@@ -342,6 +366,120 @@ class ConversationService extends BaseService {
       ...(props.with ? { with: props.with } : {}),
     })
     return result as unknown as ConversationWithRelations<W>[]
+  }
+
+  async getFilterSummary(props: {
+    assigneeWhere: ConversationQueryWhere
+    baseWhere: ConversationQueryWhere
+    channelWhere: ConversationQueryWhere
+    filteredWhere: ConversationQueryWhere
+    massiveSysbrazoIncidentWhere: ConversationQueryWhere
+    mineWhere: ConversationQueryWhere
+    openSysbrazoTicketWhere: ConversationQueryWhere
+    tx?: DatabaseClient
+    unassignedWhere: ConversationQueryWhere
+    unreadWhere: ConversationQueryWhere
+    workspaceId: string
+  }): Promise<ConversationFilterSummary> {
+    const { tx = db, workspaceId } = props
+    const scopedWhere = (where: ConversationQueryWhere) => ({
+      AND: [{ workspaceId }, where],
+    })
+    // `resolveRelationsFilter` (not a bare `relationsFilterToSQL`) is required:
+    // every variant carries relation filters (`contact.blockedAt`,
+    // `contactInboxes.channel`), which need the relation metadata it resolves.
+    const filterFor = (where: ConversationQueryWhere) =>
+      resolveRelationsFilter({
+        client: tx,
+        table: conversationModel,
+        tsName: "conversationModel",
+        where: scopedWhere(where),
+      })
+    const count = (where: ConversationQueryWhere) =>
+      tx.$count(conversationModel, filterFor(where))
+
+    const [
+      total,
+      filteredTotal,
+      unread,
+      mine,
+      unassigned,
+      openSysbrazoTicket,
+      massiveSysbrazoIncident,
+      channelRows,
+      assigneeUserRows,
+      assigneeInboxTeamRows,
+    ] = await Promise.all([
+      count(props.baseWhere),
+      count(props.filteredWhere),
+      count(props.unreadWhere),
+      count(props.mineWhere),
+      count(props.unassignedWhere),
+      count(props.openSysbrazoTicketWhere),
+      count(props.massiveSysbrazoIncidentWhere),
+      tx
+        .select({
+          channel: contactInboxModel.channel,
+          count: sql<number>`count(distinct ${conversationModel.id})::int`,
+        })
+        .from(conversationModel)
+        .innerJoin(
+          contactInboxModel,
+          eq(contactInboxModel.contactId, conversationModel.contactId),
+        )
+        .where(filterFor(props.channelWhere))
+        .groupBy(contactInboxModel.channel),
+      tx
+        .select({
+          count: sql<number>`count(*)::int`,
+          id: conversationModel.assignedUserId,
+        })
+        .from(conversationModel)
+        .where(
+          and(
+            filterFor(props.assigneeWhere),
+            isNotNull(conversationModel.assignedUserId),
+          ),
+        )
+        .groupBy(conversationModel.assignedUserId),
+      tx
+        .select({
+          count: sql<number>`count(*)::int`,
+          id: conversationModel.assignedInboxTeamId,
+        })
+        .from(conversationModel)
+        .where(
+          and(
+            filterFor(props.assigneeWhere),
+            isNotNull(conversationModel.assignedInboxTeamId),
+          ),
+        )
+        .groupBy(conversationModel.assignedInboxTeamId),
+    ])
+
+    return {
+      total,
+      filteredTotal,
+      direct: {
+        unread,
+        mine,
+        unassigned,
+        openSysbrazoTicket,
+        massiveSysbrazoIncident,
+      },
+      channels: channelRows.map((row) => ({
+        channel: row.channel as ChannelType,
+        count: Number(row.count),
+      })),
+      assigneeUsers: assigneeUserRows.map((row) => ({
+        id: row.id as string,
+        count: Number(row.count),
+      })),
+      assigneeInboxTeams: assigneeInboxTeamRows.map((row) => ({
+        id: row.id as string,
+        count: Number(row.count),
+      })),
+    }
   }
 
   async findFirstQuery<W extends ConversationWithConfig>(props: {

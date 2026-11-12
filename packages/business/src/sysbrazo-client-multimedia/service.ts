@@ -22,6 +22,7 @@ import {
 import { uploader } from "@chatbotx.io/filesystem"
 import { distributedLock } from "@chatbotx.io/redis"
 import { BaseService } from "../base.service"
+import type { SysbrazoTicketSnapshot } from "../sysbrazo-client/service"
 
 const CONTEXT_DURATION_MS = 24 * 60 * 60 * 1000
 const CONFIRMED_ATTACHMENT_BACKFILL_LIMIT = 50
@@ -61,6 +62,7 @@ class SysbrazoClientMultimediaService extends BaseService {
     documentId: string
     now?: Date
     sysbrazoClientId: string
+    ticketSnapshot?: SysbrazoTicketSnapshot
     tx?: DatabaseClient
     workspaceId: string
   }) {
@@ -76,6 +78,7 @@ class SysbrazoClientMultimediaService extends BaseService {
         documentId: input.documentId,
         activatedAt: now,
         expiresAt,
+        ...(input.ticketSnapshot ?? {}),
       })
       .onConflictDoUpdate({
         target: [
@@ -87,6 +90,7 @@ class SysbrazoClientMultimediaService extends BaseService {
           documentId: input.documentId,
           activatedAt: now,
           expiresAt,
+          ...(input.ticketSnapshot ?? {}),
           updatedAt: now,
         },
       })

@@ -15,6 +15,16 @@ const setValueByKey = vi.fn(async () => undefined)
 vi.mock("@chatbotx.io/business", () => ({
   contactCustomFieldService: { setValueByKey },
   contactService: { delete: vi.fn() },
+  SYSBRAZO_DOCUMENT_FIELD_NAME: "document_id",
+  normalizeSysbrazoDocumentId: vi.fn((value: string) => value),
+  sysbrazoClientLookupService: {
+    findByDocument: vi.fn(),
+    getTicketSnapshot: vi.fn(),
+  },
+  sysbrazoClientMultimediaService: {
+    activateContext: vi.fn(),
+    invalidateContext: vi.fn(),
+  },
   tagSyncService: { enqueueAttach: vi.fn(), enqueueDetach: vi.fn() },
 }))
 

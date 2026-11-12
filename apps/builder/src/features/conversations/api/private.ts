@@ -17,11 +17,13 @@ import { unreadConversation } from "../actions/unread-conversation.action"
 import { getPostDetailsQuery } from "../queries/get-post-details.query"
 import {
   findConversation,
+  getConversationFilterSummary,
   listConversations,
 } from "../queries/list-conversations.query"
 import { assignConversationSchema } from "../schema/action"
 import { listConversationsRequest } from "../schema/query"
 import {
+  conversationFilterSummaryResource,
   findConversationRequest,
   findConversationResponse,
   listConversationsResponse,
@@ -64,6 +66,18 @@ export const conversationsAuthenticatedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(listConversationsResponse)
     .handler(async ({ input }) => await listConversations(input)),
+
+  getConversationFilterSummaryAuthenticatedAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/conversations/summary",
+      summary: "Get conversation filter summary counts",
+      tags: ["Conversations"],
+    })
+    .input(listConversationsRequest)
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(conversationFilterSummaryResource)
+    .handler(async ({ input }) => await getConversationFilterSummary(input)),
 
   findConversationAuthenticatedAPI: authorizedAPI
     .route({

@@ -56,6 +56,16 @@ Sysbrazo (Laravel)
 
 - El `clientId` **nunca lo aporta el navegador**: el builder lo resuelve en
   servidor desde el `document_id` del contacto (mismo lookup de #15467).
+- Para el inbox, el cliente ya confirmado se toma exclusivamente del contexto
+  activo de la conversación (`ConversationSysbrazoClientContext`, 24 h
+  renovables con cada mensaje entrante), no del campo de contacto. El snapshot
+  de tickets se guarda junto a ese contexto al confirmarlo: `hasOpenTicket`,
+  `hasMassiveIncident`, cantidad/IDs visibles, verificación y fecha de lectura.
+  Cuando el contexto vence, el inbox no conserva ni muestra ese estado y el
+  cliente debe volver a confirmar su documento.
+- El snapshot del inbox se genera contra el mismo endpoint de tickets con el
+  `sysbrazoClientId` confirmado. Una falla o `providers[].verified=false` se
+  conserva como `ticketStatusVerified=false`, nunca como “sin tickets”.
 - El `runId` se valida contra el cliente resuelto (un run de otro cliente
   responde 404).
 

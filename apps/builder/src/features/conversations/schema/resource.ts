@@ -10,6 +10,30 @@ import { contactResource } from "@/features/contacts/schema/resource"
 import { messageResourceWithRelations } from "@/features/messages/schema/resource"
 import { userResource } from "@/features/users/schema/resource"
 
+export const conversationFilterSummaryResource = z.object({
+  assigneeInboxTeams: z.array(
+    z.object({ count: z.number().int().nonnegative(), id: z.string() }),
+  ),
+  assigneeUsers: z.array(
+    z.object({ count: z.number().int().nonnegative(), id: z.string() }),
+  ),
+  channels: z.array(
+    z.object({ channel: z.string(), count: z.number().int().nonnegative() }),
+  ),
+  direct: z.object({
+    massiveSysbrazoIncident: z.number().int().nonnegative(),
+    mine: z.number().int().nonnegative(),
+    openSysbrazoTicket: z.number().int().nonnegative(),
+    unassigned: z.number().int().nonnegative(),
+    unread: z.number().int().nonnegative(),
+  }),
+  filteredTotal: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+})
+export type ConversationFilterSummaryResource = z.infer<
+  typeof conversationFilterSummaryResource
+>
+
 export const conversationResource = createSelectSchema(conversationModel, {
   id: z.string(),
   contactId: z.string(),
@@ -58,6 +82,22 @@ export const listConversationsItemResource = conversationResource.and(
     contact: contactResource.nullable(),
     assignedUser: userResource.nullable(),
     assignedInboxTeam: inboxTeamResource.nullable(),
+    messageCount: z.number().int().nonnegative(),
+    // ISO-3166 alpha-2 derived from Contact.country or the phone number; null
+    // when the channel gives us nothing reliable (webchat, Messenger, IG).
+    countryCode: z.string().nullable(),
+    // Ticket state is a snapshot from the conversation's active, confirmed
+    // Sysbrazo context. It never exposes the stored document or client ID.
+    sysbrazoTicketStatus: z
+      .object({
+        hasMassiveIncident: z.boolean(),
+        hasOpenTicket: z.boolean(),
+        openTicketCount: z.number().int().nonnegative(),
+        openTicketDisplayIds: z.array(z.string()),
+        ticketStatusCheckedAt: z.date().nullable(),
+        ticketStatusVerified: z.boolean(),
+      })
+      .nullable(),
   }),
 )
 export type ListConversationItemResource = z.infer<
@@ -68,6 +108,7 @@ export const listConversationsResponse = z.object({
   data: z.array(listConversationsItemResource),
   nextCursor: z.string().nullable(),
   prevCursor: z.string().nullable(),
+  summary: conversationFilterSummaryResource,
 })
 export type ListConversationsResponse = z.infer<
   typeof listConversationsResponse

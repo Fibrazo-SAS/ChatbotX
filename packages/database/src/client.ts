@@ -111,7 +111,19 @@ export const countWithRelationsFilterCapped = async <
   }
 }
 
-const resolveRelationsFilter = <TTable extends PgTable>(props: {
+/**
+ * Builds the SQL filter for a relations-style `where` (the same shape accepted
+ * by `tx.query.<model>.findMany({ where })`), including nested relation
+ * filters such as `contact.blockedAt` or `contactInboxes.channel`.
+ *
+ * Exported for callers that cannot express their query through `$count` or
+ * `findMany` — joins, `groupBy`, and other aggregate reads. Passing only the
+ * table to `relationsFilterToSQL` is not enough there: relation entries are
+ * silently unresolvable without the relation metadata this resolves.
+ *
+ * Returns `undefined` when `where` is empty.
+ */
+export const resolveRelationsFilter = <TTable extends PgTable>(props: {
   client: DatabaseClient
   table: TTable
   tsName: string
