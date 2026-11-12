@@ -15,6 +15,7 @@ import {
   SendHorizonalIcon,
   XIcon,
 } from "lucide-react"
+import Image from "next/image"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import {
@@ -36,6 +37,7 @@ import { InboxIcon } from "@/features/inboxes/components/inbox-icon"
 import { MediaLibraryTrigger } from "@/features/media-library/components/media-library-trigger"
 import type { ListFilesResponse } from "@/features/media-library/schema"
 import { QuickRepliesPopover } from "@/features/saved-replies/quick-replies-popover"
+import type { SavedReplyResource } from "@/features/saved-replies/schema/resource"
 import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../../chat/store/chat-store-provider"
 import { createMessageAction } from "../actions/create-message.action"
@@ -56,7 +58,15 @@ type SelectedMediaFile = Pick<
   "id" | "url" | "mimeType" | "name"
 >
 
-export const MessageInput = () => {
+export const MessageInput = ({
+  onManageQuickReplies,
+  onStaged,
+  pendingStage,
+}: {
+  onManageQuickReplies?: () => void
+  onStaged?: () => void
+  pendingStage?: { conversationId: string; reply: SavedReplyResource } | null
+}) => {
   const t = useTranslations()
   const session = authClient.useSession()
 
@@ -65,6 +75,9 @@ export const MessageInput = () => {
   const [selectedMediaFiles, setSelectedMediaFiles] = useState<
     SelectedMediaFile[]
   >([])
+  const [stagedReply, setStagedReply] = useState<SavedReplyResource | null>(
+    null,
+  )
 
   const {
     appendMessage,
@@ -130,6 +143,13 @@ export const MessageInput = () => {
       {
         actionProps: {
           onExecute: ({ input }: { input: unknown }) => {
+            if (
+              typeof input === "object" &&
+              input !== null &&
+              "savedReplyId" in input
+            ) {
+              return
+            }
             // try to push raw message to store — skipped for a private
             // reply, since that message belongs to the contact's DM
             // conversation, not whichever post/comment conversation is
@@ -173,7 +193,25 @@ export const MessageInput = () => {
             setComposerDraftFiles([])
             textareaRef.current?.focus()
           },
-          onSuccess: () => {
+          onSuccess: ({ data }) => {
+            if (data && "status" in data && data.status !== "queued") {
+              if (data.status === "windowClosed") {
+                toast.error(t("quickReplies.useInChatWindowClosed"))
+              } else {
+                toast.warning(
+                  t("quickReplies.useInChatPartialQueued", {
+                    queued: data.queuedParts.length,
+                    total: data.totalParts,
+                  }),
+                )
+                if (data.queuedParts.length > 0) {
+                  resetFormAndAction()
+                  setStagedReply(null)
+                  form.setValue("clientId", createId())
+                }
+              }
+              return
+            }
             if (conversation && isConversationActive(conversation)) {
               disableBot({ ids: [conversation.id] })
             }
@@ -181,6 +219,7 @@ export const MessageInput = () => {
             textareaRef.current?.focus()
             resetFormAndAction()
             setSelectedMediaFiles([])
+            setStagedReply(null)
             setComposerDraftFiles([])
             form.setValue("clientId", createId())
           },
@@ -190,6 +229,9 @@ export const MessageInput = () => {
             text: "",
             files: [],
             mediaFileIds: undefined,
+            savedReplyId: undefined,
+            contactInboxId: undefined,
+            caption: undefined,
             clientId: createId(),
             replyToMessageId: undefined,
             replyToMessageCreatedAt: undefined,
@@ -248,6 +290,44 @@ export const MessageInput = () => {
     },
     [form],
   )
+
+  const stageSavedReply = useCallback(
+    (reply: SavedReplyResource) => {
+      const selectedContactInboxId = conversation?.contactInboxes[0]?.id
+      if (!selectedContactInboxId) {
+        toast.error(t("quickReplies.useInChatNoConversation"))
+        return
+      }
+      setStagedReply(reply)
+      setSelectedMediaFiles([])
+      setComposerDraftFiles([])
+      form.setValue("files", [])
+      form.resetField("mediaFileIds")
+      form.setValue("savedReplyId", reply.id)
+      form.setValue("contactInboxId", selectedContactInboxId)
+      form.setValue("caption", reply.secondText ?? "")
+      form.setValue("text", reply.text, { shouldValidate: true })
+      textareaRef.current?.focus()
+    },
+    [form, setComposerDraftFiles, conversation, t],
+  )
+
+  useEffect(() => {
+    if (!pendingStage) {
+      return
+    }
+    if (pendingStage.conversationId === activeConversationId) {
+      stageSavedReply(pendingStage.reply)
+    }
+    onStaged?.()
+  }, [pendingStage, activeConversationId, stageSavedReply, onStaged])
+
+  const clearStagedReply = useCallback(() => {
+    setStagedReply(null)
+    form.resetField("savedReplyId")
+    form.resetField("contactInboxId")
+    form.resetField("caption")
+  }, [form])
 
   // Memoize attachment click handler
   const onClickAttachment = useCallback(() => {
@@ -444,6 +524,32 @@ export const MessageInput = () => {
               </Button>
             </div>
           )}
+          {stagedReply?.imagePath && (
+            <div className="mx-3 flex items-center gap-3 rounded-lg border p-2">
+              {stagedReply.imageUrl && (
+                <Image
+                  alt={t("quickReplies.attachedImage")}
+                  className="size-12 rounded object-cover"
+                  height={48}
+                  src={stagedReply.imageUrl}
+                  unoptimized
+                  width={48}
+                />
+              )}
+              <span className="min-w-0 flex-1 text-xs">
+                {t("quickReplies.attachedImage")}
+              </span>
+              <Button
+                aria-label={t("quickReplies.removeImage")}
+                onClick={clearStagedReply}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <XIcon className="size-4" />
+              </Button>
+            </div>
+          )}
           <div className="mb-1 w-full px-2.5 py-1">
             <Controller
               control={form.control}
@@ -451,7 +557,8 @@ export const MessageInput = () => {
               render={({ field }) => (
                 <QuickRepliesPopover
                   inputValue={field.value ?? ""}
-                  onSelect={setContent}
+                  onManage={onManageQuickReplies ?? (() => undefined)}
+                  onSelect={stageSavedReply}
                 >
                   <Textarea
                     aria-label={t("actions.typeMessage")}
@@ -466,6 +573,21 @@ export const MessageInput = () => {
               )}
             />
           </div>
+          {stagedReply?.imagePath && (
+            <div className="px-3 pb-2">
+              <Textarea
+                aria-label={t("quickReplies.secondTextPlaceholder")}
+                maxLength={1024}
+                onChange={(event) =>
+                  form.setValue("caption", event.target.value, {
+                    shouldValidate: true,
+                  })
+                }
+                placeholder={t("quickReplies.secondTextPlaceholder")}
+                value={form.watch("caption") ?? ""}
+              />
+            </div>
+          )}
           {!isInstagramPostComment && (
             <div className="px-2">
               <FileUploadPreview ref={fileUploadRef} />
@@ -509,13 +631,20 @@ export const MessageInput = () => {
             </div>
 
             <div className="message-toolbar flex items-center gap-2">
-              {!hasFiles && <InputMenu setContent={setContent} />}
+              {!hasFiles && (
+                <InputMenu
+                  onStageReply={stageSavedReply}
+                  setContent={setContent}
+                />
+              )}
               {!isInstagramPostComment && (
                 <>
                   <Button
                     aria-label="Attach file"
                     className="px-2 py-1.5 [&_svg]:size-5"
-                    disabled={selectedMediaFiles.length > 0}
+                    disabled={
+                      selectedMediaFiles.length > 0 || Boolean(stagedReply)
+                    }
                     onClick={onClickAttachment}
                     type="button"
                     variant="ghost"
@@ -525,12 +654,14 @@ export const MessageInput = () => {
                   <MediaLibraryTrigger
                     multiple={true}
                     onSelect={(file) => {
+                      clearStagedReply()
                       setSelectedMediaFiles([file])
                       form.setValue("mediaFileIds", [file.id], {
                         shouldValidate: true,
                       })
                     }}
                     onSelectMultiple={(pickedFiles) => {
+                      clearStagedReply()
                       setSelectedMediaFiles(pickedFiles)
                       form.setValue(
                         "mediaFileIds",
@@ -543,7 +674,10 @@ export const MessageInput = () => {
                     <Button
                       aria-label={t("mediaLibrary.openMediaLibrary")}
                       className="px-2 py-1.5 [&_svg]:size-5"
-                      disabled={Array.isArray(files) && files.length > 0}
+                      disabled={
+                        Boolean(stagedReply) ||
+                        (Array.isArray(files) && files.length > 0)
+                      }
                       type="button"
                       variant="ghost"
                     >

@@ -15,6 +15,12 @@ const mediaLibraryFileRequest = z.object({
 
 export const createMessageRequest = z
   .union([
+    // Keep before text-only: the saved reply id must survive Zod's object stripping.
+    z.object({
+      savedReplyId: zodBigintAsString(),
+      text: z.string().trim().min(1).max(4096),
+      caption: z.string().trim().max(1024).optional(),
+    }),
     z.object({
       text: z.string().trim().min(1).max(1000),
       files: z
@@ -81,6 +87,11 @@ export const createMessageRequest = z
       // When true, the outgoing comment is sent as a comment-anchored private
       // reply DM instead of a public comment reply.
       isPrivateReply: z.boolean().optional(),
+      // Intersection also validates these when a different union branch could
+      // otherwise strip an invalid saved-reply value and send plain text.
+      savedReplyId: zodBigintAsString().optional(),
+      contactInboxId: zodBigintAsString().optional(),
+      caption: z.string().trim().max(1024).optional(),
     }),
   )
 export type CreateMessageRequest = z.infer<typeof createMessageRequest>

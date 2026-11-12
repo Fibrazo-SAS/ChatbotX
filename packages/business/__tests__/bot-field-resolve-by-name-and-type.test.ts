@@ -50,6 +50,7 @@ vi.mock("@chatbotx.io/database/partials", () => ({
 
 vi.mock("@chatbotx.io/database/schema", () => ({
   botFieldModel,
+  customFieldModel: botFieldModel,
 }))
 
 vi.mock("@chatbotx.io/database/utils", () => ({
@@ -79,6 +80,7 @@ vi.mock("@chatbotx.io/utils", () => ({
 vi.mock("@chatbotx.io/utils/custom-field", () => ({
   customFieldResolutionKey: (field: { name: string; type: string }) =>
     `${field.type}:${field.name.trim().toLowerCase()}`,
+  normalizeGlobalVariableName: (name: string) => name.trim().toUpperCase(),
 }))
 
 vi.mock("@chatbotx.io/utils/datetime", () => ({
@@ -190,7 +192,8 @@ describe("botFieldService.resolveByNameAndType", () => {
       expect.objectContaining({
         id: "new-id-1",
         workspaceId: "ws-1",
-        name: "Favorite Color",
+        // Global variable names are stored uppercase by contract.
+        name: "FAVORITE COLOR",
         type: "shortText",
       }),
     ])

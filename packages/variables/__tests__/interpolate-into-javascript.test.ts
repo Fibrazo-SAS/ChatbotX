@@ -85,15 +85,34 @@ const createBotFieldsMap = (
     ]),
   )
 
+const createBotFieldsByNameMap = (
+  fields: Array<{ name: string; type?: string; value: string | null }>,
+) =>
+  new Map(
+    fields.map((field) => [
+      field.name,
+      {
+        type: field.type ?? "shortText",
+        value: field.value,
+      } as unknown as BotFieldValue,
+    ]),
+  )
+
 const createContext = (
   fields: Array<Partial<ContactCustomFieldValue> & { key: string }> = [],
   contactOverrides: Partial<ContactModel> = {},
   botFields: Array<{ id: string; type?: string; value: string | null }> = [],
+  namedBotFields: Array<{
+    name: string
+    type?: string
+    value: string | null
+  }> = [],
 ) => ({
   contact: { ...contact, ...contactOverrides },
   contactInbox: null,
   customFieldsMap: createCustomFieldsMap(fields),
   botFieldsMap: createBotFieldsMap(botFields),
+  botFieldsByNameMap: createBotFieldsByNameMap(namedBotFields),
   workspace,
 })
 
@@ -376,6 +395,55 @@ describe("interpolateIntoJavascript + resolveJavascriptInput", () => {
         context,
       )
       expect(resolved.has(formatBotFieldReference("999"))).toBe(false)
+    })
+
+    test("resolves a JSON global variable by its uppercase NAME into a real object", async () => {
+      const context = createContext(
+        [],
+        {},
+        [],
+        [
+          {
+            name: "CONFIGURACION",
+            type: "json",
+            value: '{"saludo":"Hola","limite":3}',
+          },
+        ],
+      )
+      const { rewritten, input } = await runInterpolation(
+        "const { saludo, limite } = {{CONFIGURACION}}; return saludo + ':' + limite;",
+        context,
+      )
+      expect(input.CONFIGURACION).toEqual({ saludo: "Hola", limite: 3 })
+      expect(execute(rewritten, input)).toBe("Hola:3")
+    })
+
+    test("resolves a global variable by a lowercase reference, matching case-insensitively", async () => {
+      const context = createContext(
+        [],
+        {},
+        [],
+        [{ name: "CONFIGURACION", type: "shortText", value: "listo" }],
+      )
+      const { input } = await runInterpolation(
+        "return {{configuracion}};",
+        context,
+      )
+      expect(input.configuracion).toBe("listo")
+    })
+
+    test("keeps a contact field winning over a same-name global in legacy data", async () => {
+      const context = createContext(
+        [{ key: "configuracion", value: "contacto" }],
+        {},
+        [],
+        [{ name: "CONFIGURACION", type: "shortText", value: "global" }],
+      )
+      const { input } = await runInterpolation(
+        "return {{configuracion}};",
+        context,
+      )
+      expect(input.configuracion).toBe("contacto")
     })
   })
 

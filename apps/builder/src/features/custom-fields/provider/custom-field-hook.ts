@@ -7,6 +7,7 @@ import {
 import { formatBotFieldReference } from "@chatbotx.io/flow-config"
 import type { SelectOption } from "@chatbotx.io/ui/components/form/select-field"
 import {
+  BracesIcon,
   CalendarClockIcon,
   CalendarDaysIcon,
   CheckIcon,
@@ -29,6 +30,7 @@ export const customFieldIconsMap: Record<CustomFieldType, LucideIcon> = {
   boolean: CheckIcon,
   email: MailIcon,
   phoneNumber: PhoneIcon,
+  json: BracesIcon,
 }
 
 export const reservedCustomFieldIds: {

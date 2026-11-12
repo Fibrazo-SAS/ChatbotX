@@ -17,5 +17,9 @@ export const savedReplyRelations = defineRelationsPart(schema, (r) => ({
       from: r.savedReplyModel.updatedById,
       to: r.userModel.id,
     }),
+    inboxTeam: r.one.inboxTeamModel({
+      from: r.savedReplyModel.inboxTeamId,
+      to: r.inboxTeamModel.id,
+    }),
   },
 }))

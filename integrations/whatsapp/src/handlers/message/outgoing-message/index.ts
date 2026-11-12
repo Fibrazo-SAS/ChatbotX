@@ -38,10 +38,24 @@ import { convertFlowStepWaTemplate } from "./send-wa-template"
 import { convertFlowStepWhatsappFlow } from "./whatsapp-flow"
 import { convertFlowStepWhatsappOptionList } from "./whatsapp-option-list"
 
-function* convertMessageToWhatsappMessage(
+export function* convertMessageToWhatsappMessage(
   message: OutgoingMessage,
 ): Generator<ClientMessage | null> {
   if (message.contentType === contentTypes.enum.text) {
+    // Saved replies deliberately send their first text as a separate row and
+    // mark only the image row; ordinary text+media retains the old mapping.
+    if (
+      message.contentAttributes?.savedReplyImageCaption === true &&
+      message.attachments?.length === 1 &&
+      message.attachments[0]?.fileType === "image"
+    ) {
+      yield new Image(
+        message.attachments[0].url ?? "",
+        false,
+        message.text ?? "",
+      )
+      return
+    }
     if (message.text) {
       yield new Text(message.text)
     }

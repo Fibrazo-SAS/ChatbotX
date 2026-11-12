@@ -6,10 +6,14 @@ import { z } from "zod"
 const {
   mockChatQueueAdd,
   mockContactInboxUpdateTracking,
+  mockContactInboxFindFirst,
   mockCreateMessageRepository,
   mockDbUpdate,
   mockIntegrationQueueAdd,
+  mockFindOrFail,
+  mockSavedReplyFindVisible,
   mockRepositoryCreate,
+  mockRepositoryCreateWithAttachments,
   updateBuilder,
 } = vi.hoisted(() => {
   const updateBuilder = {
@@ -24,6 +28,9 @@ const {
   return {
     mockChatQueueAdd: vi.fn().mockResolvedValue(undefined),
     mockContactInboxUpdateTracking: vi.fn().mockResolvedValue(null),
+    mockContactInboxFindFirst: vi.fn(),
+    mockFindOrFail: vi.fn(),
+    mockSavedReplyFindVisible: vi.fn(),
     mockCreateMessageRepository: vi.fn().mockResolvedValue({
       create: mockRepositoryCreate,
       createWithAttachments: vi.fn(),
@@ -31,6 +38,7 @@ const {
     mockDbUpdate: vi.fn().mockReturnValue(updateBuilder),
     mockIntegrationQueueAdd: vi.fn().mockResolvedValue(undefined),
     mockRepositoryCreate,
+    mockRepositoryCreateWithAttachments: vi.fn(),
     updateBuilder,
   }
 })
@@ -39,14 +47,19 @@ vi.mock("@/lib/safe-action", () => ({
   workspaceActionClient: {
     bindArgsSchemas: vi.fn(() => ({
       inputSchema: vi.fn(() => ({
-        action: vi.fn(),
+        action: vi.fn((fn) => fn),
       })),
+      action: vi.fn((fn) => fn),
     })),
   },
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
   contactInboxService: { updateTracking: mockContactInboxUpdateTracking },
+  savedReplyService: { findVisible: mockSavedReplyFindVisible },
+  sysbrazoClientMultimediaService: {
+    associateMessageAttachments: vi.fn().mockResolvedValue(undefined),
+  },
   resolveTenantSettings: vi
     .fn()
     .mockResolvedValue({ storageUrl: "https://storage.example.com" }),
@@ -63,12 +76,12 @@ vi.mock("@chatbotx.io/business/utils", () => ({
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
     query: {
-      contactInboxModel: { findFirst: vi.fn() },
+      contactInboxModel: { findFirst: mockContactInboxFindFirst },
     },
     update: mockDbUpdate,
   },
   eq: vi.fn((col: unknown, val: unknown) => ({ __eq: [col, val] })),
-  findOrFail: vi.fn(),
+  findOrFail: mockFindOrFail,
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
     strings,
     values,
@@ -102,7 +115,19 @@ vi.mock("@/lib/auth/utils", () => ({
 }))
 
 vi.mock("@chatbotx.io/filesystem", () => ({
-  uploadMultipleFiles: vi.fn(),
+  uploadMultipleFiles: vi.fn().mockResolvedValue([
+    {
+      name: "image",
+      mimeType: "image/jpeg",
+      originPath: "copied.jpg",
+      size: 4,
+      fileType: "image",
+    },
+  ]),
+  uploader: {
+    getObject: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+    headObject: vi.fn().mockResolvedValue({ ContentType: "image/jpeg" }),
+  },
 }))
 
 vi.mock("@chatbotx.io/partysocket-config", () => ({
@@ -119,9 +144,12 @@ vi.mock("@chatbotx.io/worker-config", () => ({
   integrationQueue: { add: mockIntegrationQueueAdd },
 }))
 
-const { createMessage } = await import(
-  "../src/features/messages/actions/create-message.action"
-)
+const { createMessage, createMessageAction, sendSavedReplyParts } =
+  await import("../src/features/messages/actions/create-message.action")
+// The action wrapper is mocked to expose its server callback for scope tests.
+const invokeCreateMessageAction = createMessageAction as unknown as (
+  props: unknown,
+) => Promise<unknown>
 
 const conversation = {
   id: "conv-1",
@@ -151,8 +179,12 @@ describe("createMessage", () => {
     )
     mockCreateMessageRepository.mockResolvedValue({
       create: mockRepositoryCreate,
-      createWithAttachments: vi.fn(),
+      createWithAttachments: mockRepositoryCreateWithAttachments,
     })
+    mockRepositoryCreateWithAttachments.mockImplementation(
+      (input, attachments) =>
+        Promise.resolve({ id: "msg-image", ...input, attachments }),
+    )
     mockChatQueueAdd.mockResolvedValue(undefined)
   })
 
@@ -196,6 +228,203 @@ describe("createMessage", () => {
         firstInteractionAt: messageInput.createdAt,
         lastMessageAt: messageInput.createdAt,
       },
+    })
+  })
+})
+
+describe("sendSavedReplyParts", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockDbUpdate.mockReturnValue(updateBuilder)
+    updateBuilder.set.mockReturnValue(updateBuilder)
+    updateBuilder.where.mockResolvedValue(undefined)
+    mockRepositoryCreate.mockImplementation((input) =>
+      Promise.resolve({ id: "msg-text", ...input }),
+    )
+    mockRepositoryCreateWithAttachments.mockImplementation(
+      (input, attachments) =>
+        Promise.resolve({ id: "msg-image", ...input, attachments }),
+    )
+    mockCreateMessageRepository.mockResolvedValue({
+      create: mockRepositoryCreate,
+      createWithAttachments: mockRepositoryCreateWithAttachments,
+    })
+    mockChatQueueAdd.mockResolvedValue(undefined)
+  })
+
+  test("blocks an expired WhatsApp window before creating any row", async () => {
+    const result = await sendSavedReplyParts({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "whatsapp",
+        lastIncomingMessageAt: new Date(0),
+      } as never,
+      user: { id: "user-1" } as never,
+      text: "first",
+      caption: "caption",
+      imagePath: "image.jpg",
+    })
+    expect(result.status).toBe("windowClosed")
+    expect(mockRepositoryCreate).not.toHaveBeenCalled()
+  })
+
+  test("fails closed when WhatsApp has no valid incoming timestamp", async () => {
+    const result = await sendSavedReplyParts({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "whatsapp",
+        lastIncomingMessageAt: null,
+      } as never,
+      user: { id: "user-1" } as never,
+      text: "first",
+      caption: "",
+      imagePath: null,
+    })
+    expect(result.status).toBe("windowClosed")
+    expect(mockRepositoryCreate).not.toHaveBeenCalled()
+  })
+
+  test("enqueues first text and one marked image carrying the editable caption", async () => {
+    const result = await sendSavedReplyParts({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "webchat",
+        lastIncomingMessageAt: null,
+      } as never,
+      user: { id: "user-1" } as never,
+      text: "first",
+      caption: "edited caption",
+      imagePath: "image.jpg",
+    })
+    expect(result).toEqual({
+      status: "queued",
+      queuedParts: [1, 2],
+      totalParts: 2,
+    })
+    expect(mockRepositoryCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "first" }),
+    )
+    expect(mockRepositoryCreateWithAttachments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "edited caption",
+        contentAttributes: { savedReplyImageCaption: true },
+      }),
+      expect.any(Array),
+    )
+  })
+
+  test("reports partial failure without attempting the image after text send fails", async () => {
+    mockRepositoryCreate.mockRejectedValueOnce(new Error("text failed"))
+    const result = await sendSavedReplyParts({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "webchat",
+        lastIncomingMessageAt: null,
+      } as never,
+      user: { id: "user-1" } as never,
+      text: "first",
+      caption: "caption",
+      imagePath: "image.jpg",
+    })
+    expect(result).toEqual({
+      status: "partial",
+      queuedParts: [],
+      totalParts: 2,
+    })
+    expect(mockRepositoryCreateWithAttachments).not.toHaveBeenCalled()
+  })
+
+  test("does not report a part queued when its channel job failed to enqueue", async () => {
+    mockChatQueueAdd.mockImplementation((action) =>
+      action === "sendChannelMessage"
+        ? Promise.reject(new Error("queue unavailable"))
+        : Promise.resolve(undefined),
+    )
+    const result = await sendSavedReplyParts({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "webchat",
+        lastIncomingMessageAt: null,
+      } as never,
+      user: { id: "user-1" } as never,
+      text: "first",
+      caption: "caption",
+      imagePath: "image.jpg",
+    })
+    expect(result).toEqual({
+      status: "partial",
+      queuedParts: [],
+      totalParts: 2,
+    })
+    expect(mockRepositoryCreateWithAttachments).not.toHaveBeenCalled()
+  })
+})
+
+describe("createMessageAction saved reply scope", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFindOrFail.mockResolvedValue(conversation)
+    mockSavedReplyFindVisible.mockResolvedValue({
+      text: "saved",
+      imagePath: null,
+      secondText: null,
+    })
+  })
+
+  test("rejects an inbox from another workspace before loading the saved reply", async () => {
+    mockContactInboxFindFirst.mockResolvedValue({
+      ...contactInbox,
+      channel: "whatsapp",
+      inbox: { workspaceId: "other-workspace" },
+    })
+    await expect(
+      invokeCreateMessageAction({
+        bindArgsParsedInputs: ["ws-1", "conv-1"],
+        parsedInput: {
+          savedReplyId: "123",
+          contactInboxId: "ci-1",
+          text: "hello",
+        },
+        ctx: { user: { id: "user-1" } },
+      }),
+    ).rejects.toThrow("Inbox not found")
+    expect(mockSavedReplyFindVisible).not.toHaveBeenCalled()
+    expect(mockContactInboxFindFirst).toHaveBeenCalledWith({
+      where: { id: "ci-1", contactId: "contact-1" },
+      with: { inbox: true },
+    })
+  })
+
+  test("looks up saved reply with workspace and the authenticated user", async () => {
+    mockContactInboxFindFirst.mockResolvedValue({
+      ...contactInbox,
+      channel: "whatsapp",
+      lastIncomingMessageAt: new Date(0),
+      inbox: { workspaceId: "ws-1" },
+    })
+    const result = await invokeCreateMessageAction({
+      bindArgsParsedInputs: ["ws-1", "conv-1"],
+      parsedInput: {
+        savedReplyId: "123",
+        contactInboxId: "ci-1",
+        text: "hello",
+      },
+      ctx: { user: { id: "user-1" } },
+    })
+    expect(mockSavedReplyFindVisible).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      id: "123",
+      userId: "user-1",
+    })
+    expect(result).toEqual({
+      status: "windowClosed",
+      queuedParts: [],
+      totalParts: 1,
     })
   })
 })

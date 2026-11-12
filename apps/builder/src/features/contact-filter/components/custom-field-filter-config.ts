@@ -83,6 +83,17 @@ const CUSTOM_FIELD_TYPE_RULES: Record<string, CustomFieldTypeRule> = {
     singleInput: "text",
     enabledOperators: BASE_OPERATORS,
   },
+  // JSON is compared as its stored canonical text: exact equality works
+  // because writes normalize serialization, and substring search is allowed
+  // for lookup. Range operators make no sense on the serialized text.
+  json: {
+    singleInput: "text",
+    enabledOperators: [
+      ...BASE_OPERATORS,
+      operatorTypes.enum.contains,
+      operatorTypes.enum.notContains,
+    ],
+  },
   number: {
     singleInput: "number",
     intervalInput: "numberInterval",

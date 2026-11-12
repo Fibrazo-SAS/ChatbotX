@@ -2,13 +2,21 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-const { mockCreate, mockCreateId } = vi.hoisted(() => ({
-  mockCreate: vi.fn(),
-  mockCreateId: vi.fn(),
-}))
+const { mockCreate, mockCreateId, mockSavedReplies, mockBotFields } =
+  vi.hoisted(() => ({
+    mockCreate: vi.fn(),
+    mockCreateId: vi.fn(),
+    mockSavedReplies: vi.fn(),
+    mockBotFields: vi.fn(),
+  }))
 
 vi.mock("@chatbotx.io/database/client", () => ({
-  db: { query: { savedReplyModel: {}, botFieldModel: {} } },
+  db: {
+    query: {
+      savedReplyModel: { findMany: mockSavedReplies },
+      botFieldModel: { findMany: mockBotFields },
+    },
+  },
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({
@@ -37,6 +45,32 @@ const { settingsAdapter } = await import("../src/template/adapters/settings")
 describe("settingsAdapter", () => {
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  test("keeps personal and team replies out of workspace-wide template selection and snapshots", async () => {
+    mockSavedReplies.mockResolvedValue([
+      { id: "mine", scope: "mine", shortcut: "secret", text: "Private" },
+      { id: "legacy", scope: null, shortcut: "old", text: "Legacy" },
+      { id: "team", scope: "team", shortcut: "shared", text: "Team" },
+    ])
+    mockBotFields.mockResolvedValue([])
+
+    expect(await settingsAdapter.collector.resolveIds("ws-1")).toEqual([
+      "legacy",
+    ])
+    expect(
+      await settingsAdapter.collector.verifyOwnership("ws-1", [
+        "mine",
+        "legacy",
+        "team",
+      ]),
+    ).toEqual(["legacy"])
+    const snapshot = await settingsAdapter.collector.collect("ws-1", [
+      "mine",
+      "legacy",
+      "team",
+    ])
+    expect(snapshot.entries.map((entry) => entry.sourceId)).toEqual(["legacy"])
   })
 
   test("declares botField as a provided kind", () => {

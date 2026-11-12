@@ -1,31 +1,13 @@
-import { db } from "@chatbotx.io/database/client"
+import { savedReplyService } from "@chatbotx.io/business"
 import { uploader } from "@chatbotx.io/filesystem"
 import type { ListSavedReplyResponse } from "../schema/mutation"
 import type { SavedReplyResource } from "../schema/resource"
 
 export async function listSavedReplies(input: {
   workspaceId: string
+  userId?: string
 }): Promise<ListSavedReplyResponse> {
-  const rows = await db.query.savedReplyModel.findMany({
-    where: {
-      workspaceId: input.workspaceId,
-    },
-    orderBy: {
-      createdAt: "asc",
-    },
-    with: {
-      createdBy: {
-        columns: {
-          name: true,
-        },
-      },
-      updatedBy: {
-        columns: {
-          name: true,
-        },
-      },
-    },
-  })
+  const rows = await savedReplyService.list(input)
 
   const data: SavedReplyResource[] = await Promise.all(
     rows.map(
@@ -36,6 +18,7 @@ export async function listSavedReplies(input: {
           : null,
         createdByName: row.createdBy?.name ?? null,
         updatedByName: row.updatedBy?.name ?? null,
+        inboxTeamName: row.inboxTeam?.name ?? null,
       }),
     ),
   )

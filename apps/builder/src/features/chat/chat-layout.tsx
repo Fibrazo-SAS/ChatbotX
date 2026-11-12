@@ -30,6 +30,7 @@ import { MessageInput } from "../messages/components/message-input"
 import MessageHead from "../messages/message-head"
 import { MessageList } from "../messages/message-list"
 import { QuickRepliesPanel } from "../saved-replies/quick-replies-panel"
+import type { SavedReplyResource } from "../saved-replies/schema/resource"
 import { ChatRealtime } from "./chat-realtime"
 import { useChatStore } from "./store/chat-store-provider"
 
@@ -59,6 +60,10 @@ export const ChatLayout = (props: ChatLayoutProps) => {
   const [activeConversation, setActiveConversation] =
     useState<ConversationResource | null>(null)
   const [activeTab, setActiveTab] = useState<"chat" | "quickReplies">("chat")
+  const [pendingStage, setPendingStage] = useState<{
+    conversationId: string
+    reply: SavedReplyResource
+  } | null>(null)
   const isResolvingConversation =
     (isFirstLoadConversation && isLoadingConversation) ||
     isBootstrappingUrlConversation
@@ -152,7 +157,18 @@ export const ChatLayout = (props: ChatLayoutProps) => {
 
           {activeTab === "quickReplies" ? (
             <div className="min-h-0 flex-1">
-              <QuickRepliesPanel />
+              <QuickRepliesPanel
+                onStageReply={(reply) => {
+                  if (!activeConversationId) {
+                    return
+                  }
+                  setPendingStage({
+                    conversationId: activeConversationId,
+                    reply,
+                  })
+                  setActiveTab("chat")
+                }}
+              />
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -176,7 +192,12 @@ export const ChatLayout = (props: ChatLayoutProps) => {
                     </Button>
                   )}
                   <MessageList />
-                  <MessageInput />
+                  <MessageInput
+                    key={activeConversation.id}
+                    onManageQuickReplies={() => setActiveTab("quickReplies")}
+                    onStaged={() => setPendingStage(null)}
+                    pendingStage={pendingStage}
+                  />
                 </div>
               )}
               {shouldShowEmptyState && (

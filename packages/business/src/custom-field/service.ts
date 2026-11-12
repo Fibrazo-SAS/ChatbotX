@@ -6,12 +6,13 @@ import {
   inArray,
   type RelationsFieldFilter,
   relationsFilterToSQL,
+  sql,
 } from "@chatbotx.io/database/client"
 import {
   type CustomFieldType,
   rootFolderId,
 } from "@chatbotx.io/database/partials"
-import { customFieldModel } from "@chatbotx.io/database/schema"
+import { botFieldModel, customFieldModel } from "@chatbotx.io/database/schema"
 import type { CustomFieldModel } from "@chatbotx.io/database/types"
 import {
   likeContains,
@@ -22,7 +23,7 @@ import { withCache } from "@chatbotx.io/redis"
 import { createId, isNumericId } from "@chatbotx.io/utils"
 import { customFieldResolutionKey } from "@chatbotx.io/utils/custom-field"
 import { BaseService } from "../base.service"
-import { notFoundException } from "../errors"
+import { ChatbotXException, notFoundException } from "../errors"
 import { folderService } from "../folder/service"
 import type { PaginatedResult } from "../types"
 
@@ -297,12 +298,51 @@ class CustomFieldService extends BaseService {
     return { idMap, createdIds }
   }
 
+  /**
+   * A contact field may not use the name of a workspace-wide global variable
+   * (case-insensitive). Globals are resolved by name in flows, triggers,
+   * messages and JavaScript, so allowing both would make `{{NAME}}`
+   * ambiguous. `BotFieldService` enforces the same invariant in the other
+   * direction.
+   */
+  private async assertNoGlobalVariableClash(props: {
+    workspaceId: string
+    name: string
+    tx?: DatabaseClient
+  }): Promise<void> {
+    const { workspaceId, name, tx = db } = props
+
+    const [clash] = await tx
+      .select({ name: botFieldModel.name })
+      .from(botFieldModel)
+      .where(
+        and(
+          eq(botFieldModel.workspaceId, workspaceId),
+          sql`lower(btrim(${botFieldModel.name})) = ${name.trim().toLowerCase()}`,
+        ),
+      )
+
+    if (clash) {
+      throw new ChatbotXException(
+        `The name "${name}" is already used by the global variable "${clash.name}". Contact fields and global variables cannot share a name.`,
+        "invalidFieldName",
+        400,
+      )
+    }
+  }
+
   async create(props: {
     workspaceId: string
     data: CreateCustomFieldData
     tx?: DatabaseClient
   }): Promise<CustomFieldModel> {
     const { workspaceId, data, tx = db } = props
+
+    await this.assertNoGlobalVariableClash({
+      workspaceId,
+      name: data.name,
+      tx,
+    })
 
     if (data.folderId) {
       await folderService.ensureExists({
@@ -331,6 +371,14 @@ class CustomFieldService extends BaseService {
       key: ctx.id,
       tx,
     })
+
+    if (data.name !== undefined) {
+      await this.assertNoGlobalVariableClash({
+        workspaceId: ctx.workspaceId,
+        name: data.name,
+        tx,
+      })
+    }
 
     if (data.folderId && data.folderId !== existing.folderId) {
       await folderService.ensureExists({

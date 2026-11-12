@@ -2,32 +2,51 @@ import { describe, expect, it } from "vitest"
 import { buildBotFieldPromptVariableOptions } from "@/components/tiptap/use-prompt-variable-options"
 
 describe("buildBotFieldPromptVariableOptions", () => {
-  it("builds one option per bot field, using bot_field:<id> as the value and the field's name as the label", () => {
+  it("inserts the uppercase NAME of a global variable, so it resolves by name", () => {
     const options = buildBotFieldPromptVariableOptions(
       [
-        { id: "1", name: "Support Hours" },
-        { id: "2", name: "Store Address" },
+        { id: "1", name: "SUPPORT_HOURS" },
+        { id: "2", name: "STORE_ADDRESS" },
       ],
-      "Bot Fields",
+      "Global variables",
     )
 
     expect(options).toEqual([
-      { label: "Support Hours", value: "bot_field:1", group: "Bot Fields" },
-      { label: "Store Address", value: "bot_field:2", group: "Bot Fields" },
+      {
+        label: "SUPPORT_HOURS",
+        value: "SUPPORT_HOURS",
+        group: "Global variables",
+      },
+      {
+        label: "STORE_ADDRESS",
+        value: "STORE_ADDRESS",
+        group: "Global variables",
+      },
     ])
   })
 
   it("returns an empty list for an empty bot field list", () => {
-    expect(buildBotFieldPromptVariableOptions([], "Bot Fields")).toEqual([])
+    expect(buildBotFieldPromptVariableOptions([], "Global variables")).toEqual(
+      [],
+    )
   })
 
-  it("never inserts by name — the value is always the id-based reference token", () => {
+  it("keeps the id token for a legacy lowercase name until it is renamed", () => {
     const [option] = buildBotFieldPromptVariableOptions(
       [{ id: "42", name: "Refund Policy" }],
-      "Bot Fields",
+      "Global variables",
     )
 
     expect(option?.value).toBe("bot_field:42")
-    expect(option?.value).not.toBe("Refund Policy")
+    expect(option?.label).toBe("Refund Policy")
+  })
+
+  it("trims the inserted name", () => {
+    const [option] = buildBotFieldPromptVariableOptions(
+      [{ id: "7", name: "  CONFIGURACION  " }],
+      "Global variables",
+    )
+
+    expect(option?.value).toBe("CONFIGURACION")
   })
 })

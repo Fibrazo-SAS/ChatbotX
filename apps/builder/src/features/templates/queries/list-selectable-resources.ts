@@ -1,3 +1,4 @@
+import { savedReplyService } from "@chatbotx.io/business"
 import { db, relationsFilterToSQL } from "@chatbotx.io/database/client"
 import type { TemplateCategory } from "@chatbotx.io/database/partials"
 import {
@@ -609,10 +610,8 @@ const listSettings = async (
   limit: number,
 ): Promise<ListSelectableResourcesResult> => {
   const [savedReplies, botFields] = await Promise.all([
-    db.query.savedReplyModel.findMany({
-      where: { workspaceId },
-      columns: { id: true, shortcut: true },
-    }),
+    // The template picker is workspace-wide, not member-scoped.
+    savedReplyService.list({ workspaceId }),
     db.query.botFieldModel.findMany({
       where: { workspaceId },
       columns: { id: true, name: true },

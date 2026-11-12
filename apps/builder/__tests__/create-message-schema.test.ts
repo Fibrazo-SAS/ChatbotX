@@ -2,6 +2,33 @@ import { describe, expect, test } from "vitest"
 import { createMessageRequest } from "@/features/messages/schema/mutation"
 
 describe("createMessageRequest", () => {
+  test("preserves saved reply id and caption before the plain-text union branch", () => {
+    const result = createMessageRequest.safeParse({
+      savedReplyId: "123",
+      contactInboxId: "456",
+      text: "first text",
+      caption: "image caption",
+    })
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data).toMatchObject({
+        savedReplyId: "123",
+        contactInboxId: "456",
+        text: "first text",
+        caption: "image caption",
+      })
+    }
+  })
+
+  test("rejects an oversized saved reply caption", () => {
+    expect(
+      createMessageRequest.safeParse({
+        savedReplyId: "123",
+        text: "first text",
+        caption: "c".repeat(1025),
+      }).success,
+    ).toBe(false)
+  })
   test("parses {text, mediaFileId} and retains mediaFileId — proves the union matches the mediaFileId branch before the text-only branch, which would otherwise silently strip it", () => {
     const result = createMessageRequest.safeParse({
       text: "hello",

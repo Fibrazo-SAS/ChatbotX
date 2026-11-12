@@ -1,5 +1,8 @@
 import type { ChannelType } from "@chatbotx.io/database/partials"
-import { formatBotFieldReference } from "@chatbotx.io/flow-config"
+import {
+  formatBotFieldReference,
+  isGlobalVariableName,
+} from "@chatbotx.io/flow-config"
 import { useTranslations } from "next-intl"
 import { useEffect, useMemo } from "react"
 import { useCouponTopicOptions } from "@/features/coupons/provider/use-coupon-topic-options"
@@ -21,10 +24,11 @@ type UsePromptVariableOptionsProps = {
 }
 
 /**
- * Pure so it is unit-testable without mounting the hook / store. Bot fields
- * are workspace-level (Account Fields), so unlike contact custom fields they
- * are inserted by id — `formatBotFieldReference(id)` — never by name, to
- * avoid colliding with a contact custom field of the same name.
+ * Pure so it is unit-testable without mounting the hook / store. Global
+ * variables are resolved by NAME and are uppercase-only, so the token inserted
+ * is `{{CONFIGURACION}}`. A legacy row still in lowercase keeps the
+ * `{{bot_field:<id>}}` token until the rename migration runs — during that
+ * window a bare name could collide with a contact field.
  */
 export const buildBotFieldPromptVariableOptions = (
   botFields: { id: string; name: string }[],
@@ -32,7 +36,9 @@ export const buildBotFieldPromptVariableOptions = (
 ): PromptVariableOption[] =>
   botFields.map((field) => ({
     label: field.name,
-    value: formatBotFieldReference(field.id),
+    value: isGlobalVariableName(field.name)
+      ? field.name.trim()
+      : formatBotFieldReference(field.id),
     group,
   }))
 

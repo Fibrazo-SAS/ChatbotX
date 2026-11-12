@@ -3,6 +3,7 @@ import { EMAIL_RE, NON_DIGIT_RE, PHONE_RE } from "@chatbotx.io/imports/parsers"
 import {
   canonicalNumberLiteral,
   coerceBooleanLiteral,
+  normalizeJsonLiteral,
 } from "@chatbotx.io/utils/custom-field"
 import {
   type TemporalCustomFieldType,
@@ -68,6 +69,7 @@ const customFieldValueNormalizers = {
   date: normalizeTemporalImportValue("date"),
   datetime: normalizeTemporalImportValue("datetime"),
   email: normalizeEmail,
+  json: normalizeJsonLiteral,
   longText: (raw) => raw,
   number: normalizeNumber,
   phoneNumber: normalizePhone,

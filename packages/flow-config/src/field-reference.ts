@@ -65,6 +65,17 @@ export const parseFieldReference = (raw: string): FieldReference => {
 export const formatBotFieldReference = (id: string): string =>
   `${BOT_FIELD_REFERENCE_PREFIX}${BOT_FIELD_REFERENCE_SEPARATOR}${id}`
 
+/**
+ * True when a name is already in canonical global-variable form. Global
+ * variable names are uppercase-only, so such a name is safe to use directly as
+ * a `{{NAME}}` token — it cannot be confused with a contact field or a system
+ * field (`first_name`, `email`, … are lowercase).
+ */
+export const isGlobalVariableName = (name: string): boolean => {
+  const trimmed = name.trim()
+  return trimmed.length > 0 && trimmed === trimmed.toUpperCase()
+}
+
 /** True only for a well-formed `bot_field:<id>` token. */
 export const isBotFieldReference = (raw: string): boolean =>
   BOT_FIELD_REFERENCE_PATTERN.test(raw)

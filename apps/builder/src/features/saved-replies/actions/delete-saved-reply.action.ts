@@ -9,7 +9,8 @@ export const deleteSavedReplyAction = workspaceActionClient
   .action(async (props) => {
     const {
       bindArgsParsedInputs: [workspaceId, id],
+      ctx: { user },
     } = props
 
-    await savedReplyService.delete({ workspaceId, id })
+    await savedReplyService.delete({ workspaceId, id, userId: user.id })
   })

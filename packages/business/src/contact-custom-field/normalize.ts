@@ -3,6 +3,8 @@ import type { CustomFieldType } from "@chatbotx.io/database/partials"
 import {
   canonicalNumberLiteral,
   coerceBooleanLiteral,
+  describeJsonLiteralProblem,
+  parseJsonLiteral,
 } from "@chatbotx.io/utils/custom-field"
 import {
   currentTemporalLiteral,
@@ -33,6 +35,26 @@ const invalidNumberException = (value: string): ChatbotXException =>
     "invalidCustomFieldValue",
     400,
   )
+
+/**
+ * Rejects an invalid JSON payload with the engine's own reason and the byte
+ * ceiling, so the author sees what to fix instead of a generic failure.
+ */
+const invalidJsonException = (raw: string): ChatbotXException => {
+  const parsed = parseJsonLiteral(raw)
+  if (parsed.ok) {
+    return new ChatbotXException(
+      `"${previewValue(raw)}" is not a valid JSON value for this field.`,
+      "invalidCustomFieldValue",
+      400,
+    )
+  }
+  return new ChatbotXException(
+    `"${previewValue(raw)}" is not a valid JSON value for this field: ${describeJsonLiteralProblem(parsed.problem)}.`,
+    "invalidCustomFieldValue",
+    400,
+  )
+}
 
 type NonTemporalCustomFieldType = Exclude<
   CustomFieldType,
@@ -78,6 +100,18 @@ const RUNTIME_COERCE_HANDLERS = {
   longText: (value: string): string => value,
   email: (value: string): string => value,
   phoneNumber: (value: string): string => value,
+  // Blank means "unset" (same convention as `number`); anything else must
+  // parse as JSON, and the canonical serialization is what gets stored.
+  json: (value: string): string => {
+    if (value.trim().length === 0) {
+      return ""
+    }
+    const parsed = parseJsonLiteral(value)
+    if (!parsed.ok) {
+      throw invalidJsonException(value)
+    }
+    return parsed.serialized
+  },
 } as const satisfies Record<
   NonTemporalCustomFieldType,
   (value: string) => string

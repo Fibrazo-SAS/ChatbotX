@@ -45,4 +45,11 @@ export type ReplaceVariableProps = ContactVariableContext & {
    * and a global variable sharing a name resolve to the contact field.
    */
   botFieldsByNameMap?: Map<string, BotFieldValue>
+  /**
+   * The same map keyed by trimmed lowercase name. Global variable names are
+   * stored uppercase, so this is what lets `{{configuracion}}` keep resolving
+   * after the uppercase convention was introduced. Optional for the same
+   * reason as `botFieldsMap`.
+   */
+  botFieldsByNameLowerMap?: Map<string, BotFieldValue>
 }

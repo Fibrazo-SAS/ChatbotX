@@ -1,0 +1,83 @@
+# Quick replies (Respuestas rápidas)
+
+## What this feature is
+
+Saved replies let an advisor store reusable messages with an optional
+`/atajo` shortcut and insert them into the chat composer. Replies can have
+rich formatting, an image, and a short caption shown under the image.
+
+## Scope model
+
+A reply has one of three effective states:
+
+- `scope = mine` — personal. Only the creator sees it, in the manager, in
+  the slash menu, and through any send path.
+- `scope = team` — linked to one inbox team (bandeja de entrada team)
+  chosen in the editor (`inboxTeamId`). Only members of that team see and
+  use it. Workspace superadmins see every team reply. The database CHECK
+  `SavedReply_team_requires_inboxTeamId_check` forbids a team reply without
+  a team. Editions without inbox teams, or workspaces that have none,
+  disable the Equipo option in the editor.
+- `scope = NULL` — legacy row from before scopes existed. It stays visible
+  to the workspace in the manager's Todas tab with a neutral label and in
+  the chat menu. It is not listed under Mías or Equipo. Editing a legacy
+  reply requires choosing a scope. The second migration resets every
+  pre-team-link `team` row to this state instead of guessing a team.
+
+## Where the rules live
+
+- `packages/business/src/saved-reply/service.ts` — the access boundary.
+  `list` filters out another user's private rows; `findVisible` 404s on
+  them; `update` and `delete` additionally scope their WHERE by
+  `scope IS NULL OR scope = team OR (scope = mine AND createdById = me)`.
+  Shortcut uniqueness is normalized (case-insensitive, leading slash and
+  spaces stripped) and enforced here plus by a unique index
+  (`SavedReply_workspaceId_shortcut_normalized_key`). On a collision with
+  someone else's private reply, the error names no one and the editor shows
+  the generic message.
+- `apps/builder/src/features/saved-replies/queries/index.ts` and
+  `api/authorized.ts` — the builder list passes the caller's user id.
+- `api/workspace-token.ts` — the workspace token API has no member
+  identity, so it receives no user id and gets only legacy rows.
+- `packages/business/src/template/adapters/settings.ts` and
+  `apps/builder/src/features/templates/queries/list-selectable-resources.ts`
+  — template export/install and the template picker are workspace-wide
+  surfaces with no viewer identity; personal and team rows are excluded
+  there too. Only legacy rows can be exported.
+
+## Editor
+
+- Fields in order: name, shortcut, scope, message.
+- 12 toolbar controls: undo, redo, bold, italic, strikethrough, monospaced,
+  bulleted list, numbered list, quote, link, image, emoji.
+- First text: 4096 characters. Caption below the image: 1024.
+- Image: JPEG or PNG up to 5 MB. Replacing means removing and uploading
+  again; there is no direct swap.
+- Formatting is saved as a Tiptap JSON document in `textDocument` and
+  restored on edit. The plain `text` column stays for list/search/send.
+- The message box resizes by dragging its lower-right corner.
+
+## Chat insertion
+
+Typing `/` opens the menu above the composer. Text after the slash filters
+by shortcut prefix only, case-insensitive. Enter inserts the reply into the
+composer without sending; the advisor edits and submits explicitly. A
+reply with an image keeps the image and caption staged with it. The menu
+footer opens the Respuestas rápidas tab.
+
+## Sending
+
+A staged reply without an image sends as the normal message flow. For
+WhatsApp, a reply with an image queues exactly two messages: the first
+text, then the image with the caption as its footer. The WhatsApp handler
+recognizes the `savedReplyImageCaption` content attribute and emits one
+image message with the caption; ordinary text+media messages keep their
+previous mapping. If the 24-hour window is closed, no part is queued and
+the user gets the window-closed notice. A part that fails to enqueue stops
+the rest and reports partial delivery.
+
+## Known gaps
+
+- Editing permissions for team replies are not differentiated yet.
+- `use-saved-reply-in-chat.tsx` and its confirm dialog remain in the tree
+  but are no longer wired; the composer stages instead of confirming.

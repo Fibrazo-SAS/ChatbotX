@@ -1835,6 +1835,10 @@
     "longText": {
       "label": "Long Text"
     },
+    "json": {
+      "label": "JSON",
+      "placeholder": "Enter a JSON object or array"
+    },
     "replyFormat": {
       "label": "Reply Format",
       "number": "Number",
@@ -6358,8 +6362,41 @@
   },
   "quickReplies": {
     "title": "Quick replies",
+    "manageReplies": "Manage replies",
+    "keyboardNavigate": "↑ ↓ navigate",
+    "keyboardInsert": "↵ insert",
+    "keyboardClose": "Esc close",
     "chatTab": "Chat",
     "newReply": "New reply",
+    "all": "All",
+    "mine": "Mine",
+    "team": "Team",
+    "legacy": "Legacy reply",
+    "scopeColumn": "Scope",
+    "scopeFilter": "Filter replies by scope",
+    "searchPlaceholder": "Search name, shortcut or message...",
+    "resultsCount": "{count} of {total} replies",
+    "noResults": "No replies match these filters.",
+    "duplicateShortcut": "This shortcut is already used by {name}.",
+    "shortcutUnavailable": "This shortcut is already in use.",
+    "fixShortcut": "Fix the shortcut to save. Use no spaces.",
+    "teamUnavailable": "Team replies require an enterprise edition with inbox teams.",
+    "noInboxTeams": "This workspace has no inbox teams yet. Create one in Settings > Teams to use team replies.",
+    "removeImage": "Remove image",
+    "toolbar": {
+      "undo": "Undo",
+      "redo": "Redo",
+      "bold": "Bold",
+      "italic": "Italic",
+      "strike": "Strikethrough",
+      "code": "Monospaced",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "blockquote": "Quote",
+      "link": "Link",
+      "image": "Image",
+      "emoji": "Emoji"
+    },
     "shortcutColumn": "Shortcut",
     "messageColumn": "Message",
     "noShortcut": "No shortcut",
@@ -6380,6 +6417,8 @@
     "useInChatPartial": "Sent {sent} of {total} messages; the rest were not sent.",
     "useInChatWindowClosed": "The conversation is outside the 24-hour window; nothing was sent.",
     "useInChatNoConversation": "Select a conversation to use the reply.",
+    "useInChatQueued": "Reply queued for sending.",
+    "useInChatPartialQueued": "Queued {queued} of {total} messages; the rest were not queued.",
     "extraText": "+ text",
     "shortcutPlaceholder": "shortcut"
   }

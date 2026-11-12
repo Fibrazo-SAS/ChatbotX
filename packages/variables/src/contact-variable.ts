@@ -18,6 +18,7 @@ import {
   parseFieldReference,
 } from "@chatbotx.io/flow-config"
 import { withCache } from "@chatbotx.io/redis"
+import { findBotFieldByName } from "./bot-field-lookup"
 import { isCouponVariable, resolveCouponVariable } from "./coupon-variable"
 import { logger } from "./logger"
 import type {
@@ -102,15 +103,17 @@ const botFieldResolver: VariableResolver = {
 }
 
 // Resolves a global variable (Account Field) directly by its NAME — so a
-// `{{name}}` placeholder works without the `bot_field:<id>` token. Ordered
-// AFTER the custom-field resolver so a contact field always wins on a name
-// collision; ordered after system/raw/bot_field resolvers so reserved tokens
-// never fall through to a name lookup.
+// `{{CONFIGURACION}}` placeholder works without the `bot_field:<id>` token.
+// Ordered AFTER the custom-field resolver so a contact field always wins on a
+// name collision; ordered after system/raw/bot_field resolvers so reserved
+// tokens never fall through to a name lookup. The lookup itself is
+// case-insensitive (see `findBotFieldByName`) so references written before the
+// uppercase convention keep resolving.
 const botFieldByNameResolver: VariableResolver = {
   matches: (variable, context) =>
-    Boolean(context.botFieldsByNameMap?.has(variable)),
+    findBotFieldByName(context, variable) !== undefined,
   resolve: (variable, context, timezone) => {
-    const fieldValue = context.botFieldsByNameMap?.get(variable)
+    const fieldValue = findBotFieldByName(context, variable)
     return fieldValue
       ? renderCustomFieldValue(
           fieldValue.type,
@@ -225,6 +228,7 @@ const loadBotFields = async (
 ): Promise<{
   byId: Map<string, BotFieldValue>
   byName: Map<string, BotFieldValue>
+  byNameLower: Map<string, BotFieldValue>
 }> =>
   await withCache(
     `bot-fields:${workspaceId}:variable-map`,
@@ -237,10 +241,20 @@ const loadBotFields = async (
         rows.map((row) => [row.id, { type: row.type, value: row.value }]),
       )
       const byName = new Map(
-        rows.map((row) => [row.name, { type: row.type, value: row.value }]),
+        rows
+          .filter((row) => Boolean(row.name))
+          .map((row) => [row.name, { type: row.type, value: row.value }]),
+      )
+      const byNameLower = new Map(
+        rows
+          .filter((row) => Boolean(row.name))
+          .map((row) => [
+            row.name.trim().toLowerCase(),
+            { type: row.type, value: row.value },
+          ]),
       )
 
-      return { byId, byName }
+      return { byId, byName, byNameLower }
     },
     {
       ttl: BOT_FIELDS_CACHE_TTL_SECONDS,
@@ -271,6 +285,7 @@ export const contactVariableService = {
       customFieldsMap,
       botFieldsMap: botFields.byId,
       botFieldsByNameMap: botFields.byName,
+      botFieldsByNameLowerMap: botFields.byNameLower,
       workspace,
     }
   },

@@ -60,12 +60,21 @@ const BOOLEAN_OPERATORS = [
   operatorTypes.enum.isEmpty,
 ] as const satisfies readonly OperatorType[]
 
+const JSON_OPERATORS = [
+  ...BASE_OPERATORS,
+  operatorTypes.enum.contains,
+  operatorTypes.enum.notContains,
+] as const satisfies readonly OperatorType[]
+
 const operatorsForCustomField = (
   valueType: FormFieldType,
   customFieldType?: CustomFieldType,
 ): readonly OperatorType[] => {
   if (customFieldType === customFieldTypes.enum.longText) {
     return LONG_TEXT_OPERATORS
+  }
+  if (customFieldType === customFieldTypes.enum.json) {
+    return JSON_OPERATORS
   }
 
   switch (valueType) {

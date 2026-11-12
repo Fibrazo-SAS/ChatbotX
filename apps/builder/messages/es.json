@@ -1834,6 +1834,10 @@
     "longText": {
       "label": "Long Texto"
     },
+    "json": {
+      "label": "JSON",
+      "placeholder": "Escribe un objeto o arreglo JSON"
+    },
     "replyFormat": {
       "label": "Respuesta Formato",
       "number": "Número",
@@ -6366,8 +6370,41 @@
   },
   "quickReplies": {
     "title": "Respuestas rápidas",
+    "manageReplies": "Administrar respuestas",
+    "keyboardNavigate": "↑ ↓ navegar",
+    "keyboardInsert": "↵ insertar",
+    "keyboardClose": "Esc cerrar",
     "chatTab": "Chat",
     "newReply": "Nueva respuesta",
+    "all": "Todas",
+    "mine": "Mías",
+    "team": "Equipo",
+    "legacy": "Respuesta anterior",
+    "scopeColumn": "Ámbito",
+    "scopeFilter": "Filtrar respuestas por ámbito",
+    "searchPlaceholder": "Buscar por nombre, atajo o mensaje...",
+    "resultsCount": "{count} de {total} respuestas",
+    "noResults": "No hay respuestas para estos filtros.",
+    "duplicateShortcut": "Este atajo ya se usa en {name}.",
+    "shortcutUnavailable": "Este atajo ya está en uso.",
+    "fixShortcut": "Corrige el atajo para guardar. No uses espacios.",
+    "teamUnavailable": "Las respuestas de Equipo requieren la edición enterprise con equipos de bandeja.",
+    "noInboxTeams": "Este workspace aún no tiene equipos de bandeja. Crea uno en Configuración > Equipos para usar respuestas de Equipo.",
+    "removeImage": "Quitar imagen",
+    "toolbar": {
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "strike": "Tachado",
+      "code": "Monoespaciado",
+      "bulletList": "Viñetas",
+      "orderedList": "Lista numerada",
+      "blockquote": "Cita",
+      "link": "Enlace",
+      "image": "Imagen",
+      "emoji": "Emoji"
+    },
     "shortcutColumn": "Atajo",
     "messageColumn": "Mensaje",
     "noShortcut": "Sin atajo",
@@ -6388,6 +6425,8 @@
     "useInChatPartial": "Se enviaron {sent} de {total} mensajes; los restantes no se enviaron.",
     "useInChatWindowClosed": "La conversación está fuera de la ventana de 24 horas; no se envió nada.",
     "useInChatNoConversation": "Selecciona una conversación para usar la respuesta.",
+    "useInChatQueued": "Respuesta puesta en cola para enviar.",
+    "useInChatPartialQueued": "Se pusieron en cola {queued} de {total} mensajes; el resto no se pudo poner en cola.",
     "extraText": "+ texto",
     "shortcutPlaceholder": "atajo"
   }
