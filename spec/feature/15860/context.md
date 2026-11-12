@@ -62,9 +62,8 @@ change. The later Sysbrazo ticket-context extension adds migration
 - `pnpm --filter builder check-types`: PASSED.
 - Ultracite over every touched file: PASSED.
 - `pnpm lint`: PASSED (includes `i18n:check` for the four locales).
-- `pnpm --filter builder test`: 2472 passed, 3 failed. The 3 failures are the
-  pre-existing `__tests__/broadcasts-calendar.test.tsx` cases, in a file this
-  iteration did not touch. Every conversation/inbox suite passes.
+- `pnpm --filter builder test`: PASSED — 381 files / 2481 tests. The calendar
+  fixtures now use local calendar dates, so they remain stable outside UTC.
 - Sysbrazo context extension: `pnpm lint`, database/business/builder/worker
   typechecks, builder ticket-query suites (19 tests), and worker confirmation
   suites (12 tests) passed. Migration
@@ -131,8 +130,6 @@ None. Work was done directly in the parent session.
 2. Manual QA against the Figma reference (spacing, submenu widths, RTL). The
    Figma MCP hit its per-seat call limit while reading the file; separator and
    unchecked-control colors were approximated from adjacent layers.
-3. Full builder suite still has three pre-existing `broadcasts-calendar`
-   failures; tracking separately.
 
 ## How to Test
 

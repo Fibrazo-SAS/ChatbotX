@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
       total: 0,
     }),
     getSafeSinceTime: vi.fn((value: Date | undefined) => value),
+    findActiveContext: vi.fn().mockResolvedValue(null),
     notFoundException: (message: string) => new Error(message),
     repo,
   }
@@ -42,6 +43,9 @@ vi.mock("@chatbotx.io/business", () => ({
     findManyQuery: mocks.findManyQuery,
     findWithFullRelations: mocks.findWithFullRelations,
     getFilterSummary: mocks.getFilterSummary,
+  },
+  sysbrazoClientMultimediaService: {
+    findActiveContext: mocks.findActiveContext,
   },
 }))
 
