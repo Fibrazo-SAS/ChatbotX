@@ -24,6 +24,7 @@ export function ChatRealtime() {
     updateContact,
     updateConversations,
     notifyContactCustomFieldChanged,
+    refreshConversationSummary,
   } = useChatStore((state) => state)
 
   usePartySocket({
@@ -47,6 +48,7 @@ export function ChatRealtime() {
         switch (eventType) {
           case RealtimeEventType.messageCreated:
             handleNewMessage(data as MessageResourceWithRelations)
+            refreshConversationSummary(workspaceId)
             break
           case RealtimeEventType.messageDeleted:
             markMessagesDeleted(data.messageIds)
@@ -85,6 +87,10 @@ export function ChatRealtime() {
               assignedUserId: data.assignedUserId,
               assignedInboxTeamId: data.assignedInboxTeamId,
             })
+            refreshConversationSummary(workspaceId)
+            break
+          case RealtimeEventType.conversationCreated:
+            refreshConversationSummary(workspaceId)
             break
           default:
             break

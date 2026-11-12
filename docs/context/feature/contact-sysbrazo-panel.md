@@ -10,14 +10,36 @@ y link "Ir a Sysbrazo".
   (#15466), Notas (#15465), Multimedia (#15468).
 - Fase 2 (fuera de v1): captura manual del documento por el asesor.
 
-## Punto de inflexión
+## Contexto confirmado de 24 horas
 
-Los datos de Sysbrazo **solo se resuelven on-demand** cuando el contacto del
-chat tiene el campo personalizado `document_id`. Sin ese campo el panel no
-consulta nada (cero impacto en chats comunes). Si el flujo guarda el campo
-mientras el chat está abierto, el pipeline realtime
-(`contactCustomFieldChanged`) re-consulta el contacto y el panel aparece sin
-refrescar la página.
+El `document_id` es el punto de entrada, no una autorización permanente del
+contacto. Cuando el flujo lo guarda y el lookup de Sysbrazo confirma el cliente,
+ChatbotX persiste un `ConversationSysbrazoClientContext` para **esa
+conversación**, con `documentId`, `sysbrazoClientId`, `activatedAt` y
+`expiresAt`.
+
+- El contexto vence 24 h después de la confirmación.
+- Cada mensaje entrante del cliente lo renueva 24 h desde ese mensaje.
+- Mientras esté activo, el panel resuelve el cliente con el documento del
+  contexto; no vuelve a pedir el documento al cliente aunque se cierre y abra
+  el panel.
+- Si vence por inactividad, el estado es `expired` y un nuevo flujo de
+  documento debe confirmar otro contexto. Nunca se reutiliza una conversación
+  anterior ni se infiere un contexto desde el historial del contacto.
+- Sin contexto activo, la **card de cliente** responde `expired`/`missing` y no
+  resuelve identidad ni servicios. Si el flujo guarda el campo mientras el chat
+  está abierto, `contactCustomFieldChanged` actualiza la UI sin recargar la
+  página.
+- Los bloques históricos de soporte (Tickets, Notas y Autodiagnóstico) todavía
+  reciben `contactId` y resuelven el `document_id` del contacto por su API
+  propia. No usar ese camino para concluir que el contexto de conversación siga
+  activo; el inbox usa solamente el contexto confirmado.
+
+Implementación: `ConversationSysbrazoClientContext` en
+`packages/database/src/schema/sysbrazo-client-multimedia.ts`, activación en
+`sysbrazoClientMultimediaService.activateContext`, renovación en
+`refreshContext` desde `received-message.ts`, y lectura del panel en
+`getSysbrazoClientForConversation`.
 
 ## Origen de datos y credenciales
 

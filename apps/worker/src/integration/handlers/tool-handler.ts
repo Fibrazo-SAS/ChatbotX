@@ -5,6 +5,7 @@ import {
   externalRequestService,
   normalizeSysbrazoDocumentId,
   stripEmptyAndUnresolvedJsonValues,
+  sysbrazoClientLookupService,
   sysbrazoClientMultimediaService,
 } from "@chatbotx.io/business"
 import { createSourceTimezoneResolver } from "@chatbotx.io/business/contact-custom-field"
@@ -96,11 +97,33 @@ const activateSysbrazoContextFromLookup = async ({
       return
     }
 
+    const ticketSnapshot = await sysbrazoClientLookupService
+      .getTicketSnapshot({
+        workspaceId: conversation.workspaceId,
+        documentId,
+        sysbrazoClientId,
+      })
+      .catch((error: unknown) => {
+        logger.warn(
+          { err: error, conversationId: conversation.id },
+          "Failed to snapshot Sysbrazo tickets after a successful lookup",
+        )
+        return {
+          hasOpenTicket: false,
+          hasMassiveIncident: false,
+          openTicketCount: 0,
+          openTicketDisplayIds: [],
+          ticketStatusVerified: false,
+          ticketStatusCheckedAt: new Date(),
+        }
+      })
+
     await sysbrazoClientMultimediaService.activateContext({
       workspaceId: conversation.workspaceId,
       conversationId: conversation.id,
       documentId,
       sysbrazoClientId,
+      ticketSnapshot,
     })
   } catch (err) {
     logger.error(

@@ -38,6 +38,10 @@ export const conversationRelations = defineRelationsPart(schema, (r) => ({
       from: r.conversationModel.id,
       to: r.messageModel.conversationId,
     }),
+    sysbrazoClientContext: r.one.conversationSysbrazoClientContextModel({
+      from: r.conversationModel.id,
+      to: r.conversationSysbrazoClientContextModel.conversationId,
+    }),
     contactInboxes: r.many.contactInboxModel({
       from: r.conversationModel.contactId,
       to: r.contactInboxModel.contactId,

@@ -316,8 +316,8 @@ const makeRow = (
 // August 31, 2026 is a Monday, which starts a new calendar week under the
 // grid's Monday-start convention — so it renders in its own (current-month)
 // cell, distinct from the leading July 31 cell that also reads "31".
-const AUG_31 = new Date("2026-08-31T00:00:00Z")
-const SEP_2 = new Date("2026-09-02T00:00:00Z")
+const AUG_31 = new Date(2026, 7, 31)
+const SEP_2 = new Date(2026, 8, 2)
 
 const fourRowsOnAug31 = [
   makeRow("b-scheduled", "scheduled", AUG_31),
@@ -429,7 +429,7 @@ describe("BroadcastsCalendar month view", () => {
     const unknownStatusRow = makeRow(
       "b-unknown",
       "some-unrecognized-status",
-      new Date("2026-08-05T00:00:00Z"),
+      new Date(2026, 7, 5),
     )
     const el = renderCalendar(
       <BroadcastsCalendar

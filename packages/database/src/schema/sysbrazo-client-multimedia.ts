@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm"
 import {
+  boolean,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -36,6 +38,18 @@ export const conversationSysbrazoClientContextModel = pgTable(
     documentId: text().notNull(),
     activatedAt: timestamp(timestampConfig).notNull(),
     expiresAt: timestamp(timestampConfig).notNull(),
+    // Snapshot captured when the document is confirmed. It belongs to the
+    // conversation-scoped 24h Sysbrazo context, never to the contact globally:
+    // a later conversation must identify its own client again.
+    hasOpenTicket: boolean().notNull().default(false),
+    hasMassiveIncident: boolean().notNull().default(false),
+    openTicketCount: integer().notNull().default(0),
+    openTicketDisplayIds: text()
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    ticketStatusVerified: boolean().notNull().default(false),
+    ticketStatusCheckedAt: timestamp(timestampConfig),
   },
   (table) => [
     uniqueIndex(

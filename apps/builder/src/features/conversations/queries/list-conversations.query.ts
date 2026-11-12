@@ -1,6 +1,9 @@
 "use server"
 
-import { conversationService } from "@chatbotx.io/business"
+import {
+  conversationService,
+  sysbrazoClientMultimediaService,
+} from "@chatbotx.io/business"
 import { resolveAdReferral } from "@chatbotx.io/business/ads-conversion/channel-fields"
 import { notFoundException } from "@chatbotx.io/business/errors"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
@@ -17,12 +20,17 @@ import {
 import { decodeCursor, encodeCursor } from "@/lib/pagination"
 import type {
   ConversationContactInboxResource,
+  ConversationFilterSummaryResource,
   FindConversationRequest,
   FindConversationResponse,
   ListConversationsResponse,
 } from "../schema/resource"
-import { buildConversationWhere } from "./build-conversation-where"
+import {
+  buildConversationFilterSummaryWheres,
+  buildConversationWhere,
+} from "./build-conversation-where"
 import { resolveLastMessageSinceTime } from "./last-message-window"
+import { resolveConversationCountryCode } from "./resolve-conversation-country"
 
 const DEFAULT_PER_PAGE = 20
 
@@ -46,6 +54,32 @@ const conversationCursorSchema = z.object({
 })
 type ConversationCursor = z.infer<typeof conversationCursorSchema>
 
+const mapSysbrazoTicketStatus = (
+  context:
+    | {
+        expiresAt: Date
+        hasMassiveIncident: boolean
+        hasOpenTicket: boolean
+        openTicketCount: number
+        openTicketDisplayIds: string[]
+        ticketStatusCheckedAt: Date | null
+        ticketStatusVerified: boolean
+      }
+    | null
+    | undefined,
+  at = new Date(),
+) =>
+  context && context.expiresAt > at
+    ? {
+        hasMassiveIncident: context.hasMassiveIncident,
+        hasOpenTicket: context.hasOpenTicket,
+        openTicketCount: context.openTicketCount,
+        openTicketDisplayIds: context.openTicketDisplayIds,
+        ticketStatusCheckedAt: context.ticketStatusCheckedAt,
+        ticketStatusVerified: context.ticketStatusVerified,
+      }
+    : null
+
 export const listConversations = async (
   data: ListConversationsRequest,
 ): Promise<ListConversationsResponse> => {
@@ -67,50 +101,68 @@ export const listConversations = async (
       )
     : false
 
-  const where = buildConversationWhere(workspaceId, input, cursor, {
+  const whereOptions = {
     includeEmailAndPhone,
-  })
+    currentUserId: userAndWorkspace?.user.id,
+    now: new Date(),
+  }
+  const where = buildConversationWhere(workspaceId, input, cursor, whereOptions)
+  const summaryWheres = buildConversationFilterSummaryWheres(
+    workspaceId,
+    input,
+    whereOptions,
+  )
 
-  const conversations = await conversationService.findManyQuery({
-    where,
-    orderBy: (table, { sql: orderSql, desc }) => [
-      orderSql`${table.lastActivityAt} IS NULL`,
-      desc(table.lastActivityAt),
-      desc(table.id),
-    ],
-    limit: limit + 1,
-    with: {
-      contact: true,
-      contactInboxes: { with: { inbox: true } },
-      assignedUser: true,
-      assignedInboxTeam: true,
-    },
-  })
+  const [conversations, summary] = await Promise.all([
+    conversationService.findManyQuery({
+      where,
+      orderBy: (table, { sql: orderSql, desc }) => [
+        orderSql`${table.lastActivityAt} IS NULL`,
+        desc(table.lastActivityAt),
+        desc(table.id),
+      ],
+      limit: limit + 1,
+      with: {
+        contact: true,
+        contactInboxes: { with: { inbox: true } },
+        assignedUser: true,
+        assignedInboxTeam: true,
+        sysbrazoClientContext: true,
+      },
+    }),
+    conversationService.getFilterSummary({ workspaceId, ...summaryWheres }),
+  ])
 
   const hasMore = conversations.length > limit
   const page = hasMore ? conversations.slice(0, limit) : conversations
 
   // ── Shard-aware message lookups (parallelized) ──────────────────────────
   const messageRepository = await createMessageRepository()
-  const lastMessagesResults = await Promise.all(
-    page.map((c) => {
-      // Anchor on this conversation's own lastActivityAt, not a contactInbox's
-      // lastMessageAt — a contact's ContactInbox is shared across their DM and
-      // every comment-thread conversation, so its lastMessageAt reflects
-      // whichever of those was most recently active, not this specific one.
-      // Using the wrong (later) anchor excludes this conversation's real last
-      // message from the sharded time window, returning an empty preview.
-      // Don't bail when lastActivityAt is missing: historical imports populate
-      // messages but never set it, so bailing hid the last-message preview.
-      // resolveLastMessageSinceTime falls back to a full-history scan instead.
-      return messageRepository.findLastByConversation(c.id, {
-        attachmentCountOnly: true,
-        limit: 1,
-        sinceTime: resolveLastMessageSinceTime(c.lastActivityAt),
-        workspaceId,
-      })
+  const [lastMessagesResults, messageCounts] = await Promise.all([
+    Promise.all(
+      page.map((c) => {
+        // Anchor on this conversation's own lastActivityAt, not a contactInbox's
+        // lastMessageAt — a contact's ContactInbox is shared across their DM and
+        // every comment-thread conversation, so its lastMessageAt reflects
+        // whichever of those was most recently active, not this specific one.
+        // Using the wrong (later) anchor excludes this conversation's real last
+        // message from the sharded time window, returning an empty preview.
+        // Don't bail when lastActivityAt is missing: historical imports populate
+        // messages but never set it, so bailing hid the last-message preview.
+        // resolveLastMessageSinceTime falls back to a full-history scan instead.
+        return messageRepository.findLastByConversation(c.id, {
+          attachmentCountOnly: true,
+          limit: 1,
+          sinceTime: resolveLastMessageSinceTime(c.lastActivityAt),
+          workspaceId,
+        })
+      }),
+    ),
+    messageRepository.countByConversationIds({
+      conversationIds: page.map((conversation) => conversation.id),
+      workspaceId,
     }),
-  )
+  ])
 
   const lastMessagesByConversationId = new Map(
     page.map((c, index) => [c.id, lastMessagesResults[index]?.[0] ?? null]),
@@ -142,12 +194,48 @@ export const listConversations = async (
         contactInboxes: mapConversationContactInboxes(c.contactInboxes),
         assignedUser: c.assignedUser ?? null,
         assignedInboxTeam: c.assignedInboxTeam ?? null,
+        messageCount: messageCounts[c.id] ?? 0,
+        countryCode: resolveConversationCountryCode(c.contact),
+        sysbrazoTicketStatus: mapSysbrazoTicketStatus(
+          c.sysbrazoClientContext,
+          whereOptions.now,
+        ),
         messages: lastMessage ? [lastMessage] : [],
       }
     }),
     nextCursor,
     prevCursor,
+    summary,
   }
+}
+
+// ── Filter summary ───────────────────────────────────────────────────────────
+
+// Realtime refresh path: returns only the aggregate counts for the current
+// filters so the inbox summary can stay current without reloading the page
+// (which would move rows under the agent's cursor).
+export const getConversationFilterSummary = async (
+  data: ListConversationsRequest,
+): Promise<ConversationFilterSummaryResource> => {
+  const { workspaceId, ...input } = data
+  await assertCurrentUserCanAccessChatbot(workspaceId)
+
+  const userAndWorkspace = await getCurrentUserAndTargetWorkspace(workspaceId)
+  const includeEmailAndPhone = userAndWorkspace
+    ? canViewContactEmailAndPhone(
+        userAndWorkspace.targetWorkspaceMember.permissions,
+      )
+    : false
+  const whereOptions = {
+    includeEmailAndPhone,
+    currentUserId: userAndWorkspace?.user.id,
+    now: new Date(),
+  }
+
+  return conversationService.getFilterSummary({
+    workspaceId,
+    ...buildConversationFilterSummaryWheres(workspaceId, input, whereOptions),
+  })
 }
 
 // ── Find single conversation ──────────────────────────────────────────────────
@@ -165,24 +253,32 @@ export const findConversation = async (
   }
 
   const messageRepository = await createMessageRepository()
-  const lastMessages = await messageRepository.findLastByConversation(
-    conversation.id,
-    {
-      attachmentCountOnly: true,
-      messageTypes: ["incoming", "outgoing"],
-      limit: 1,
-      // Anchor on this conversation's own lastActivityAt — see the comment in
-      // listConversations() above for why contactInbox.lastMessageAt is wrong
-      // here (shared across a contact's DM and every comment-thread conversation).
-      // Falls back to a full-history scan when lastActivityAt is unset (historical
-      // imports), so opening an imported conversation still shows its messages.
-      sinceTime: resolveLastMessageSinceTime(
-        conversation.lastActivityAt,
-        endOfHour,
-      ),
-      workspaceId: input.workspaceId,
-    },
-  )
+  const [lastMessages, messageCounts, sysbrazoClientContext] =
+    await Promise.all([
+      messageRepository.findLastByConversation(conversation.id, {
+        attachmentCountOnly: true,
+        messageTypes: ["incoming", "outgoing"],
+        limit: 1,
+        // Anchor on this conversation's own lastActivityAt — see the comment in
+        // listConversations() above for why contactInbox.lastMessageAt is wrong
+        // here (shared across a contact's DM and every comment-thread conversation).
+        // Falls back to a full-history scan when lastActivityAt is unset (historical
+        // imports), so opening an imported conversation still shows its messages.
+        sinceTime: resolveLastMessageSinceTime(
+          conversation.lastActivityAt,
+          endOfHour,
+        ),
+        workspaceId: input.workspaceId,
+      }),
+      messageRepository.countByConversationIds({
+        conversationIds: [conversation.id],
+        workspaceId: input.workspaceId,
+      }),
+      sysbrazoClientMultimediaService.findActiveContext({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+      }),
+    ])
 
   return {
     data: {
@@ -190,6 +286,9 @@ export const findConversation = async (
       contactInboxes: mapConversationContactInboxes(
         conversation.contactInboxes,
       ),
+      messageCount: messageCounts[conversation.id] ?? 0,
+      countryCode: resolveConversationCountryCode(conversation.contact),
+      sysbrazoTicketStatus: mapSysbrazoTicketStatus(sysbrazoClientContext),
       messages: lastMessages.length > 0 ? [lastMessages[0]] : [],
     },
   }

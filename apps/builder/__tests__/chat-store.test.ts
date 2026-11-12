@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
-const { mockFindConversationAuthenticatedAPI, mockKyPost } = vi.hoisted(() => ({
+const {
+  mockFindConversationAuthenticatedAPI,
+  mockGetConversationFilterSummaryAuthenticatedAPI,
+  mockKyPost,
+} = vi.hoisted(() => ({
   mockFindConversationAuthenticatedAPI: vi.fn(),
+  mockGetConversationFilterSummaryAuthenticatedAPI: vi.fn(),
   mockKyPost: vi.fn(),
 }))
 
@@ -9,6 +14,8 @@ vi.mock("@/lib/orpc/orpc", () => ({
   client: {
     conversationsAPI: {
       findConversationAuthenticatedAPI: mockFindConversationAuthenticatedAPI,
+      getConversationFilterSummaryAuthenticatedAPI:
+        mockGetConversationFilterSummaryAuthenticatedAPI,
     },
   },
 }))
@@ -66,14 +73,35 @@ const setConversationUrl = (conversationId: string | null) => {
   )
 }
 
+type TestSummary = {
+  assigneeInboxTeams: { id: string; count: number }[]
+  assigneeUsers: { id: string; count: number }[]
+  channels: { channel: string; count: number }[]
+  direct: { mine: number; unassigned: number; unread: number }
+  filteredTotal: number
+  total: number
+}
+
+const makeSummary = (overrides: Partial<TestSummary> = {}): TestSummary => ({
+  assigneeInboxTeams: [],
+  assigneeUsers: [],
+  channels: [],
+  direct: { mine: 0, unassigned: 0, unread: 0 },
+  filteredTotal: 0,
+  total: 0,
+  ...overrides,
+})
+
 const mockConversationPage = (
   conversations: TestConversation[],
   nextCursor: string | null = null,
+  summary: TestSummary = makeSummary(),
 ) => {
   mockKyPost.mockReturnValue({
     json: vi.fn().mockResolvedValue({
       data: conversations,
       nextCursor,
+      summary,
     }),
   })
 }
@@ -372,6 +400,174 @@ describe("chat store conversation updates", () => {
       { ...fetched, messages: [message] },
       existing,
     ])
+  })
+
+  test("loadMoreConversations keeps the first-page summary and ignores summaries from later pages", async () => {
+    const store = createChatStore()
+    const firstSummary = makeSummary({
+      filteredTotal: 2,
+      total: 9,
+      direct: { mine: 1, unassigned: 2, unread: 3 },
+    })
+    const laterSummary = makeSummary({ filteredTotal: 99, total: 99 })
+    mockConversationPage(
+      [makeConversation("conv-1", new Date("2026-01-01T00:00:00Z"))],
+      "cursor-1",
+      firstSummary,
+    )
+
+    await store.getState().loadMoreConversations("ws-1")
+
+    expect(store.getState().conversationSummary).toEqual(firstSummary)
+
+    mockConversationPage(
+      [makeConversation("conv-2", new Date("2026-01-01T01:00:00Z"))],
+      null,
+      laterSummary,
+    )
+    await store.getState().loadMoreConversations("ws-1")
+
+    expect(store.getState().conversationSummary).toEqual(firstSummary)
+  })
+
+  test("resetState clears the summary so a filter reload can replace it", async () => {
+    const store = createChatStore()
+    store.setState({ conversationSummary: makeSummary({ total: 4 }) as never })
+
+    store.getState().resetState()
+
+    expect(store.getState().conversationSummary).toBeNull()
+
+    const reloaded = makeSummary({ filteredTotal: 1, total: 4 })
+    mockConversationPage(
+      [makeConversation("conv-1", new Date("2026-01-01T00:00:00Z"))],
+      null,
+      reloaded,
+    )
+    await store.getState().loadMoreConversations("ws-1", {
+      respectUrlConversationId: false,
+    })
+
+    expect(store.getState().conversationSummary).toEqual(reloaded)
+  })
+
+  test("readConversation removes the row and decrements counts while the unread filter is active", () => {
+    const store = createChatStore()
+    const unread = makeConversation(
+      "conv-unread",
+      new Date("2026-01-01T00:00:00Z"),
+    )
+    const other = makeConversation(
+      "conv-other",
+      new Date("2026-01-01T01:00:00Z"),
+    )
+    store.setState({
+      conversations: [unread, other] as never,
+      conversationSummary: makeSummary({
+        filteredTotal: 5,
+        total: 8,
+        direct: { mine: 0, unassigned: 0, unread: 5 },
+      }) as never,
+      filters: { unreadOnly: true },
+    })
+
+    store.getState().readConversation("conv-unread")
+
+    expect(store.getState().conversations.map((c) => c.id)).toEqual([
+      "conv-other",
+    ])
+    expect(store.getState().conversationSummary).toEqual(
+      makeSummary({
+        filteredTotal: 4,
+        total: 8,
+        direct: { mine: 0, unassigned: 0, unread: 4 },
+      }),
+    )
+  })
+
+  test("readConversation keeps the row and the totals when no unread filter is active", () => {
+    const store = createChatStore()
+    const conversation = makeConversation(
+      "conv-1",
+      new Date("2026-01-01T00:00:00Z"),
+    )
+    const summary = makeSummary({ filteredTotal: 3, total: 3 })
+    store.setState({
+      conversations: [conversation] as never,
+      conversationSummary: summary as never,
+      filters: {},
+    })
+
+    store.getState().readConversation("conv-1")
+
+    expect(store.getState().conversations.map((c) => c.id)).toEqual(["conv-1"])
+    expect(store.getState().conversationSummary).toEqual(summary)
+  })
+
+  test("readConversation also decrements the unfiltered total for the legacy unread tag", () => {
+    const store = createChatStore()
+    store.setState({
+      conversations: [
+        makeConversation("conv-1", new Date("2026-01-01T00:00:00Z")),
+      ] as never,
+      conversationSummary: makeSummary({
+        filteredTotal: 2,
+        total: 7,
+        direct: { mine: 0, unassigned: 0, unread: 2 },
+      }) as never,
+      filters: { tags: ["unread"] },
+    })
+
+    store.getState().readConversation("conv-1")
+
+    expect(store.getState().conversationSummary).toEqual(
+      makeSummary({
+        filteredTotal: 1,
+        total: 6,
+        direct: { mine: 0, unassigned: 0, unread: 1 },
+      }),
+    )
+  })
+
+  test("refreshConversationSummary collapses a realtime burst into one request", async () => {
+    vi.useFakeTimers()
+    const store = createChatStore()
+    store.setState({ filters: { unreadOnly: true } })
+    mockGetConversationFilterSummaryAuthenticatedAPI.mockResolvedValue(
+      makeSummary({ total: 3 }),
+    )
+
+    store.getState().refreshConversationSummary("ws-1")
+    store.getState().refreshConversationSummary("ws-1")
+    store.getState().refreshConversationSummary("ws-1")
+    await vi.advanceTimersByTimeAsync(1600)
+
+    expect(
+      mockGetConversationFilterSummaryAuthenticatedAPI,
+    ).toHaveBeenCalledTimes(1)
+    expect(
+      mockGetConversationFilterSummaryAuthenticatedAPI,
+    ).toHaveBeenCalledWith({ workspaceId: "ws-1", unreadOnly: true })
+    expect(store.getState().conversationSummary).toEqual(
+      makeSummary({ total: 3 }),
+    )
+    vi.useRealTimers()
+  })
+
+  test("refreshConversationSummary keeps the current summary when the request fails", async () => {
+    vi.useFakeTimers()
+    const store = createChatStore()
+    const previous = makeSummary({ total: 6 })
+    store.setState({ conversationSummary: previous as never })
+    mockGetConversationFilterSummaryAuthenticatedAPI.mockRejectedValue(
+      new Error("boom"),
+    )
+
+    store.getState().refreshConversationSummary("ws-1")
+    await vi.advanceTimersByTimeAsync(1600)
+
+    expect(store.getState().conversationSummary).toEqual(previous)
+    vi.useRealTimers()
   })
 
   test("updateConversation merges partial data without touching other conversations", () => {
