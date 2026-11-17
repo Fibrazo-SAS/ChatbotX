@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto"
 import {
   and,
   type DatabaseClient,
@@ -82,7 +81,7 @@ class SysbrazoClientMultimediaService extends BaseService {
     workspaceId: string
   }): Promise<string> {
     return await this.withIdentityLock(input, async () => {
-      const intentVersion = randomUUID()
+      const intentVersion = crypto.randomUUID()
       await db.transaction(async (tx) => {
         // Separate FKs do not establish that the conversation belongs to this
         // workspace. Lock the row so that cannot change during the reservation.
@@ -183,7 +182,7 @@ class SysbrazoClientMultimediaService extends BaseService {
         // lookup cannot rotate the identity or replace its snapshot again.
         await tx
           .update(conversationSysbrazoIdentificationIntentModel)
-          .set({ intentVersion: randomUUID(), updatedAt: new Date() })
+          .set({ intentVersion: crypto.randomUUID(), updatedAt: new Date() })
           .where(
             and(
               eq(
@@ -220,7 +219,7 @@ class SysbrazoClientMultimediaService extends BaseService {
   }) {
     const { tx = db, now = new Date() } = input
     const expiresAt = new Date(now.getTime() + CONTEXT_DURATION_MS)
-    const identityVersion = randomUUID()
+    const identityVersion = crypto.randomUUID()
     const snapshot = input.ticketSnapshot
     const sameClient = sql`${conversationSysbrazoClientContextModel.sysbrazoClientId} = ${input.sysbrazoClientId}`
     // In the conflict update these CASE expressions see the existing row,
