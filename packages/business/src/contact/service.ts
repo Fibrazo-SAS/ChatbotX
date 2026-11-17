@@ -29,7 +29,6 @@ import type {
 } from "@chatbotx.io/database/types"
 import { emit } from "@chatbotx.io/event-bus"
 import { emitContactCreated } from "@chatbotx.io/events"
-import { uploadFileFromUrl } from "@chatbotx.io/filesystem"
 import { invalidateCacheByTags, withCache } from "@chatbotx.io/redis"
 import { createId } from "@chatbotx.io/utils"
 import { BaseService } from "../base.service"
@@ -64,7 +63,6 @@ type ContactWriteData = Partial<
     | "emailOptIn"
     | "timezone"
     | "locale"
-    | "avatar"
     | "location"
   >
 >
@@ -532,9 +530,8 @@ class ContactService extends BaseService {
     identifier: string
     data: Omit<ContactWriteData, "blockedAt" | "emailOptIn">
     source: ContactSource
-    avatar?: string
   }): Promise<{ contact: ContactModel; isNew: boolean }> {
-    const { workspaceId, identifier, data, source, avatar } = props
+    const { workspaceId, identifier, data, source } = props
 
     const colonIdx = identifier.indexOf(":")
     if (colonIdx === -1) {
@@ -581,13 +578,7 @@ class ContactService extends BaseService {
     })
 
     if (existing) {
-      const avatarPath = avatar
-        ? await this.resolveAvatarPath(avatar, workspaceId, existing.id)
-        : undefined
-      const contact = await this.update(
-        { workspaceId, id: existing.id },
-        { ...data, ...(avatarPath !== undefined && { avatar: avatarPath }) },
-      )
+      const contact = await this.update({ workspaceId, id: existing.id }, data)
       return { contact, isNew: false }
     }
 
@@ -667,15 +658,6 @@ class ContactService extends BaseService {
         },
       })
 
-    if (avatar) {
-      const avatarPath = await this.resolveAvatarPath(
-        avatar,
-        workspaceId,
-        contact.id,
-      )
-      await this.update({ workspaceId, id: contact.id }, { avatar: avatarPath })
-    }
-
     await emitContactCreated(
       workspaceId,
       contact.id,
@@ -703,21 +685,6 @@ class ContactService extends BaseService {
     })
 
     return { contact, isNew: true }
-  }
-
-  private async resolveAvatarPath(
-    avatar: string,
-    workspaceId: string,
-    contactId: string,
-  ): Promise<string> {
-    if (!avatar.startsWith("http")) {
-      return avatar
-    }
-    const uploaded = await uploadFileFromUrl(
-      avatar,
-      `public/space/${workspaceId}/contacts/${contactId}/avatar/${createId()}`,
-    )
-    return uploaded.originPath
   }
 
   async unsubscribeEmail(cid: string) {

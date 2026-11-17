@@ -6,11 +6,9 @@ import type {
   UserCustomSettings,
 } from "@chatbotx.io/sdk"
 import { normalizeGender, normalizeUtcOffset } from "@chatbotx.io/sdk"
-import { createId } from "@chatbotx.io/utils"
 import { API_URL, DEFAULT_API_VERSION } from "../constants"
 import { rescue } from "../exception"
 import { facebookGraphClient } from "../lib/http-client"
-import { logger } from "../lib/logger"
 import type {
   FacebookUserProfile,
   MessengerAuthValue,
@@ -115,58 +113,20 @@ export const getUserProfile: ContactHandlers<MessengerAuthValue>["getProfile"] =
             Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
           },
           searchParams: {
-            fields: "first_name,last_name,profile_pic,locale,timezone,gender",
+            fields: "first_name,last_name,locale,timezone,gender",
           },
         },
       )
 
-      const result: IncomingContact = {
+      // Ticket #15869: el cliente ya no carga imagen, así que `profile_pic`
+      // ni se pide ni se sube a storage.
+      return {
         sourceId,
         firstName: response.first_name,
         lastName: response.last_name,
         locale: response.locale,
         timezone: normalizeUtcOffset(response.timezone),
         gender: normalizeGender(response.gender),
-      }
-
-      if (response.profile_pic) {
-        try {
-          result.avatar = await getContactProfilePicture({
-            ctx,
-            pictureUrl: response.profile_pic,
-          })
-        } catch (error) {
-          logger.error(error, "getContactProfilePicture error")
-        }
-      }
-
-      return result
+      } satisfies IncomingContact
     })
   }
-
-const getContactProfilePicture = async ({
-  ctx,
-  pictureUrl,
-}: {
-  ctx: Context<MessengerAuthValue>
-  pictureUrl: string
-}): Promise<string | undefined> => {
-  const response = await fetch(pictureUrl, {
-    headers: {
-      Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
-      "User-Agent": "node",
-    },
-  })
-  if (response.ok && response.body) {
-    const originPath = `public/space/${ctx.storagePrefix}/avatars/${createId()}`
-    const bytes = await response.arrayBuffer()
-    const mimeType = response.headers.get("content-type") ?? "image/png"
-
-    await ctx.uploader?.putObject(originPath, Buffer.from(bytes), {
-      ACL: "public-read",
-      ContentType: mimeType,
-    })
-
-    return originPath
-  }
-}

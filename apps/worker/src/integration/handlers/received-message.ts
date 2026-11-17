@@ -349,15 +349,15 @@ export const receiveMessage = async (
         ...systemFieldUpdates,
       })
 
-    // Mantener vigente el contexto de Sysbrazo mientras el cliente escribe:
-    // extiende el contador de 24h solo si ya hay un contexto confirmado.
-    // No crea contexto nuevo ni se dispara por mensajes del asesor.
-    await sysbrazoClientMultimediaService
-      .refreshContext({
-        conversationId: conversation.id,
-        workspaceId: inbox.workspaceId,
-      })
-      .catch(() => undefined)
+    // Only a newly persisted contact message can renew an active context.
+    if (isNewMessage && incomingMessage.messageType === "incoming") {
+      await sysbrazoClientMultimediaService
+        .refreshContext({
+          conversationId: conversation.id,
+          workspaceId: inbox.workspaceId,
+        })
+        .catch(() => undefined)
+    }
 
     // Best-effort backfill of a nameless existing contact's profile. No
     // isNewMessage/isNewContact gate; awaited before the flow-action enqueue

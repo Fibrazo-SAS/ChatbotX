@@ -1,5 +1,4 @@
 import type { Context, IncomingContact } from "@chatbotx.io/sdk"
-import { getTelegramFileUrl } from "../apis/bot"
 import { rescue } from "../exception"
 import { createTelegramClient } from "../lib/http-client"
 import type {
@@ -23,37 +22,11 @@ export const getUserProfile = ({
     )
     const chat = response.result
 
-    const contact: IncomingContact = {
+    // Ticket #15869: el cliente ya no carga imagen — no se consulta
+    // `getUserProfilePhotos` ni se resuelve el archivo de la foto.
+    return {
       sourceId: String(psid),
       firstName: chat.first_name,
       lastName: chat.last_name,
-    }
-
-    if (chat.username) {
-      const photoFileId = await getProfilePhotoFileId(ctx.auth, psid)
-      if (photoFileId) {
-        contact.avatar = await getTelegramFileUrl(ctx.auth, photoFileId)
-      }
-    }
-
-    return contact
+    } satisfies IncomingContact
   })
-
-const getProfilePhotoFileId = async (
-  auth: TelegramAuthValue,
-  psid: string,
-): Promise<string | undefined> => {
-  try {
-    return await rescue("getUserProfilePhotos", async () => {
-      const client = createTelegramClient(auth.secretText)
-      const response = await client.get<
-        TelegramApiResponse<{ photos: { file_id: string }[][] }>
-      >("getUserProfilePhotos", {
-        searchParams: { user_id: String(psid), limit: "1" },
-      })
-      return response.result.photos[0]?.[0]?.file_id
-    })
-  } catch {
-    return
-  }
-}

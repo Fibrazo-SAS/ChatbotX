@@ -48,7 +48,6 @@ export const IntegrationJobAction = {
   coexistInstagramSync: "coexistInstagramSync",
   coexistAttachmentDownload: "coexistAttachmentDownload",
   adsAutomaticEvent: "adsAutomaticEvent",
-  updateContactAvatar: "updateContactAvatar",
   channelLabelChange: "channelLabelChange",
   processCommentAutomation: "processCommentAutomation",
   commentAIReply: "commentAIReply",
@@ -508,21 +507,6 @@ export type AdsConversionJobData =
   | AdsConversionJobEvaluateConversionTrigger
   | AdsConversionJobSyncRetargetAudience
 
-/**
- * Fetches a contact's profile picture from the channel's Graph/API, mirrors
- * the bytes to our object storage, and persists the storage path on the
- * Contact row. Dispatched per-contact after Coexist historical sync upserts
- * contacts (which only carry name/sourceId, not avatar).
- */
-export type IntegrationJobUpdateContactAvatar = {
-  type: typeof IntegrationJobAction.updateContactAvatar
-  data: {
-    workspaceId: string
-    contactInboxId: string
-    sourceId: string
-  }
-}
-
 export type IntegrationJobProcessCommentAutomation = {
   type: typeof IntegrationJobAction.processCommentAutomation
   data: {
@@ -634,7 +618,6 @@ export type IntegrationJobData =
   | IntegrationJobCoexistInstagramSync
   | IntegrationJobCoexistAttachmentDownload
   | IntegrationJobAdsAutomaticEvent
-  | IntegrationJobUpdateContactAvatar
   | IntegrationJobChannelLabelChange
   | IntegrationJobProcessCommentAutomation
   | IntegrationJobCommentAIReply

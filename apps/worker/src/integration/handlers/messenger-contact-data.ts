@@ -9,13 +9,13 @@ import type { ExecuteStepProps } from "./flow-utils"
 import { resolveMessengerUserContext } from "./messenger-context"
 
 /**
- * Re-sync a Messenger contact's profile (name, avatar, locale, timezone,
- * gender) from Facebook, overwriting the contact's current values. Best-effort
- * and fire-and-forget: a contact with no Messenger inbox, an expired page
- * token, or a Graph error is a silent no-op so the flow always continues.
+ * Re-sync a Messenger contact's profile (name, locale, timezone, gender) from
+ * Facebook, overwriting the contact's current values. Best-effort and
+ * fire-and-forget: a contact with no Messenger inbox, an expired page token,
+ * or a Graph error is a silent no-op so the flow always continues.
  *
- * Field mapping (`buildContactProfileUpdate`) and the write + managed-avatar
- * compensation (`applyContactProfile`) are shared with
+ * Field mapping (`buildContactProfileUpdate`) and the write
+ * (`applyContactProfile`) are shared with
  * `packages/business/src/contact/profile-refresh` — this step keeps its own
  * "overwrite even when a name already exists" semantics and does not go
  * through `contactProfileRefreshService.refresh`.

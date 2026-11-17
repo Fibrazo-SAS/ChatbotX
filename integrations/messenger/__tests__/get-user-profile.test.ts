@@ -31,7 +31,7 @@ describe("getUserProfile", () => {
     mockGet.mockReset()
   })
 
-  test("requests all supported profile fields", async () => {
+  test("requests the supported profile fields without profile_pic", async () => {
     mockGet.mockResolvedValueOnce({ id: "user-123" })
 
     await getUserProfile(createProps())
@@ -41,7 +41,7 @@ describe("getUserProfile", () => {
         Authorization: "Bearer test-access-token",
       },
       searchParams: {
-        fields: "first_name,last_name,profile_pic,locale,timezone,gender",
+        fields: "first_name,last_name,locale,timezone,gender",
       },
     })
   })

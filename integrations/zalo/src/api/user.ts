@@ -6,7 +6,6 @@ import {
 import { ZALO_API_ENDPOINTS } from "../constants"
 import { handleZaloError, ZaloException } from "../lib/exception"
 import { ZaloHttpClient } from "../lib/http-client"
-import { fetchAndReuploadImage } from "../lib/image"
 import type { ZaloAuthValue } from "../schema/definition"
 
 export type ZaloUserProfileResponse = {
@@ -62,19 +61,11 @@ export const getUserProfile = ({
       )
     }
 
-    const result: IncomingContact = {
+    // Ticket #15869: el cliente ya no carga imagen — `data.avatar` se ignora.
+    return {
       sourceId: psid,
       firstName: response.data?.display_name || "",
       phoneNumber: response.data?.shared_info?.phone || "",
       gender: normalizeZaloGender(response.data?.user_gender),
     }
-
-    if (response.data?.avatar) {
-      result.avatar = await fetchAndReuploadImage({
-        ctx,
-        avatarUrl: response.data.avatar,
-      })
-    }
-
-    return result
   })

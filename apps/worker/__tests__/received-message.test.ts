@@ -42,6 +42,7 @@ const {
   mockContactProfileRefresh,
   mockRecordProfileRefreshFailure,
   mockResolveIntegrationContextFromContactInbox,
+  mockRefreshSysbrazoContext,
 } = vi.hoisted(() => {
   const mockDbSet = vi.fn()
   const updateChain = { set: mockDbSet, where: vi.fn() }
@@ -125,6 +126,7 @@ const {
       .fn()
       .mockResolvedValue({ status: "skipped", reason: "profileComplete" }),
     mockRecordProfileRefreshFailure: vi.fn().mockResolvedValue(undefined),
+    mockRefreshSysbrazoContext: vi.fn().mockResolvedValue(undefined),
     mockResolveIntegrationContextFromContactInbox: vi.fn().mockResolvedValue({
       integration: { runChannelHandler: mockRunChannelHandler },
       ctx: { workspaceId: "ws-1" },
@@ -258,7 +260,7 @@ vi.mock("@chatbotx.io/business", () => ({
     cancelByInboxSource: vi.fn().mockResolvedValue(undefined),
   },
   sysbrazoClientMultimediaService: {
-    refreshContext: vi.fn().mockResolvedValue(undefined),
+    refreshContext: mockRefreshSysbrazoContext,
     associateMessageAttachments: vi.fn().mockResolvedValue(undefined),
   },
 }))
@@ -590,6 +592,58 @@ describe("receiveMessage — message repository branch", () => {
 
     expect(mockCreateOrUpdate).toHaveBeenCalledTimes(1)
     expect(mockCreateOrUpdateWithAttachments).not.toHaveBeenCalled()
+  })
+
+  test("renews the Sysbrazo context for a new incoming message", async () => {
+    mockRunChannelHandler.mockResolvedValue({
+      message: { ...baseIncomingMessage, attachments: [] },
+      contact: { sourceId: "psid-123", firstName: "Test" },
+      postbackAction: null,
+      quickReplyAction: null,
+      ref: null,
+    })
+
+    await receiveMessage(baseProps)
+
+    expect(mockRefreshSysbrazoContext).toHaveBeenCalledExactlyOnceWith({
+      conversationId: "conv-1",
+      workspaceId: "ws-1",
+    })
+  })
+
+  test("does not renew the Sysbrazo context for a duplicate incoming message", async () => {
+    mockRunChannelHandler.mockResolvedValue({
+      message: { ...baseIncomingMessage, attachments: [] },
+      contact: { sourceId: "psid-123", firstName: "Test" },
+      postbackAction: null,
+      quickReplyAction: null,
+      ref: null,
+    })
+    mockCreateOrUpdate.mockResolvedValue({
+      message: fakeCreatedMessage,
+      isNew: false,
+    })
+
+    await receiveMessage(baseProps)
+
+    expect(mockRefreshSysbrazoContext).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "outgoing",
+    "activity",
+  ] as const)("does not renew the Sysbrazo context for a new %s message", async (messageType) => {
+    mockRunChannelHandler.mockResolvedValue({
+      message: { ...baseIncomingMessage, messageType, attachments: [] },
+      contact: { sourceId: "psid-123", firstName: "Test" },
+      postbackAction: null,
+      quickReplyAction: null,
+      ref: null,
+    })
+
+    await receiveMessage(baseProps)
+
+    expect(mockRefreshSysbrazoContext).not.toHaveBeenCalled()
   })
 
   test("auto-unblocks on inbound messages using the loaded contact", async () => {
@@ -1216,7 +1270,7 @@ describe("receiveMessage — new contact MAC gate", () => {
   test("still fetches getProfile for an outgoing webhook echo when creating a new contact", async () => {
     // A page-initiated echo (e.g. an agent replying to a story mention
     // directly on Instagram) can be the FIRST time we see that contact.
-    // Skipping getProfile here would leave the contact without a name/avatar
+    // Skipping getProfile here would leave the contact without a name
     // forever, since later inbound messages reuse the existing contactInbox
     // and never re-fetch the profile.
     mockRunChannelHandler.mockImplementation(
@@ -1224,7 +1278,6 @@ describe("receiveMessage — new contact MAC gate", () => {
         if (action === "getProfile") {
           return Promise.resolve({
             firstName: "Story Replier",
-            avatar: "https://example.com/avatar.jpg",
           })
         }
         return Promise.resolve({
@@ -1272,7 +1325,6 @@ describe("receiveMessage — new contact MAC gate", () => {
     expect(rows).toContainEqual(
       expect.objectContaining({
         firstName: "Story Replier",
-        avatar: "https://example.com/avatar.jpg",
       }),
     )
   })
