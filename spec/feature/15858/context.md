@@ -108,3 +108,25 @@ needed, 0 collisions. **Not applied yet.**
   the image with the caption as footer. Reply without image sends one text.
 - Scopes: a second member sees only team and legacy replies; their own
   personal replies stay hidden from the other member.
+
+## Redmine feedback follow-up (2026-11-13)
+
+Applied the review notes from journal 69235 to the existing feature:
+
+- Added the manager subtitle and segmented scope filters; moved create/edit
+  forms into the table, added the visible Actions heading and scope chips, and
+  moved the filtered/total count below the list.
+- Put name, shortcut, and scope on one row; marked Message required; grouped
+  the formatting toolbar, initial text, image, and caption in one resizable
+  box. The primary counter is at the bottom-right of the box.
+- Removed the separate “Attach image” button. The toolbar image button now
+  previews the uploaded file through a local object URL until the save response
+  supplies its server-resolved download URL. File rejection and save messages
+  use translated copy, and the emoji picker loads locale data on demand.
+- Disabled Undo/Redo when Tiptap reports no corresponding history operation.
+
+Validation for this follow-up: `pnpm lint` passed; Builder typecheck passed;
+focused quick-replies panel and popover tests passed (10 tests); and
+`pnpm --filter builder build` completed. The build reports existing Edge
+Runtime warnings for `node:crypto` and `node:net` in auth modules, outside the
+saved-replies changes.

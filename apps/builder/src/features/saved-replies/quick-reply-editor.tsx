@@ -38,8 +38,8 @@ import {
   X,
 } from "lucide-react"
 import ImageNext from "next/image"
-import { useTranslations } from "next-intl"
-import { useEffect, useRef, useState } from "react"
+import { useLocale, useTranslations } from "next-intl"
+import { type ComponentProps, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { isEnterprise } from "@/env"
 import { createSavedReplyAction } from "./actions/create-saved-reply.action"
@@ -53,6 +53,9 @@ const MAX_SECOND_TEXT_LENGTH = 1024
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const LEADING_SLASHES_RE = /^\/+/
 const WHITESPACE_RE = /\s/
+type EmojiPickerData = NonNullable<
+  ComponentProps<typeof EmojiPicker>["emojiData"]
+>
 const normalizeShortcut = (value: string) =>
   value.trim().replace(LEADING_SLASHES_RE, "").toLowerCase()
 type EditorContentValue = NonNullable<
@@ -92,6 +95,7 @@ type ToolbarButton = {
   label: string
   icon: typeof Bold
   isActive?: () => boolean
+  disabled?: boolean
   onClick: () => void
 }
 
@@ -103,11 +107,14 @@ const QuickReplyEditor = ({
   onSaved,
 }: QuickReplyEditorProps) => {
   const t = useTranslations()
+  const locale = useLocale()
+  const [emojiData, setEmojiData] = useState<EmojiPickerData>()
 
   const [imageUrl, setImageUrl] = useState<string | null>(
     editing?.imageUrl ?? null,
   )
   const [imageError, setImageError] = useState<string | null>(null)
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [isOpenEmoji, setIsOpenEmoji] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkUrl, setLinkUrl] = useState("")
@@ -118,13 +125,13 @@ const QuickReplyEditor = ({
     [],
   )
   const imageUploadRef = useRef<HTMLButtonElement | null>(null)
+  const localImageUrlRef = useRef<string | null>(null)
+  const isUploadingImageRef = useRef(false)
 
   const createBoundAction = createSavedReplyAction.bind(null, workspaceId)
   const boundAction = (editing
     ? editSavedReplyAction.bind(null, workspaceId, editing.id)
     : createBoundAction) as unknown as typeof createBoundAction
-
-  const isEdit = Boolean(editing)
 
   const {
     form,
@@ -137,16 +144,10 @@ const QuickReplyEditor = ({
           onSaved({
             ...(editing ?? ({} as SavedReplyResource)),
             ...data,
-            imageUrl: data.imageUrl ?? imageUrl,
+            imageUrl: data.imageUrl,
           } as SavedReplyResource)
         }
-        toast.success(
-          isEdit
-            ? t("messages.savedSuccessfully")
-            : t("messages.createdSuccess", {
-                feature: t("fields.savedReplies.label"),
-              }),
-        )
+        toast.success(t("quickReplies.savedToast"))
         resetForm()
         onCancel()
       },
@@ -168,7 +169,7 @@ const QuickReplyEditor = ({
       defaultValues: {
         name: editing?.name ?? "",
         shortcut: editing?.shortcut ?? "",
-        scope: editing?.scope === "mine" ? "mine" : "team",
+        scope: editing?.scope === "team" ? "team" : "mine",
         inboxTeamId:
           editing?.scope === "team" ? (editing.inboxTeamId ?? null) : null,
         text: editing?.text ?? "",
@@ -186,6 +187,7 @@ const QuickReplyEditor = ({
   const name = form.watch("name") ?? ""
   const shortcut = form.watch("shortcut") ?? ""
   const scope = form.watch("scope") ?? "mine"
+  const inboxTeamId = form.watch("inboxTeamId")
   const teamAvailable = isEnterprise() && inboxTeams.length > 0
 
   // Team replies need the workspace's inbox teams; load them once.
@@ -207,6 +209,35 @@ const QuickReplyEditor = ({
       })
       .catch(() => setInboxTeams([]))
   }, [workspaceId, form])
+
+  useEffect(() => {
+    if (!(locale.startsWith("es") || locale.startsWith("pt"))) {
+      setEmojiData(undefined)
+      return
+    }
+
+    let isCurrentLocale = true
+    const loadEmojiData = locale.startsWith("es")
+      ? import("emoji-picker-react/data/emojis-es")
+      : import("emoji-picker-react/data/emojis-pt")
+
+    setEmojiData(undefined)
+    loadEmojiData
+      .then(({ default: data }) => {
+        if (isCurrentLocale) {
+          setEmojiData(data as EmojiPickerData)
+        }
+      })
+      .catch(() => {
+        if (isCurrentLocale) {
+          setEmojiData(undefined)
+        }
+      })
+
+    return () => {
+      isCurrentLocale = false
+    }
+  }, [locale])
 
   // Switching back to a personal reply drops the selected team.
   useEffect(() => {
@@ -232,6 +263,24 @@ const QuickReplyEditor = ({
 
   const hasImage = Boolean(imageUrl)
 
+  useEffect(
+    () => () => {
+      if (localImageUrlRef.current) {
+        URL.revokeObjectURL(localImageUrlRef.current)
+      }
+    },
+    [],
+  )
+
+  const setLocalImagePreview = (file: File) => {
+    if (localImageUrlRef.current) {
+      URL.revokeObjectURL(localImageUrlRef.current)
+    }
+    const previewUrl = URL.createObjectURL(file)
+    localImageUrlRef.current = previewUrl
+    setImageUrl(previewUrl)
+  }
+
   const onEmojiClick = (emojiObject: EmojiClickData) => {
     tiptapEditor?.commands.insertContent(emojiObject.emoji)
     setIsOpenEmoji(false)
@@ -252,6 +301,7 @@ const QuickReplyEditor = ({
       editorContent(editing?.textDocument ?? null) ??
       (editing ? plainTextToParagraphHtml(editing.text) : ""),
     immediatelyRender: false,
+    shouldRerenderOnTransaction: true,
     onUpdate: ({ editor }) => {
       form.setValue("text", editor.getText({ blockSeparator: "\n" }), {
         shouldValidate: true,
@@ -297,12 +347,14 @@ const QuickReplyEditor = ({
       key: "undo",
       label: t("quickReplies.toolbar.undo"),
       icon: Undo2,
+      disabled: !(tiptapEditor?.can().undo() ?? false),
       onClick: () => tiptapEditor?.chain().focus().undo().run(),
     },
     {
       key: "redo",
       label: t("quickReplies.toolbar.redo"),
       icon: Redo2,
+      disabled: !(tiptapEditor?.can().redo() ?? false),
       onClick: () => tiptapEditor?.chain().focus().redo().run(),
     },
     {
@@ -362,10 +414,11 @@ const QuickReplyEditor = ({
   const saveErrorVisible =
     textTooLong || secondTextTooLong || Boolean(imageError)
   const canSave =
-    !(saveErrorVisible || shortcutInvalid) &&
+    !(saveErrorVisible || shortcutInvalid || isUploadingImage) &&
     name.trim().length > 0 &&
     name.trim().length <= 200 &&
     text.trim().length > 0 &&
+    (scope !== "team" || Boolean(inboxTeamId)) &&
     !form.formState.errors.inboxTeamId &&
     !form.formState.isSubmitting
 
@@ -375,7 +428,7 @@ const QuickReplyEditor = ({
         className="space-y-3 border-b bg-card p-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!canSave) {
+          if (!canSave || isUploadingImageRef.current) {
             return
           }
           form.setValue("shortcut", normalizeShortcut(shortcut))
@@ -383,70 +436,76 @@ const QuickReplyEditor = ({
           handleSubmitWithAction(event)
         }}
       >
-        <InputField label={t("fields.name.label")} name="name" required />
-        <div className="space-y-1">
-          <label className="font-medium text-sm" htmlFor="quick-reply-shortcut">
-            {t("quickReplies.shortcutColumn")}
-          </label>
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="absolute inset-s-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <InputField label={t("fields.name.label")} name="name" required />
+          <div className="space-y-1">
+            <label
+              className="font-medium text-sm"
+              htmlFor="quick-reply-shortcut"
             >
-              /
-            </span>
-            <Input
-              aria-invalid={shortcutInvalid}
-              className={cn(
-                "w-full ps-7",
-                shortcutInvalid && "border-destructive",
-              )}
-              id="quick-reply-shortcut"
-              onChange={(event) =>
-                form.setValue(
-                  "shortcut",
-                  event.target.value.replace(LEADING_SLASHES_RE, ""),
-                  {
-                    shouldValidate: true,
-                  },
-                )
-              }
-              placeholder={t("quickReplies.shortcutPlaceholder")}
-              value={shortcut.replace(LEADING_SLASHES_RE, "")}
-            />
+              {t("quickReplies.shortcutColumn")}
+            </label>
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className="absolute inset-s-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              >
+                /
+              </span>
+              <Input
+                aria-invalid={shortcutInvalid}
+                className={cn(
+                  "w-full ps-7",
+                  shortcutInvalid && "border-destructive",
+                )}
+                id="quick-reply-shortcut"
+                onChange={(event) =>
+                  form.setValue(
+                    "shortcut",
+                    event.target.value.replace(LEADING_SLASHES_RE, ""),
+                    {
+                      shouldValidate: true,
+                    },
+                  )
+                }
+                placeholder={t("quickReplies.shortcutPlaceholder")}
+                value={shortcut.replace(LEADING_SLASHES_RE, "")}
+              />
+            </div>
+            {duplicateReply ? (
+              <p className="text-destructive text-xs" role="alert">
+                {t("quickReplies.duplicateShortcut", {
+                  name:
+                    duplicateReply.name?.trim() ||
+                    withSlashPrefix(duplicateReply.shortcut) ||
+                    duplicateReply.text.slice(0, 40),
+                })}
+              </p>
+            ) : null}
+            {!duplicateReply &&
+            serverShortcutConflict === normalizedShortcut ? (
+              <p className="text-destructive text-xs" role="alert">
+                {t("quickReplies.shortcutUnavailable")}
+              </p>
+            ) : null}
+            {shortcutInvalid ? (
+              <p className="text-destructive text-xs">
+                {t("quickReplies.fixShortcut")}
+              </p>
+            ) : null}
           </div>
-          {duplicateReply ? (
-            <p className="text-destructive text-xs" role="alert">
-              {t("quickReplies.duplicateShortcut", {
-                name:
-                  duplicateReply.name?.trim() ||
-                  withSlashPrefix(duplicateReply.shortcut) ||
-                  duplicateReply.text.slice(0, 40),
-              })}
-            </p>
-          ) : null}
-          {!duplicateReply && serverShortcutConflict === normalizedShortcut ? (
-            <p className="text-destructive text-xs" role="alert">
-              {t("quickReplies.shortcutUnavailable")}
-            </p>
-          ) : null}
-          {shortcutInvalid ? (
-            <p className="text-destructive text-xs">
-              {t("quickReplies.fixShortcut")}
-            </p>
-          ) : null}
+          <SelectField
+            label={t("quickReplies.scopeColumn")}
+            name="scope"
+            options={[
+              { label: t("quickReplies.mine"), value: "mine" },
+              ...(teamAvailable || scope === "team"
+                ? [{ label: t("quickReplies.team"), value: "team" }]
+                : []),
+            ]}
+            required
+          />
         </div>
-        <SelectField
-          label={t("quickReplies.scopeColumn")}
-          name="scope"
-          options={[
-            { label: t("quickReplies.mine"), value: "mine" },
-            ...(teamAvailable
-              ? [{ label: t("quickReplies.team"), value: "team" }]
-              : []),
-          ]}
-          required
-        />
         {isEnterprise() ? null : (
           <p className="text-muted-foreground text-xs">
             {t("quickReplies.teamUnavailable")}
@@ -472,242 +531,307 @@ const QuickReplyEditor = ({
           className="block font-medium text-sm"
           htmlFor="quick-reply-message"
         >
-          {t("quickReplies.messageColumn")}
+          {t("quickReplies.messageRequired")}
         </label>
 
-        {/* Nine formatting controls followed by link, image, and emoji. */}
-        <div className="flex flex-wrap items-center gap-0.5">
-          {toolbarButtons.map((button) => (
-            <Button
-              aria-label={button.label}
-              className={cn(
-                "size-8 p-0",
-                button.isActive?.() && "bg-accent text-accent-foreground",
-              )}
-              key={button.key}
-              onClick={(event) => {
-                event.preventDefault()
-                button.onClick()
-              }}
-              size="icon"
-              title={button.label}
-              type="button"
-              variant="ghost"
-            >
-              <button.icon className="size-4" />
-            </Button>
-          ))}
-
-          <Popover
-            onOpenChange={(open) => {
-              if (open) {
-                const currentHref = tiptapEditor?.getAttributes("link").href as
-                  | string
-                  | undefined
-                setLinkUrl(currentHref ?? "")
-              }
-              setLinkOpen(open)
-            }}
-            open={linkOpen}
-          >
-            <PopoverTrigger
-              render={
-                <Button
-                  aria-label={t("quickReplies.toolbar.link")}
-                  className={cn(
-                    "size-8 p-0",
-                    tiptapEditor?.isActive("link") &&
-                      "bg-accent text-accent-foreground",
-                  )}
-                  size="icon"
-                  title={t("quickReplies.toolbar.link")}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Link2 className="size-4" />
-                </Button>
-              }
-            />
-            <PopoverContent align="start" className="w-72 space-y-2 p-2">
-              <Input
-                onChange={(event) => setLinkUrl(event.target.value)}
-                placeholder="https://"
-                value={linkUrl}
-              />
-              <div className="flex justify-end gap-1">
-                <Button
-                  onClick={() => setLinkOpen(false)}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t("actions.cancel")}
-                </Button>
-                <Button onClick={applyLink} size="sm" type="button">
-                  {t("actions.save")}
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-
-          <Button
-            aria-label={t("quickReplies.toolbar.image")}
-            className="size-8 p-0"
-            disabled={hasImage}
-            onClick={(event) => {
-              event.preventDefault()
-              imageUploadRef.current?.click()
-            }}
-            size="icon"
-            title={t("quickReplies.toolbar.image")}
-            type="button"
-            variant="ghost"
-          >
-            <Image className="size-4" />
-          </Button>
-
-          <Popover onOpenChange={setIsOpenEmoji} open={isOpenEmoji}>
-            <PopoverTrigger
-              render={
-                <Button
-                  aria-label={t("quickReplies.toolbar.emoji")}
-                  className="size-8 p-0"
-                  size="icon"
-                  title={t("quickReplies.toolbar.emoji")}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Smile className="size-4" />
-                </Button>
-              }
-            />
-            <PopoverContent align="start" className="w-auto p-0">
-              <EmojiPicker onEmojiClick={onEmojiClick} />
-            </PopoverContent>
-          </Popover>
-        </div>
-
         <div
-          className="min-h-36 resize overflow-auto rounded-2xl bg-muted p-3"
+          className="min-h-40 resize overflow-auto rounded-lg border border-input bg-background"
           id="quick-reply-message"
         >
-          <EditorContent
-            className="prose-sm max-w-none [&_.tiptap]:outline-none"
-            editor={tiptapEditor}
-          />
           <div
-            className={cn(
-              "mt-1 flex justify-end text-xs",
-              textTooLong ? "text-destructive" : "text-muted-foreground",
-            )}
+            aria-controls="quick-reply-editor-content"
+            aria-label={t("quickReplies.editorToolbarLabel")}
+            className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-2 py-1"
+            role="toolbar"
           >
-            {text.length}/{MAX_TEXT_LENGTH}
-          </div>
-        </div>
+            {toolbarButtons.map((button) => (
+              <Button
+                aria-disabled={button.disabled || undefined}
+                aria-label={button.label}
+                aria-pressed={button.isActive?.()}
+                className={cn(
+                  "size-8 p-0",
+                  button.isActive?.() && "bg-accent text-accent-foreground",
+                  button.disabled &&
+                    "cursor-not-allowed bg-muted text-muted-foreground opacity-100 hover:bg-muted hover:text-muted-foreground",
+                )}
+                key={button.key}
+                onClick={(event) => {
+                  event.preventDefault()
+                  if (button.disabled) {
+                    return
+                  }
+                  button.onClick()
+                }}
+                size="icon"
+                title={button.label}
+                type="button"
+                variant="ghost"
+              >
+                <button.icon className="size-4" />
+              </Button>
+            ))}
 
-        <div className="space-y-2">
-          <DirectUploadButton
-            accept="image/jpeg,image/png"
-            className="hidden"
-            label={t("actions.uploadFile")}
-            maxSize={MAX_IMAGE_BYTES}
-            multiple={false}
-            onUploadError={(_error, _file) => {
-              setImageError(t("quickReplies.imageInvalid"))
-            }}
-            onUploadSuccess={(_filePath, _file, publicUrl, meta) => {
-              if (
-                hasImage ||
-                !["image/jpeg", "image/png"].includes(_file.type) ||
-                _file.size > MAX_IMAGE_BYTES
-              ) {
-                setImageError(t("quickReplies.imageInvalid"))
-                return
-              }
-              form.setValue("imageFileId", meta.fileId, {
-                shouldValidate: true,
-              })
-              form.setValue("removeImage", false)
-              setImageUrl(publicUrl)
-              setImageError(null)
-            }}
-            triggerRef={imageUploadRef}
-            uploadPath={`public/space/${workspaceId}/saved-replies`}
-            workspaceId={workspaceId}
-          />
-
-          {hasImage && imageUrl ? (
-            <div className="relative overflow-hidden rounded-lg">
-              <ImageNext
-                alt={t("quickReplies.attachedImage")}
-                className="max-h-60 w-full object-contain"
-                height={240}
-                src={imageUrl}
-                unoptimized
-                width={480}
+            <Popover
+              onOpenChange={(open) => {
+                if (open) {
+                  const currentHref = tiptapEditor?.getAttributes("link")
+                    .href as string | undefined
+                  setLinkUrl(currentHref ?? "")
+                }
+                setLinkOpen(open)
+              }}
+              open={linkOpen}
+            >
+              <PopoverTrigger
+                render={
+                  <Button
+                    aria-label={t("quickReplies.toolbar.link")}
+                    className={cn(
+                      "size-8 p-0",
+                      tiptapEditor?.isActive("link") &&
+                        "bg-accent text-accent-foreground",
+                    )}
+                    size="icon"
+                    title={t("quickReplies.toolbar.link")}
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Link2 className="size-4" />
+                  </Button>
+                }
               />
-              <div className="flex items-center gap-2 pt-2">
-                <Button
-                  aria-label={t("quickReplies.removeImage")}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    form.setValue("removeImage", true)
-                    form.setValue("imageFileId", null)
-                    setImageUrl(null)
-                    form.setValue("secondText", "")
-                    setImageError(null)
-                  }}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X />
-                </Button>
-              </div>
-            </div>
-          ) : (
+              <PopoverContent align="start" className="w-72 space-y-2 p-2">
+                <Input
+                  onChange={(event) => setLinkUrl(event.target.value)}
+                  placeholder={t("quickReplies.linkPlaceholder")}
+                  value={linkUrl}
+                />
+                <div className="flex justify-end gap-1">
+                  <Button
+                    onClick={() => setLinkOpen(false)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {t("actions.cancel")}
+                  </Button>
+                  <Button onClick={applyLink} size="sm" type="button">
+                    {t("actions.save")}
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+
             <Button
+              aria-label={t("quickReplies.toolbar.image")}
+              className="size-8 p-0"
+              disabled={hasImage || isUploadingImage}
               onClick={(event) => {
                 event.preventDefault()
                 imageUploadRef.current?.click()
               }}
+              size="icon"
+              title={t("quickReplies.toolbar.image")}
               type="button"
-              variant="outline"
+              variant="ghost"
             >
-              <Image />
-              {t("quickReplies.addImage")}
+              <Image className="size-4" />
             </Button>
-          )}
-          {imageError ? (
-            <p className="text-destructive text-xs dark:text-destructive">
-              {imageError}
-            </p>
+
+            <Popover onOpenChange={setIsOpenEmoji} open={isOpenEmoji}>
+              <PopoverTrigger
+                render={
+                  <Button
+                    aria-label={t("quickReplies.toolbar.emoji")}
+                    className="size-8 p-0"
+                    size="icon"
+                    title={t("quickReplies.toolbar.emoji")}
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Smile className="size-4" />
+                  </Button>
+                }
+              />
+              <PopoverContent align="start" className="w-auto p-0">
+                <EmojiPicker
+                  emojiData={emojiData}
+                  labels={{
+                    searchPlaceholder: t(
+                      "quickReplies.emojiPicker.searchPlaceholder",
+                    ),
+                    searchLabel: t("quickReplies.emojiPicker.searchLabel"),
+                    searchClear: t("quickReplies.emojiPicker.searchClear"),
+                    searchResultsNone: t(
+                      "quickReplies.emojiPicker.searchResultsNone",
+                    ),
+                    searchResultsOne: t(
+                      "quickReplies.emojiPicker.searchResultsOne",
+                    ),
+                    searchResultsMany: t(
+                      "quickReplies.emojiPicker.searchResultsMany",
+                    ),
+                    categoryNavigation: t(
+                      "quickReplies.emojiPicker.categoryNavigation",
+                    ),
+                    reactions: t("quickReplies.emojiPicker.reactions"),
+                    expandReactions: t(
+                      "quickReplies.emojiPicker.expandReactions",
+                    ),
+                    loading: t("quickReplies.emojiPicker.loading"),
+                    loadingError: t("quickReplies.emojiPicker.loadingError"),
+                    retryLoading: t("quickReplies.emojiPicker.retryLoading"),
+                    skinToneNeutral: t(
+                      "quickReplies.emojiPicker.skinToneNeutral",
+                    ),
+                    skinToneLight: t("quickReplies.emojiPicker.skinToneLight"),
+                    skinToneMediumLight: t(
+                      "quickReplies.emojiPicker.skinToneMediumLight",
+                    ),
+                    skinToneMedium: t(
+                      "quickReplies.emojiPicker.skinToneMedium",
+                    ),
+                    skinToneMediumDark: t(
+                      "quickReplies.emojiPicker.skinToneMediumDark",
+                    ),
+                    skinToneDark: t("quickReplies.emojiPicker.skinToneDark"),
+                  }}
+                  onEmojiClick={onEmojiClick}
+                  previewConfig={{
+                    defaultCaption: t("quickReplies.toolbar.emoji"),
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+          <EditorContent
+            className="prose-sm min-h-20 max-w-none px-3 pt-3 [&_.tiptap]:outline-none"
+            editor={tiptapEditor}
+            id="quick-reply-editor-content"
+          />
+          {hasImage && imageUrl ? (
+            <div className="relative mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border bg-muted/20">
+              <ImageNext
+                alt={t("quickReplies.attachedImage")}
+                className="max-h-48 w-auto object-contain"
+                height={192}
+                src={imageUrl}
+                unoptimized
+                width={320}
+              />
+              <Button
+                aria-label={t("quickReplies.removeImage")}
+                className="absolute end-2 top-2 bg-background/90"
+                disabled={isUploadingImage}
+                onClick={(event) => {
+                  event.preventDefault()
+                  form.setValue("removeImage", true)
+                  form.setValue("imageFileId", null)
+                  setImageUrl(null)
+                  if (localImageUrlRef.current) {
+                    URL.revokeObjectURL(localImageUrlRef.current)
+                    localImageUrlRef.current = null
+                  }
+                  form.setValue("secondText", "")
+                  setImageError(null)
+                }}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <X />
+              </Button>
+            </div>
           ) : null}
+          {hasImage ? (
+            <div className="space-y-1 px-3 pt-2 pb-2">
+              <Textarea
+                className="w-full"
+                onChange={(event) =>
+                  form.setValue("secondText", event.target.value, {
+                    shouldValidate: true,
+                  })
+                }
+                placeholder={t("quickReplies.secondTextPlaceholder")}
+                value={secondText}
+              />
+              <div
+                className={cn(
+                  "flex justify-end text-xs",
+                  secondTextTooLong
+                    ? "text-destructive"
+                    : "text-muted-foreground",
+                )}
+              >
+                {secondText.length} / {MAX_SECOND_TEXT_LENGTH}
+              </div>
+            </div>
+          ) : null}
+          <div
+            className={cn(
+              "flex justify-end px-3 pb-2 text-xs",
+              textTooLong ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {text.length} / {MAX_TEXT_LENGTH}
+          </div>
         </div>
 
-        {hasImage ? (
-          <div className="space-y-1">
-            <Textarea
-              className="w-full"
-              onChange={(event) =>
-                form.setValue("secondText", event.target.value, {
-                  shouldValidate: true,
-                })
-              }
-              placeholder={t("quickReplies.secondTextPlaceholder")}
-              value={secondText}
-            />
-            <div
-              className={cn(
-                "flex justify-end text-xs",
-                secondTextTooLong
-                  ? "text-destructive"
-                  : "text-muted-foreground",
-              )}
-            >
-              {secondText.length}/{MAX_SECOND_TEXT_LENGTH}
-            </div>
-          </div>
+        <DirectUploadButton
+          accept="image/jpeg,image/png"
+          className="hidden"
+          label={t("actions.uploadFile")}
+          maxSize={MAX_IMAGE_BYTES}
+          multiple={false}
+          onFileAccept={(file) => {
+            isUploadingImageRef.current = true
+            setIsUploadingImage(true)
+            setImageError(null)
+            setLocalImagePreview(file)
+          }}
+          onFileReject={(_file, message) => {
+            setImageError(
+              message === "File too large"
+                ? t("quickReplies.imageTooLarge")
+                : t("quickReplies.imageTypeInvalid"),
+            )
+          }}
+          onUploadError={() => {
+            isUploadingImageRef.current = false
+            setIsUploadingImage(false)
+            setImageUrl(null)
+            if (localImageUrlRef.current) {
+              URL.revokeObjectURL(localImageUrlRef.current)
+              localImageUrlRef.current = null
+            }
+            setImageError(t("quickReplies.imageUploadFailed"))
+          }}
+          onUploadSuccess={(_filePath, file, _publicUrl, meta) => {
+            isUploadingImageRef.current = false
+            setIsUploadingImage(false)
+            if (!["image/jpeg", "image/png"].includes(file.type)) {
+              setImageError(t("quickReplies.imageTypeInvalid"))
+              return
+            }
+            if (file.size > MAX_IMAGE_BYTES) {
+              setImageError(t("quickReplies.imageTooLarge"))
+              return
+            }
+            form.setValue("imageFileId", meta.fileId, {
+              shouldValidate: true,
+            })
+            form.setValue("removeImage", false)
+            setImageError(null)
+          }}
+          triggerRef={imageUploadRef}
+          uploadPath={`public/space/${workspaceId}/saved-replies`}
+          workspaceId={workspaceId}
+        />
+        {imageError ? (
+          <p className="text-destructive text-xs" role="alert">
+            {imageError}
+          </p>
         ) : null}
 
         {saveErrorVisible ? (

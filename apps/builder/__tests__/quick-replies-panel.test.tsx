@@ -39,7 +39,7 @@ const { getAllSavedReplies, savedReplies } = vi.hoisted(() => ({
 vi.mock("next-intl", () => ({
   useTranslations:
     () => (key: string, values?: { count: number; total: number }) =>
-      key === "quickReplies.resultsCount"
+      key === "quickReplies.resultsCount" || key === "quickReplies.showingCount"
         ? `${values?.count} of ${values?.total}`
         : key,
 }))
@@ -77,7 +77,14 @@ vi.mock(
   }),
 )
 vi.mock("../src/features/saved-replies/quick-reply-editor", () => ({
-  QuickReplyEditor: () => <div>Editor</div>,
+  QuickReplyEditor: ({ onCancel }: { onCancel: () => void }) => (
+    <div>
+      Editor
+      <button onClick={onCancel} type="button">
+        Cancel editor
+      </button>
+    </div>
+  ),
 }))
 vi.mock("../src/features/saved-replies/quick-reply-delete-dialog", () => ({
   QuickReplyDeleteDialog: () => null,
@@ -136,9 +143,25 @@ describe("QuickRepliesPanel", () => {
 
   test("searches name, shortcut, and message, and keeps legacy replies in All only", () => {
     act(() => root.render(<QuickRepliesPanel />))
+    expect(container.textContent).toContain("quickReplies.subtitle")
     expect(findButton(container, "quickReplies.all (3)")).toBeTruthy()
     expect(findButton(container, "quickReplies.mine (1)")).toBeTruthy()
-    expect(findButton(container, "quickReplies.team (1)")).toBeTruthy()
+    expect(findButton(container, "quickReplies.teamFilter (1)")).toBeTruthy()
+    expect(
+      container.querySelector(
+        "fieldset[aria-label='quickReplies.scopeFilter']",
+      ),
+    ).toBeTruthy()
+    const table = container.querySelector("table")
+    expect(table?.querySelector("thead")?.textContent).toContain(
+      "actions.actions",
+    )
+    expect(
+      table?.querySelector("tbody tr td:nth-child(4) span")?.className,
+    ).toContain("rounded-full")
+    expect(table?.parentElement?.nextElementSibling?.textContent).toContain(
+      "3 of 3",
+    )
 
     click(findButton(container, "quickReplies.mine (1)"))
     expect(container.textContent).toContain("Welcome")
@@ -190,5 +213,57 @@ describe("QuickRepliesPanel", () => {
     }
     click(viewButton)
     expect(findButton(container, "Stage preview").disabled).toBe(true)
+  })
+
+  test("keeps the list visible and opens the editor inside the table row", () => {
+    act(() => root.render(<QuickRepliesPanel />))
+
+    const editButton = container.querySelector<HTMLButtonElement>(
+      "button[title='actions.edit']",
+    )
+    if (!editButton) {
+      throw new Error("Missing edit button")
+    }
+    click(editButton)
+
+    const table = container.querySelector("table")
+    expect(table?.textContent).toContain("Welcome")
+    expect(table?.textContent).toContain("Editor")
+  })
+
+  test("opens a new editor above the saved replies without replacing the list", () => {
+    act(() => root.render(<QuickRepliesPanel />))
+    click(findButton(container, "quickReplies.newReply"))
+
+    const table = container.querySelector("table")
+    expect(table?.textContent).toContain("Editor")
+    expect(table?.textContent).toContain("Welcome")
+  })
+
+  test("keeps an inline draft mounted until it is cancelled", () => {
+    act(() => root.render(<QuickRepliesPanel />))
+    const editButton = container.querySelector<HTMLButtonElement>(
+      "button[title='actions.edit']",
+    )
+    if (!editButton) {
+      throw new Error("Missing edit button")
+    }
+    click(editButton)
+
+    const search = container.querySelector<HTMLInputElement>(
+      "input[aria-label='quickReplies.searchPlaceholder']",
+    )
+    expect(search?.disabled).toBe(true)
+    expect(findButton(container, "quickReplies.mine (1)").disabled).toBe(true)
+    expect(findButton(container, "quickReplies.newReply").disabled).toBe(true)
+    expect(editButton.disabled).toBe(true)
+    expect(
+      container.querySelector("tbody tr")?.nextElementSibling?.textContent,
+    ).toContain("Editor")
+
+    click(findButton(container, "Cancel editor"))
+    expect(search?.disabled).toBe(false)
+    expect(findButton(container, "quickReplies.mine (1)").disabled).toBe(false)
+    expect(container.textContent).not.toContain("Cancel editor")
   })
 })

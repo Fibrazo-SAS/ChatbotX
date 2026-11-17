@@ -21,7 +21,7 @@ import {
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
-import { useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
 import { useWorkspaceId } from "@/hooks/routing"
@@ -109,7 +109,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
   }
   const scopeLabelOf = (reply: SavedReplyResource): string => {
     if (reply.scope === "team") {
-      return reply.inboxTeamName ?? scopeLabels.team
+      return scopeLabels.team
     }
     if (reply.scope === "mine") {
       return scopeLabels.mine
@@ -144,11 +144,17 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <h2 className="font-bold text-xl tracking-tight">
-          {t("quickReplies.title")}
-        </h2>
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-base tracking-tight">
+            {t("quickReplies.title")}
+          </h2>
+          <p className="text-muted-foreground text-xs">
+            {t("quickReplies.subtitle")}
+          </p>
+        </div>
         <Button
+          disabled={view.type !== "list"}
           onClick={() => setView({ type: "create" })}
           size="sm"
           type="button"
@@ -161,13 +167,14 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
       <div className="border-b p-3">
         <Input
           aria-label={t("quickReplies.searchPlaceholder")}
+          disabled={view.type !== "list"}
           onChange={(event) => setSearch(event.target.value)}
           placeholder={t("quickReplies.searchPlaceholder")}
           value={search}
         />
         <fieldset
           aria-label={t("quickReplies.scopeFilter")}
-          className="mt-3 flex flex-wrap gap-2"
+          className="mt-3 flex w-fit min-w-0 rounded-lg border-0 bg-muted p-1"
         >
           {(
             [
@@ -183,16 +190,17 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
               },
               {
                 key: "team",
-                label: t("quickReplies.team"),
+                label: t("quickReplies.teamFilter"),
                 count: teamReplies.length,
               },
             ] as const
           ).map(({ key, label, count }) => (
             <Button
               aria-pressed={scopeTab === key}
+              className="h-8 rounded-md px-3 text-xs"
+              disabled={view.type !== "list"}
               key={key}
               onClick={() => setScopeTab(key)}
-              size="sm"
               type="button"
               variant={scopeTab === key ? "secondary" : "ghost"}
             >
@@ -203,131 +211,134 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {view.type === "create" ? (
-          <QuickReplyEditor
-            onCancel={() => setView({ type: "list" })}
-            onSaved={(item) => {
-              upsertSavedReply(item)
-            }}
-            savedReplies={savedReplies}
-            workspaceId={workspaceId}
-          />
-        ) : null}
-        {view.type === "edit" && editingItem ? (
-          <QuickReplyEditor
-            editing={editingItem}
-            key={editingItem.id}
-            onCancel={() => setView({ type: "list" })}
-            onSaved={(item) => {
-              upsertSavedReply(item)
-            }}
-            savedReplies={savedReplies}
-            workspaceId={workspaceId}
-          />
-        ) : null}
-
         {isLoadingSavedReplies && view.type === "list" ? (
           <div className="flex items-center justify-center py-8">
             <Loader2Icon className="animate-spin" />
           </div>
         ) : null}
 
-        {view.type === "list" && !isLoadingSavedReplies ? (
+        {isLoadingSavedReplies && view.type === "list" ? null : (
           <>
-            <p
-              className="px-4 py-2 text-muted-foreground text-xs"
-              role="status"
-            >
-              {t("quickReplies.resultsCount", {
-                count: filteredSavedReplies.length,
-                total: savedReplies.length,
-              })}
-            </p>
-            <Table>
+            <Table className="min-w-[44rem]">
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("quickReplies.shortcutColumn")}</TableHead>
                   <TableHead>{t("fields.name.label")}</TableHead>
                   <TableHead>{t("quickReplies.messageColumn")}</TableHead>
                   <TableHead>{t("quickReplies.scopeColumn")}</TableHead>
-                  <TableHead className="w-28">
-                    <span className="sr-only">{t("fields.actions")}</span>
+                  <TableHead className="w-28 text-end">
+                    {t("actions.actions")}
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredSavedReplies.map((reply) => (
-                  <TableRow key={reply.id}>
-                    <TableCell className="whitespace-nowrap">
-                      <span className="inline-block rounded bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
-                        {withSlashPrefix(reply.shortcut) ??
-                          t("quickReplies.noShortcut")}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-w-44 truncate font-medium">
-                      {reply.name?.trim() ||
-                        withSlashPrefix(reply.shortcut) ||
-                        reply.text.slice(0, 40)}
-                    </TableCell>
-                    <TableCell className="max-w-96">
-                      <div className="flex items-center gap-2">
-                        <Zap
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-primary"
-                          fill="currentColor"
-                        />
-                        <span className="truncate">{reply.text}</span>
-                        {reply.secondText ? (
-                          <span className="ms-1 shrink-0 font-medium text-muted-foreground text-xs">
-                            {t("quickReplies.extraText")}
-                          </span>
-                        ) : null}
-                        {reply.imageUrl ? (
-                          <ImageIcon
-                            aria-hidden="true"
-                            className="ml-auto size-4 shrink-0 text-muted-foreground"
-                          />
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {scopeLabelOf(reply)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          className="size-8 rounded bg-muted text-foreground hover:bg-accent"
-                          onClick={() => setPreviewReply(reply)}
-                          size="icon"
-                          title={t("actions.view")}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Eye />
-                        </Button>
-                        <Button
-                          className="size-8 rounded bg-primary/10 text-primary hover:bg-primary/15"
-                          onClick={() => setView({ type: "edit", item: reply })}
-                          size="icon"
-                          title={t("actions.edit")}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button
-                          className="size-8 rounded bg-destructive/10 text-destructive hover:bg-destructive/15"
-                          onClick={() => setDeletingReply(reply)}
-                          size="icon"
-                          title={t("actions.delete")}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
+                {view.type === "create" ? (
+                  <TableRow>
+                    <TableCell className="p-0" colSpan={5}>
+                      <QuickReplyEditor
+                        onCancel={() => setView({ type: "list" })}
+                        onSaved={upsertSavedReply}
+                        savedReplies={savedReplies}
+                        workspaceId={workspaceId}
+                      />
                     </TableCell>
                   </TableRow>
+                ) : null}
+                {filteredSavedReplies.map((reply) => (
+                  <Fragment key={reply.id}>
+                    <TableRow>
+                      <TableCell className="whitespace-nowrap">
+                        <span className="inline-block rounded bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                          {withSlashPrefix(reply.shortcut) ??
+                            t("quickReplies.noShortcut")}
+                        </span>
+                      </TableCell>
+                      <TableCell className="max-w-44 truncate font-medium">
+                        {reply.name?.trim() ||
+                          withSlashPrefix(reply.shortcut) ||
+                          reply.text.slice(0, 40)}
+                      </TableCell>
+                      <TableCell className="max-w-96">
+                        <div className="flex items-center gap-2">
+                          <Zap
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-primary"
+                            fill="currentColor"
+                          />
+                          <span className="truncate">{reply.text}</span>
+                          {reply.secondText ? (
+                            <span className="ms-1 shrink-0 font-medium text-muted-foreground text-xs">
+                              {t("quickReplies.extraText")}
+                            </span>
+                          ) : null}
+                          {reply.imageUrl ? (
+                            <ImageIcon
+                              aria-hidden="true"
+                              className="ms-auto size-4 shrink-0 text-muted-foreground"
+                            />
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                          {scopeLabelOf(reply)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            className="size-8 rounded bg-muted text-foreground hover:bg-accent"
+                            disabled={view.type !== "list"}
+                            onClick={() => setPreviewReply(reply)}
+                            size="icon"
+                            title={t("actions.view")}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Eye />
+                          </Button>
+                          <Button
+                            className="size-8 rounded bg-primary/10 text-primary hover:bg-primary/15"
+                            disabled={view.type !== "list"}
+                            onClick={() =>
+                              setView({ type: "edit", item: reply })
+                            }
+                            size="icon"
+                            title={t("actions.edit")}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            className="size-8 rounded bg-destructive/10 text-destructive hover:bg-destructive/15"
+                            disabled={view.type !== "list"}
+                            onClick={() => setDeletingReply(reply)}
+                            size="icon"
+                            title={t("actions.delete")}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    {view.type === "edit" && editingItem?.id === reply.id ? (
+                      <TableRow>
+                        <TableCell className="p-0" colSpan={5}>
+                          <QuickReplyEditor
+                            editing={editingItem}
+                            key={editingItem.id}
+                            onCancel={() => setView({ type: "list" })}
+                            onSaved={upsertSavedReply}
+                            savedReplies={savedReplies}
+                            workspaceId={workspaceId}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
                 ))}
                 {filteredSavedReplies.length === 0 ? (
                   <TableRow>
@@ -341,8 +352,17 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                 ) : null}
               </TableBody>
             </Table>
+            <p
+              className="px-4 py-3 text-muted-foreground text-xs"
+              role="status"
+            >
+              {t("quickReplies.showingCount", {
+                count: filteredSavedReplies.length,
+                total: savedReplies.length,
+              })}
+            </p>
           </>
-        ) : null}
+        )}
       </div>
 
       <QuickReplyPreviewDialog
