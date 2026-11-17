@@ -319,12 +319,16 @@ const ResultBox = ({
 export const AutodiagnosticDialog = ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   runId,
   onClose,
   onTerminal,
 }: {
   workspaceId: string
   contactId: string
+  conversationId: string
+  expectedIdentityVersion: string
   runId: number
   onClose: () => void
   /** Se dispara una sola vez al pasar a estado terminal (refresca la lista). */
@@ -355,7 +359,13 @@ export const AutodiagnosticDialog = ({
       try {
         const next =
           await client.contactsAPIs.getSysbrazoAutodiagnosticDetailAuthenticatedAPI(
-            { workspaceId, contactId, runId },
+            {
+              workspaceId,
+              contactId,
+              conversationId,
+              expectedIdentityVersion,
+              runId,
+            },
           )
         if (cancelled || requestSeqRef.current !== seq) {
           return
@@ -372,6 +382,8 @@ export const AutodiagnosticDialog = ({
             .createSysbrazoAutodiagnosticTicketAuthenticatedAPI({
               workspaceId,
               contactId,
+              conversationId,
+              expectedIdentityVersion,
               runId,
               step: failedStep,
             })
@@ -414,9 +426,9 @@ export const AutodiagnosticDialog = ({
       } catch {
         if (!cancelled && requestSeqRef.current === seq) {
           setError(true)
+          timer = setTimeout(poll, delay)
+          delay = Math.min(delay * 2, POLL_MAX_MS)
         }
-        timer = setTimeout(poll, delay)
-        delay = Math.min(delay * 2, POLL_MAX_MS)
       }
     }
 
@@ -427,7 +439,14 @@ export const AutodiagnosticDialog = ({
         clearTimeout(timer)
       }
     }
-  }, [workspaceId, contactId, runId, onTerminal])
+  }, [
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+    runId,
+    onTerminal,
+  ])
 
   const steps = detail ? visibleSteps(detail) : []
   const status = detail?.status

@@ -5,6 +5,7 @@ import {
   hasWorkspacePermission,
 } from "@/lib/auth/permission-routes"
 import { getCurrentUserAndTargetWorkspace } from "@/lib/auth/utils"
+import type { SysbrazoLookupResponse } from "./schema/sysbrazo-client"
 
 type Permissions = WorkspaceMemberPermissions | Record<string, unknown>
 
@@ -89,5 +90,24 @@ export function maskContactEmailAndPhone<
     ...contact,
     email: null,
     phoneNumber: null,
+  }
+}
+
+export function maskSysbrazoEmailAndPhone(
+  lookup: SysbrazoLookupResponse,
+): SysbrazoLookupResponse {
+  if (!lookup.found) {
+    return lookup
+  }
+  return {
+    ...lookup,
+    client: {
+      ...lookup.client,
+      email: null,
+      primary_phone: null,
+      alt_phone: null,
+      alt_phone_prefix: null,
+      contact_validations: null,
+    },
   }
 }

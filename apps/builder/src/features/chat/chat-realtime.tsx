@@ -25,6 +25,8 @@ export function ChatRealtime() {
     updateConversations,
     notifyContactCustomFieldChanged,
     refreshConversationSummary,
+    refreshSysbrazoTicketStatuses,
+    reconcileConversations,
   } = useChatStore((state) => state)
 
   usePartySocket({
@@ -42,6 +44,11 @@ export function ChatRealtime() {
     },
 
     // onOpen() {},
+    onOpen() {
+      // Reconnects can miss events: realtime delivery is best effort. Pull the
+      // current page and the counters again instead of trusting the gap.
+      reconcileConversations(workspaceId).catch(() => undefined)
+    },
     onMessage(e) {
       try {
         const { eventType, data } = JSON.parse(e.data) as RealtimeEventData
@@ -81,6 +88,15 @@ export function ChatRealtime() {
             break
           case RealtimeEventType.contactCustomFieldChanged:
             notifyContactCustomFieldChanged(data.contactId)
+            break
+          case RealtimeEventType.sysbrazoTicketStatusChanged:
+            for (const contactId of data.contactIds) {
+              notifyContactCustomFieldChanged(contactId)
+            }
+            refreshSysbrazoTicketStatuses(
+              workspaceId,
+              data.conversationIds,
+            ).catch(() => undefined)
             break
           case RealtimeEventType.conversationAssigned:
             updateConversations(data.conversationIds, {

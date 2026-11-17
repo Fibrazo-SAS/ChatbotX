@@ -112,6 +112,136 @@ describe("chat store conversation updates", () => {
     setConversationUrl(null)
   })
 
+  test("reconcileConversations replaces the head of the list and keeps older rows", async () => {
+    const store = createChatStore()
+    const oldHead = makeConversation(
+      "conv-old",
+      new Date("2026-01-01T00:00:00Z"),
+    )
+    const older = makeConversation(
+      "conv-older",
+      new Date("2025-12-31T00:00:00Z"),
+    )
+    const freshHead = makeConversation(
+      "conv-fresh",
+      new Date("2026-01-02T00:00:00Z"),
+    )
+    store.setState({
+      conversations: [oldHead, older] as never,
+      nextCursorConversation: "cursor-1",
+    })
+    mockKyPost.mockReturnValue({
+      json: vi.fn().mockResolvedValue({
+        data: [freshHead],
+        nextCursor: "cursor-fresh",
+        summary: makeSummary(),
+      }),
+    })
+
+    await store.getState().reconcileConversations("ws-1")
+
+    expect(store.getState().conversations.map((c) => c.id)).toEqual([
+      "conv-fresh",
+      "conv-old",
+      "conv-older",
+    ])
+    expect(store.getState().nextCursorConversation).toBe("cursor-1")
+  })
+
+  test("refreshSysbrazoTicketStatuses drops rows that no longer match the ticket filter", async () => {
+    const store = createChatStore()
+    const stillOpen = {
+      ...makeConversation("conv-open", new Date("2026-01-01T00:00:00Z")),
+      sysbrazoTicketStatus: {
+        hasMassiveIncident: false,
+        hasOpenTicket: true,
+        openTicketCount: 1,
+        openTicketDisplayIds: ["T-1"],
+        ticketStatusCheckedAt: null,
+        ticketStatusVerified: true,
+      },
+    }
+    const closed = {
+      ...makeConversation("conv-closed", new Date("2026-01-01T01:00:00Z")),
+      sysbrazoTicketStatus: {
+        hasMassiveIncident: false,
+        hasOpenTicket: false,
+        openTicketCount: 0,
+        openTicketDisplayIds: [],
+        ticketStatusCheckedAt: null,
+        ticketStatusVerified: true,
+      },
+    }
+    store.setState({
+      conversations: [stillOpen, closed] as never,
+      activeConversationId: "conv-closed",
+      filters: { hasOpenSysbrazoTicket: true } as never,
+    })
+    mockFindConversationAuthenticatedAPI.mockImplementation(
+      async ({ id }: { id: string }) => ({
+        data: id === "conv-open" ? stillOpen : closed,
+      }),
+    )
+    mockGetConversationFilterSummaryAuthenticatedAPI.mockResolvedValue(
+      makeSummary(),
+    )
+
+    await store
+      .getState()
+      .refreshSysbrazoTicketStatuses("ws-1", ["conv-open", "conv-closed"])
+
+    expect(store.getState().conversations.map((c) => c.id)).toEqual([
+      "conv-open",
+    ])
+    expect(store.getState().activeConversationId).toBeNull()
+  })
+
+  test("refreshSysbrazoTicketStatuses patches only loaded conversations and refreshes counters", async () => {
+    vi.useFakeTimers()
+    const store = createChatStore()
+    const loaded = makeConversation(
+      "conv-loaded",
+      new Date("2026-01-01T00:00:00Z"),
+    )
+    store.setState({
+      conversations: [
+        loaded,
+        makeConversation("conv-other", new Date("2026-01-01T01:00:00Z")),
+      ] as never,
+    })
+    const status = {
+      hasMassiveIncident: true,
+      hasOpenTicket: true,
+      openTicketCount: 1,
+      openTicketDisplayIds: ["T-1"],
+      ticketStatusCheckedAt: null,
+      ticketStatusVerified: true,
+    }
+    mockFindConversationAuthenticatedAPI.mockResolvedValue({
+      data: { ...loaded, sysbrazoTicketStatus: status },
+    })
+    mockGetConversationFilterSummaryAuthenticatedAPI.mockResolvedValue(
+      makeSummary({ filteredTotal: 3 }),
+    )
+
+    await store
+      .getState()
+      .refreshSysbrazoTicketStatuses("ws-1", ["conv-loaded", "conv-unloaded"])
+
+    expect(mockFindConversationAuthenticatedAPI).toHaveBeenCalledOnce()
+    expect(mockFindConversationAuthenticatedAPI).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      id: "conv-loaded",
+    })
+    expect(
+      store.getState().conversations[0]?.sysbrazoTicketStatus,
+    ).toMatchObject(status)
+
+    await vi.runAllTimersAsync()
+    expect(store.getState().conversationSummary?.filteredTotal).toBe(3)
+    vi.useRealTimers()
+  })
+
   test("initActiveConversationFromUrl moves an already loaded conversation to the top without fetching it", async () => {
     const store = createChatStore()
     const first = makeConversation(

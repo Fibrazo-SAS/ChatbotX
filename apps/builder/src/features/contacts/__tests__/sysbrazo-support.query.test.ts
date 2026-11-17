@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const executeMock = vi.fn()
+const findActiveContextMock = vi.fn()
 vi.mock("@chatbotx.io/business", () => ({
   externalRequestService: { execute: executeMock },
+  sysbrazoClientMultimediaService: { findActiveContext: findActiveContextMock },
 }))
 
 const getCurrentUserMock = vi.fn()
@@ -68,7 +70,113 @@ beforeEach(() => {
   lookupMock.mockReset()
   resolveDocumentMock.mockReset()
   resolveRequestMock.mockReset()
+  findActiveContextMock.mockReset()
   resolveOkContext()
+})
+
+describe("conversation-scoped support", () => {
+  const context = {
+    id: "context-1",
+    documentId: "conversation-document",
+    sysbrazoClientId: "42",
+    identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+  }
+
+  test("uses the active conversation customer, not the contact document", async () => {
+    findActiveContextMock.mockResolvedValue(context)
+    executeMock.mockResolvedValue(
+      okResult(JSON.stringify({ items: [], total: 0 })),
+    )
+
+    await getSysbrazoTickets({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      conversationId: "conversation-1",
+      expectedIdentityVersion: context.identityVersion,
+    })
+
+    expect(findActiveContextMock).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      conversationId: "conversation-1",
+    })
+    expect(resolveRequestMock).toHaveBeenCalledWith(
+      "ws-1",
+      "conversation-document",
+    )
+    expect(executeMock.mock.calls[0]?.[0].url).toContain("/client/42/tickets")
+    expect(lookupMock).not.toHaveBeenCalled()
+    expect(resolveDocumentMock).not.toHaveBeenCalled()
+  })
+
+  test("does not fall back to the contact document when the context is absent", async () => {
+    findActiveContextMock.mockResolvedValue(null)
+
+    await expect(
+      getSysbrazoTickets({
+        workspaceId: "ws-1",
+        contactId: "contact-1",
+        conversationId: "conversation-1",
+        expectedIdentityVersion: context.identityVersion,
+      }),
+    ).rejects.toThrow("context changed or expired")
+    expect(lookupMock).not.toHaveBeenCalled()
+    expect(executeMock).not.toHaveBeenCalled()
+  })
+
+  test("rejects a response if the context is replaced during the request", async () => {
+    findActiveContextMock
+      .mockResolvedValueOnce(context)
+      .mockResolvedValueOnce(context)
+      .mockResolvedValueOnce(context)
+      .mockResolvedValueOnce({ ...context, sysbrazoClientId: "43" })
+    executeMock.mockResolvedValue(
+      okResult(JSON.stringify({ items: [], total: 0 })),
+    )
+
+    await expect(
+      getSysbrazoTickets({
+        workspaceId: "ws-1",
+        contactId: "contact-1",
+        conversationId: "conversation-1",
+        expectedIdentityVersion: context.identityVersion,
+      }),
+    ).rejects.toThrow("context changed or expired")
+  })
+
+  test("rejects an action when the displayed identity version is stale", async () => {
+    findActiveContextMock.mockResolvedValue({
+      ...context,
+      identityVersion: "4bc32f14-8160-43db-a3ea-73180024d075",
+    })
+
+    await expect(
+      startSysbrazoAutodiagnostic({
+        workspaceId: "ws-1",
+        contactId: "contact-1",
+        conversationId: "conversation-1",
+        expectedIdentityVersion: context.identityVersion,
+      }),
+    ).rejects.toThrow("context changed or expired")
+    expect(executeMock).not.toHaveBeenCalled()
+  })
+
+  test("resends validation for the conversation customer", async () => {
+    findActiveContextMock.mockResolvedValue(context)
+    executeMock.mockResolvedValue(okResult("{}"))
+
+    await resendSysbrazoContactValidation({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      conversationId: "conversation-1",
+      expectedIdentityVersion: context.identityVersion,
+      field: "email",
+    })
+
+    expect(executeMock.mock.calls[0]?.[0].url).toContain(
+      "/client/42/contact-validation/resend",
+    )
+    expect(lookupMock).not.toHaveBeenCalled()
+  })
 })
 
 describe("getSysbrazoAutodiagnostics", () => {

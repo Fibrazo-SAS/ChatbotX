@@ -1,0 +1,1 @@
+CREATE INDEX "ConversationSysbrazoClientContext_client_expires_idx" ON "ConversationSysbrazoClientContext" ("sysbrazoClientId","expiresAt");

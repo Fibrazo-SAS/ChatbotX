@@ -15,14 +15,16 @@ import { addContactTags } from "../actions/add-contact-tag.action"
 import { createContact } from "../actions/create-contact.action"
 import { deleteContactCustomFields } from "../actions/delete-contact-custom-field.action"
 import { removeContactTags } from "../actions/remove-contact-tag.action"
-import { requireContactPermissionScope } from "../permissions"
+import {
+  maskSysbrazoEmailAndPhone,
+  requireContactPermissionScope,
+} from "../permissions"
 import { getContact } from "../queries/get-contact.query"
 import { getExportFile } from "../queries/get-export-file.query"
 import {
   getSysbrazoClientByDocumentId,
   getSysbrazoClientForConversation,
   getSysbrazoClientOnu,
-  resolveContactSysbrazoDocumentId,
 } from "../queries/get-sysbrazo-client.query"
 import { listContactCustomFields } from "../queries/list-contact-fields.query"
 import {
@@ -70,6 +72,7 @@ import {
 } from "../schema/query"
 import {
   sysbrazoConversationLookupResponseSchema,
+  sysbrazoLookupResponseSchema,
   sysbrazoOnuStatusSchema,
 } from "../schema/sysbrazo-client"
 import {
@@ -86,6 +89,7 @@ import {
   sysbrazoStartDiagnosticResponseSchema,
   sysbrazoTicketsLookupSchema,
 } from "../schema/sysbrazo-support"
+import { isNumericDocument, normalizeDocumentId } from "../sysbrazo-config"
 import {
   canRunSysbrazoAutodiagnostic,
   canUseSysbrazoMultimedia,
@@ -119,6 +123,7 @@ const requireSysbrazoConversation = async (input: {
 const requireActiveSysbrazoConversation = async (input: {
   contactId: string
   conversationId: string
+  expectedIdentityVersion: string
   workspaceId: string
 }) => {
   const conversation = await requireSysbrazoConversation(input)
@@ -133,8 +138,37 @@ const requireActiveSysbrazoConversation = async (input: {
       404,
     )
   }
+  if (context.identityVersion !== input.expectedIdentityVersion) {
+    throw new ChatbotXException(
+      "Sysbrazo client context changed",
+      "CONFLICT",
+      409,
+    )
+  }
   return { context, conversation }
 }
+
+/**
+ * Runs an identity-dependent write while holding the per-conversation identity
+ * lock, after re-validating the identity the user saw. Reservations and
+ * completions take the same lock, so a context cannot be replaced between the
+ * re-check and the mutation.
+ */
+const withIdentityLockedContext = async <T>(
+  input: {
+    contactId: string
+    conversationId: string
+    expectedIdentityVersion: string
+    workspaceId: string
+  },
+  fn: (
+    active: Awaited<ReturnType<typeof requireActiveSysbrazoConversation>>,
+  ) => Promise<T>,
+): Promise<T> =>
+  await sysbrazoClientMultimediaService.withIdentityLock(
+    input,
+    async () => await fn(await requireActiveSysbrazoConversation(input)),
+  )
 
 const requireSysbrazoMultimediaPermission = async (
   workspaceId: string,
@@ -155,6 +189,7 @@ const sysbrazoMultimediaItemInput = z.object({
   workspaceId: z.string().min(1),
   contactId: z.string().min(1),
   conversationId: z.string().min(1),
+  expectedIdentityVersion: z.string().uuid(),
   multimediaId: z.string().min(1),
 })
 
@@ -412,6 +447,135 @@ export const contactsAuthenticatedAPI = {
       })
     }),
 
+  lookupSysbrazoClientByDocumentAuthenticatedAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/contacts/{contactId}/sysbrazo-client/lookup",
+      summary: "Look up a Sysbrazo client by document",
+      tags: ["Contacts"],
+    })
+    .input(
+      z.object({
+        workspaceId: z.string().min(1),
+        contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        documentType: z.enum(["nationalId", "foreignId", "taxId", "passport"]),
+        documentId: z.string().trim().min(1).max(64),
+      }),
+    )
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(sysbrazoLookupResponseSchema)
+    .handler(async ({ input }) => {
+      await requireSysbrazoConversation(input)
+      const scope = await requireContactPermissionScope(input.workspaceId)
+      const documentId = normalizeDocumentId(input.documentId)
+      if (
+        !documentId ||
+        (input.documentType !== "passport" && !isNumericDocument(documentId))
+      ) {
+        throw new ChatbotXException(
+          "The document number is invalid",
+          "BAD_REQUEST",
+          400,
+        )
+      }
+      const lookup = await getSysbrazoClientByDocumentId({
+        workspaceId: input.workspaceId,
+        documentId,
+      })
+      return scope.canViewEmailAndPhone
+        ? lookup
+        : maskSysbrazoEmailAndPhone(lookup)
+    }),
+
+  confirmSysbrazoClientByDocumentAuthenticatedAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/contacts/{contactId}/sysbrazo-client/confirm",
+      summary: "Identify the Sysbrazo client for this conversation",
+      tags: ["Contacts"],
+    })
+    .input(
+      z.object({
+        workspaceId: z.string().min(1),
+        contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        documentType: z.enum(["nationalId", "foreignId", "taxId", "passport"]),
+        documentId: z.string().trim().min(1).max(64),
+        gaiiaId: z.string().regex(/^\d+$/).max(64).optional(),
+      }),
+    )
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(sysbrazoLookupResponseSchema)
+    .handler(async ({ input }) => {
+      const conversation = await requireSysbrazoConversation(input)
+      const scope = await requireContactPermissionScope(input.workspaceId)
+      const documentId = normalizeDocumentId(input.documentId)
+      if (
+        !documentId ||
+        (input.documentType !== "passport" && !isNumericDocument(documentId))
+      ) {
+        throw new ChatbotXException(
+          "The document number is invalid",
+          "BAD_REQUEST",
+          400,
+        )
+      }
+
+      // Reservation clears the previous identity first: a lookup that finds
+      // nothing must hide the earlier customer instead of leaving it active.
+      const intentVersion =
+        await sysbrazoClientMultimediaService.reserveIdentification({
+          workspaceId: input.workspaceId,
+          conversationId: conversation.id,
+        })
+      const lookup = await getSysbrazoClientByDocumentId({
+        workspaceId: input.workspaceId,
+        documentId,
+      })
+      if (!lookup.found) {
+        return lookup
+      }
+      if (
+        input.gaiiaId &&
+        String(lookup.client.gaiia_id ?? "") !== input.gaiiaId
+      ) {
+        throw new ChatbotXException(
+          "The Gaiia ID does not match the client",
+          "BAD_REQUEST",
+          400,
+        )
+      }
+
+      const ticketSnapshot = await sysbrazoClientLookupService
+        .getTicketSnapshot({
+          workspaceId: input.workspaceId,
+          documentId,
+          sysbrazoClientId: String(lookup.client.id),
+        })
+        .catch(() => ({
+          hasOpenTicket: false,
+          hasMassiveIncident: false,
+          openTicketCount: 0,
+          openTicketDisplayIds: [],
+          ticketStatusVerified: false,
+          ticketStatusCheckedAt: new Date(),
+        }))
+
+      await sysbrazoClientMultimediaService.completeIdentification({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        intentVersion,
+        documentId,
+        sysbrazoClientId: String(lookup.client.id),
+        ticketSnapshot,
+      })
+
+      return scope.canViewEmailAndPhone
+        ? lookup
+        : maskSysbrazoEmailAndPhone(lookup)
+    }),
+
   getSysbrazoClientAuthenticatedAPI: authorizedAPI
     .route({
       method: "GET",
@@ -434,10 +598,15 @@ export const contactsAuthenticatedAPI = {
     .output(sysbrazoConversationLookupResponseSchema)
     .handler(async ({ input }) => {
       const conversation = await requireSysbrazoConversation(input)
-      return await getSysbrazoClientForConversation({
+      const scope = await requireContactPermissionScope(input.workspaceId)
+      const result = await getSysbrazoClientForConversation({
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
       })
+      if (result.contextStatus === "active" && !scope.canViewEmailAndPhone) {
+        return { ...result, lookup: maskSysbrazoEmailAndPhone(result.lookup) }
+      }
+      return result
     }),
 
   // Snapshot ONU/CPE dedicado (endpoint Krill de Sysbrazo), consultado aparte
@@ -454,6 +623,7 @@ export const contactsAuthenticatedAPI = {
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
         conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         // Salta la cache ONU de 1 h en Sysbrazo (botón "Refrescar" del panel).
         forceOnu: z.boolean().optional(),
       }),
@@ -463,15 +633,17 @@ export const contactsAuthenticatedAPI = {
     .handler(async ({ input }) => {
       const { workspaceId, forceOnu } = input
       const { context } = await requireActiveSysbrazoConversation(input)
-      return await getSysbrazoClientOnu({
+      const result = await getSysbrazoClientOnu({
         workspaceId,
         clientId: context.sysbrazoClientId,
         force: forceOnu,
       })
+      await requireActiveSysbrazoConversation(input)
+      return result
     }),
 
   // ── Panel Sysbrazo: autodiagnósticos y tickets (#15466) ──
-  // El clientId de Sysbrazo se resuelve SIEMPRE en servidor desde el contacto;
+  // El clientId de Sysbrazo se resuelve en servidor desde la conversación;
   // el navegador nunca lo aporta. El permiso de ejecución es explícito por
   // miembro (`runAutodiagnostic`), sin bypass por superAdmin/rol/edición.
 
@@ -486,6 +658,8 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         page: z.number().int().positive().optional(),
         perPage: z.number().int().positive().max(100).optional(),
       }),
@@ -493,11 +667,21 @@ export const contactsAuthenticatedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoAutodiagnosticsLookupSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId, page, perPage } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+        page,
+        perPage,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       return await getSysbrazoAutodiagnostics({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         page,
         perPage,
       })
@@ -514,17 +698,28 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         runId: z.number().int().positive(),
       }),
     )
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoDiagnosticDetailSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId, runId } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+        runId,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       return await getSysbrazoAutodiagnosticDetail({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         runId,
       })
     }),
@@ -541,6 +736,8 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         runId: z.number().int().positive(),
         step: z.object({
           step_name: z.string().min(1),
@@ -553,8 +750,16 @@ export const contactsAuthenticatedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoAutodiagnosticTicketOutcomeSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId, runId, step } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+        runId,
+        step,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       if (!(await canRunSysbrazoAutodiagnostic(workspaceId))) {
         throw new ChatbotXException(
           "You do not have permission to run auto-diagnostics",
@@ -565,6 +770,8 @@ export const contactsAuthenticatedAPI = {
       return await createSysbrazoAutodiagnosticTicket({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         runId,
         step,
       })
@@ -581,13 +788,21 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
       }),
     )
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoStartDiagnosticResponseSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       // Permiso explícito por miembro; un POST forjado no llega a Sysbrazo.
       if (!(await canRunSysbrazoAutodiagnostic(workspaceId))) {
         throw new ChatbotXException(
@@ -596,7 +811,12 @@ export const contactsAuthenticatedAPI = {
           403,
         )
       }
-      return await startSysbrazoAutodiagnostic({ workspaceId, contactId })
+      return await startSysbrazoAutodiagnostic({
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+      })
     }),
 
   resendSysbrazoContactValidationAuthenticatedAPI: authorizedAPI
@@ -610,14 +830,23 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         field: sysbrazoContactValidationFieldSchema,
       }),
     )
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoResendContactValidationResponseSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId, field } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+        field,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       // Misma puerta operativa que las notas: superAdmin o viewClientNotes.
       if (!(await canViewSysbrazoNotes(workspaceId))) {
         throw new ChatbotXException(
@@ -629,6 +858,8 @@ export const contactsAuthenticatedAPI = {
       return await resendSysbrazoContactValidation({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         field,
       })
     }),
@@ -644,6 +875,8 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         page: z.number().int().positive().optional(),
         perPage: z.number().int().positive().max(100).optional(),
       }),
@@ -651,11 +884,21 @@ export const contactsAuthenticatedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoTicketsLookupSchema)
     .handler(async ({ input }) => {
-      const { workspaceId, contactId, page, perPage } = input
+      const {
+        workspaceId,
+        contactId,
+        conversationId,
+        expectedIdentityVersion,
+        page,
+        perPage,
+      } = input
       await requireContactPermissionScope(workspaceId)
+      await requireActiveSysbrazoConversation(input)
       return await getSysbrazoTickets({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         page,
         perPage,
       })
@@ -672,6 +915,8 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         origin: z.enum(["chat", "sysbrazo"]).optional(),
         page: z.number().int().positive().optional(),
       }),
@@ -680,6 +925,7 @@ export const contactsAuthenticatedAPI = {
     .output(sysbrazoNotesResponseSchema.nullable())
     .handler(async ({ input }) => {
       await requireContactPermissionScope(input.workspaceId)
+      await requireActiveSysbrazoConversation(input)
       if (!(await canViewSysbrazoNotes(input.workspaceId))) {
         throw new ChatbotXException(
           "You do not have permission to view notes",
@@ -702,6 +948,7 @@ export const contactsAuthenticatedAPI = {
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
         conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         cursor: z
           .object({ createdAt: z.coerce.date(), id: z.string().min(1) })
           .optional(),
@@ -741,6 +988,13 @@ export const contactsAuthenticatedAPI = {
           nextCursor: null,
         }
       }
+      if (context.identityVersion !== input.expectedIdentityVersion) {
+        throw new ChatbotXException(
+          "Sysbrazo client context changed",
+          "CONFLICT",
+          409,
+        )
+      }
       const limit = input.limit ?? 10
       const [data, counts, userAndWorkspace] = await Promise.all([
         sysbrazoClientMultimediaService.listActiveWithMetadata({
@@ -768,6 +1022,7 @@ export const contactsAuthenticatedAPI = {
         })
       const page = data.slice(0, limit)
       const last = page.at(-1)
+      await requireActiveSysbrazoConversation(input)
       return {
         contextStatus,
         counts,
@@ -830,10 +1085,12 @@ export const contactsAuthenticatedAPI = {
         )
       }
       const { uploader } = await import("@chatbotx.io/filesystem")
+      const downloadUrl = await uploader.getPresignedDownload(
+        resource.attachment.originPath,
+      )
+      await requireActiveSysbrazoConversation(input)
       return {
-        downloadUrl: await uploader.getPresignedDownload(
-          resource.attachment.originPath,
-        ),
+        downloadUrl,
       }
     }),
 
@@ -849,6 +1106,7 @@ export const contactsAuthenticatedAPI = {
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
         conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
       }),
     )
     .output(sysbrazoClientMultimediaListSchema)
@@ -882,6 +1140,7 @@ export const contactsAuthenticatedAPI = {
           userId: userAndWorkspace.user.id,
           workspaceId: input.workspaceId,
         })
+      await requireActiveSysbrazoConversation(input)
       return {
         contextStatus: "active" as const,
         counts,
@@ -923,6 +1182,7 @@ export const contactsAuthenticatedAPI = {
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
         conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         attachmentIds: z.array(z.string().min(1)).max(50),
       }),
     )
@@ -938,63 +1198,19 @@ export const contactsAuthenticatedAPI = {
       ]),
     )
     .handler(async ({ input }) => {
-      const conversation = await requireSysbrazoConversation(input)
       await requireSysbrazoMultimediaPermission(
         input.workspaceId,
         "viewClientMultimedia",
       )
-
-      const documentId = await resolveContactSysbrazoDocumentId({
-        workspaceId: input.workspaceId,
-        contactId: conversation.contactId,
-      })
-      if (!documentId) {
-        await sysbrazoClientMultimediaService.invalidateContext({
-          workspaceId: input.workspaceId,
-          conversationId: conversation.id,
-        })
-        return { found: false as const }
-      }
-
-      const lookup = await getSysbrazoClientByDocumentId({
-        workspaceId: input.workspaceId,
-        documentId,
-      })
-      if (!lookup.found) {
-        await sysbrazoClientMultimediaService.invalidateContext({
-          workspaceId: input.workspaceId,
-          conversationId: conversation.id,
-        })
-        return { found: false as const }
-      }
-
-      const ticketSnapshot = await sysbrazoClientLookupService
-        .getTicketSnapshot({
-          workspaceId: input.workspaceId,
-          documentId,
-          sysbrazoClientId: String(lookup.client.id),
-        })
-        .catch(() => ({
-          hasOpenTicket: false,
-          hasMassiveIncident: false,
-          openTicketCount: 0,
-          openTicketDisplayIds: [],
-          ticketStatusVerified: false,
-          ticketStatusCheckedAt: new Date(),
-        }))
-      const context = await sysbrazoClientMultimediaService.activateContext({
-        workspaceId: input.workspaceId,
-        conversationId: conversation.id,
-        documentId,
-        sysbrazoClientId: String(lookup.client.id),
-        ticketSnapshot,
-      })
+      const { context, conversation } =
+        await requireActiveSysbrazoConversation(input)
       const associatedCount =
         await sysbrazoClientMultimediaService.associateRecentAttachmentsForConfirmedContext(
           {
             workspaceId: input.workspaceId,
             conversationId: conversation.id,
             contextId: context.id,
+            expectedIdentityVersion: input.expectedIdentityVersion,
             attachmentIds: input.attachmentIds,
           },
         )
@@ -1020,21 +1236,22 @@ export const contactsAuthenticatedAPI = {
         input.workspaceId,
         "viewClientMultimedia",
       )
-      const [{ context }, userAndWorkspace] = await Promise.all([
-        requireActiveSysbrazoConversation(input),
-        getCurrentUserAndTargetWorkspace(input.workspaceId),
-      ])
+      const userAndWorkspace = await getCurrentUserAndTargetWorkspace(
+        input.workspaceId,
+      )
       if (!userAndWorkspace) {
         throw new ChatbotXException(
           "User is not associated with this workspace",
         )
       }
-      await sysbrazoClientMultimediaService.markRead({
-        multimediaId: input.multimediaId,
-        sysbrazoClientId: context.sysbrazoClientId,
-        userId: userAndWorkspace.user.id,
-        workspaceId: input.workspaceId,
-      })
+      await withIdentityLockedContext(input, async ({ context }) =>
+        sysbrazoClientMultimediaService.markRead({
+          multimediaId: input.multimediaId,
+          sysbrazoClientId: context.sysbrazoClientId,
+          userId: userAndWorkspace.user.id,
+          workspaceId: input.workspaceId,
+        }),
+      )
     }),
 
   deleteSysbrazoMultimediaAuthenticatedAPI: authorizedAPI
@@ -1051,24 +1268,25 @@ export const contactsAuthenticatedAPI = {
         input.workspaceId,
         "manageClientMultimedia",
       )
-      const [{ context }, userAndWorkspace] = await Promise.all([
-        requireActiveSysbrazoConversation(input),
-        getCurrentUserAndTargetWorkspace(input.workspaceId),
-      ])
+      const userAndWorkspace = await getCurrentUserAndTargetWorkspace(
+        input.workspaceId,
+      )
       if (!userAndWorkspace) {
         throw new ChatbotXException(
           "User is not associated with this workspace",
         )
       }
-      return await sysbrazoClientMultimediaService.withAssociationLock(
-        input.multimediaId,
-        async () =>
-          await sysbrazoClientMultimediaService.softDelete({
-            deletedBy: userAndWorkspace.user.id,
-            multimediaId: input.multimediaId,
-            sysbrazoClientId: context.sysbrazoClientId,
-            workspaceId: input.workspaceId,
-          }),
+      return await withIdentityLockedContext(input, async ({ context }) =>
+        sysbrazoClientMultimediaService.withAssociationLock(
+          input.multimediaId,
+          async () =>
+            await sysbrazoClientMultimediaService.softDelete({
+              deletedBy: userAndWorkspace.user.id,
+              multimediaId: input.multimediaId,
+              sysbrazoClientId: context.sysbrazoClientId,
+              workspaceId: input.workspaceId,
+            }),
+        ),
       )
     }),
 
@@ -1086,15 +1304,16 @@ export const contactsAuthenticatedAPI = {
         input.workspaceId,
         "manageClientMultimedia",
       )
-      const { context } = await requireActiveSysbrazoConversation(input)
-      return await sysbrazoClientMultimediaService.withAssociationLock(
-        input.multimediaId,
-        async () =>
-          await sysbrazoClientMultimediaService.restore({
-            multimediaId: input.multimediaId,
-            sysbrazoClientId: context.sysbrazoClientId,
-            workspaceId: input.workspaceId,
-          }),
+      return await withIdentityLockedContext(input, async ({ context }) =>
+        sysbrazoClientMultimediaService.withAssociationLock(
+          input.multimediaId,
+          async () =>
+            await sysbrazoClientMultimediaService.restore({
+              multimediaId: input.multimediaId,
+              sysbrazoClientId: context.sysbrazoClientId,
+              workspaceId: input.workspaceId,
+            }),
+        ),
       )
     }),
 
@@ -1112,12 +1331,13 @@ export const contactsAuthenticatedAPI = {
         input.workspaceId,
         "permanentlyDeleteClientMultimedia",
       )
-      const { context } = await requireActiveSysbrazoConversation(input)
-      return await sysbrazoClientMultimediaService.permanentlyDelete({
-        multimediaId: input.multimediaId,
-        sysbrazoClientId: context.sysbrazoClientId,
-        workspaceId: input.workspaceId,
-      })
+      return await withIdentityLockedContext(input, async ({ context }) =>
+        sysbrazoClientMultimediaService.permanentlyDelete({
+          multimediaId: input.multimediaId,
+          sysbrazoClientId: context.sysbrazoClientId,
+          workspaceId: input.workspaceId,
+        }),
+      )
     }),
 
   createSysbrazoNoteAuthenticatedAPI: authorizedAPI
@@ -1131,12 +1351,15 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         notes: z.string().trim().min(1).max(2000),
       }),
     )
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .handler(async ({ input }) => {
       await requireContactPermissionScope(input.workspaceId)
+      await requireActiveSysbrazoConversation(input)
       if (!(await canViewSysbrazoNotes(input.workspaceId))) {
         throw new ChatbotXException(
           "You do not have permission to create notes",
@@ -1158,6 +1381,8 @@ export const contactsAuthenticatedAPI = {
       z.object({
         workspaceId: z.string().min(1),
         contactId: z.string().min(1),
+        conversationId: z.string().min(1),
+        expectedIdentityVersion: z.string().uuid(),
         noteId: z.string().min(1),
         notes: z.string().trim().min(1).max(2000),
       }),
@@ -1165,6 +1390,7 @@ export const contactsAuthenticatedAPI = {
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .handler(async ({ input }) => {
       await requireContactPermissionScope(input.workspaceId)
+      await requireActiveSysbrazoConversation(input)
       if (!(await canViewSysbrazoNotes(input.workspaceId))) {
         throw new ChatbotXException(
           "You do not have permission to edit notes",

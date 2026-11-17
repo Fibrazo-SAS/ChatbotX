@@ -103,6 +103,8 @@ export type MessageModel = typeof schema.messageModel.$inferSelect
 export type AttachmentModel = typeof schema.attachmentModel.$inferSelect
 export type ConversationSysbrazoClientContextModel =
   typeof schema.conversationSysbrazoClientContextModel.$inferSelect
+export type ConversationSysbrazoIdentificationIntentModel =
+  typeof schema.conversationSysbrazoIdentificationIntentModel.$inferSelect
 export type SysbrazoClientMultimediaModel =
   typeof schema.sysbrazoClientMultimediaModel.$inferSelect
 export type SysbrazoClientMultimediaReadModel =

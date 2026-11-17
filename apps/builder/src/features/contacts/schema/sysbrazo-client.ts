@@ -102,6 +102,7 @@ export const sysbrazoBalanceSchema = z.object({
 
 export const sysbrazoClientSchema = z.object({
   id: z.union([z.number(), z.string()]),
+  gaiia_id: z.union([z.number(), z.string()]).nullable().optional(),
   full_name: sysbrazoString,
   first_name: sysbrazoString,
   last_name: sysbrazoString,
@@ -168,6 +169,7 @@ export const sysbrazoConversationLookupResponseSchema = z.union([
   z.object({
     contextStatus: z.literal("active"),
     expiresAt: z.date(),
+    identityVersion: z.string().uuid(),
     lookup: sysbrazoLookupResponseSchema,
   }),
   z.object({ contextStatus: z.literal("expired") }),

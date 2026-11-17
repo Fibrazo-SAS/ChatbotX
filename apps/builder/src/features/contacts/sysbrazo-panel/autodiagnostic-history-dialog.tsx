@@ -31,11 +31,15 @@ const tableCellClass = "px-4 py-2.5 text-xs"
 export const AutodiagnosticHistoryDialog = ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   onClose,
   onOpenRun,
 }: {
   workspaceId: string
   contactId: string
+  conversationId: string
+  expectedIdentityVersion: string
   onClose: () => void
   onOpenRun: (runId: number) => void
 }) => {
@@ -68,6 +72,8 @@ export const AutodiagnosticHistoryDialog = ({
         await client.contactsAPIs.getSysbrazoAutodiagnosticsAuthenticatedAPI({
           workspaceId,
           contactId,
+          conversationId,
+          expectedIdentityVersion,
           page: nextPage,
           perPage: HISTORY_PAGE_SIZE,
         })
@@ -85,13 +91,23 @@ export const AutodiagnosticHistoryDialog = ({
         setLoadingMore(false)
       }
     }
-  }, [workspaceId, contactId, initialLoading, loadingMore, total, items.length])
+  }, [
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+    initialLoading,
+    loadingMore,
+    total,
+    items.length,
+  ])
 
   // Primera página al abrir: solo 50; el resto llega por scroll.
   useEffect(() => {
     let cancelled = false
     const seq = ++requestSeqRef.current
     setInitialLoading(true)
+    setLoadingMore(false)
     setError(false)
     setItems([])
     setTotal(null)
@@ -100,6 +116,8 @@ export const AutodiagnosticHistoryDialog = ({
       .getSysbrazoAutodiagnosticsAuthenticatedAPI({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         page: 1,
         perPage: HISTORY_PAGE_SIZE,
       })
@@ -130,7 +148,7 @@ export const AutodiagnosticHistoryDialog = ({
       cancelled = true
       requestSeqRef.current += 1
     }
-  }, [workspaceId, contactId])
+  }, [workspaceId, contactId, conversationId, expectedIdentityVersion])
 
   // El pie de la lista dispara la página siguiente al entrar en pantalla.
   useEffect(() => {

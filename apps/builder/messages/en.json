@@ -6111,6 +6111,30 @@
   },
   "sysbrazoPanel": {
     "notRegistered": "Not registered as a client",
+    "identify": {
+      "title": "Identify client",
+      "gaiiaClient": "Gaiia client · ID {id}",
+      "notFoundTitle": "Client not found",
+      "notFoundDescription": "No client was found with this document. Check the details.",
+      "gaiiaIdOptional": "Gaiia ID (optional)",
+      "gaiiaIdPlaceholder": "Numbers only",
+      "gaiiaIdHint": "Numbers only. This is the client's Gaiia ID.",
+      "unidentified": "Unidentified client",
+      "description": "Enter the document type and number shared by the client to look them up in Sysbrazo.",
+      "documentType": "Document type",
+      "selectDocumentType": "Select a document type",
+      "documentTypes": {
+        "nationalId": "National ID",
+        "foreignId": "Foreigner ID",
+        "taxId": "Tax ID",
+        "passport": "Passport"
+      },
+      "documentNumber": "Document number",
+      "documentNumberPlaceholder": "e.g. 1098765432",
+      "lookup": "Look up client",
+      "lookingUp": "Looking up in Sysbrazo…",
+      "lookupError": "Could not look up this document. Check the details and try again."
+    },
     "inactive": {
       "title": "Inactive chat",
       "hint": "To view client details again, ask for their document number again."
@@ -6138,7 +6162,8 @@
       "readOnly": "Read only",
       "editClosed": "Editing closed (more than 10 minutes)",
       "saveError": "The note could not be saved",
-      "updateError": "The note could not be updated"
+      "updateError": "The note could not be updated",
+      "emptyHint": "Add the first one with “New note”."
     },
     "multimedia": {
       "title": "Media and documents",
@@ -6182,7 +6207,8 @@
         "advisor": "Advisor",
         "bot": "Bot",
         "team": "Team"
-      }
+      },
+      "emptyHint": "Images and documents from the conversation will appear here."
     },
     "loading": "Looking up the client in Sysbrazo…",
     "error": "Couldn't load client info",
@@ -6192,6 +6218,14 @@
     "serialCopied": "Serial copied",
     "lastSessionLabel": "Last session",
     "noData": "No data",
+    "identity": {
+      "conversationContact": "Conversation contact",
+      "unnamedConversationContact": "Unnamed contact",
+      "sysbrazoClient": "Client looked up in Sysbrazo",
+      "gaiiaId": "Gaiia ID {id}",
+      "lastActivity": "Last activity",
+      "copyDocument": "Copy document"
+    },
     "validation": {
       "validated": "VALIDATED",
       "pending": "PENDING",
@@ -6203,7 +6237,10 @@
       "resendError": "The validation link could not be resent."
     },
     "contact": {
-      "title": "Contact",
+      "title": "Contact details in Sysbrazo",
+      "document": "Document",
+      "city": "City",
+      "lastActivity": "Last activity",
       "primary": "Primary",
       "alternate": "Alternative",
       "email": "Email"
@@ -6358,7 +6395,8 @@
       "loading": "Fetching tickets…",
       "error": "Could not load tickets"
     },
-    "notRegisteredHint": "Not looked up in Sysbrazo yet"
+    "notRegisteredHint": "Not looked up in Sysbrazo yet",
+    "copied": "Copied"
   },
   "quickReplies": {
     "title": "Quick replies",
