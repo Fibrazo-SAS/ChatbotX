@@ -13,6 +13,7 @@ export function getSuperAdminPermissions(): WorkspaceMemberPermissions {
     emailAndPhone: true,
     broadcast: true,
     ecommerce: true,
+    manageSavedReplies: true,
     viewClientNotes: true,
     viewClientMultimedia: true,
     manageClientMultimedia: true,

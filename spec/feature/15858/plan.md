@@ -44,3 +44,69 @@ File paths are an expected scope, not permission to edit them before this plan i
 ## Approval gate
 
 Approve this plan explicitly before changing product code, generating migration files, or running tests. Migration application and any live-data cleanup require separate explicit approval even after plan approval.
+
+## Formatted delivery follow-up (2026-11-17)
+
+The editor persists a Tiptap document in `textDocument` and a plain rendering in
+`text`. `MessageInput.stageSavedReply` copies `text` into the composer and
+`createMessageAction` sends that plain string, so every format applied in the
+editor is lost on delivery. The ticket objective calls for a formatted message,
+so this is a functional gap, not cosmetic.
+
+### Approach
+
+1. Add a pure renderer in `packages/business/src/saved-reply/format.ts` that
+   walks the stored document and returns a string for a target:
+   - `whatsapp`: `*bold*`, `_italic_`, `~strike~`, triple-backtick monospace,
+     `• ` / `1. ` list markers, `> ` quote prefix, `label (url)` for links.
+   - `plain`: paragraphs joined with newlines, matching the current composer
+     text so nothing changes for unsupported channels.
+   The renderer must tolerate unknown or malformed nodes by falling back to text.
+2. Apply it only inside the `savedReplyId` branch of `createMessageAction`,
+   choosing the target from `contactInbox.channel`. Generic message sending keeps
+   its current behavior untouched.
+3. Preserve the advisor's edits: format only when the submitted text still
+   matches the reply's stored `text`. When the text differs, send exactly what
+   the advisor wrote. Carry an explicit `savedReplyDraftEdited` flag from the
+   composer instead of inferring from string equality alone.
+4. Escape marker characters that came from literal text so a reply that means to
+   show `2 * 3` is not rendered as bold. Confirm the chosen escape strategy
+   against real WhatsApp delivery before shipping.
+5. Leave the image caption (`secondText`) plain: the editor does not format it.
+
+### Files affected (expected)
+
+- `packages/business/src/saved-reply/format.ts` and its tests.
+- `apps/builder/src/features/messages/actions/create-message.action.ts`.
+- `apps/builder/src/features/messages/schema/mutation.ts`,
+  `apps/builder/src/features/messages/components/message-input.tsx` for the
+  edited flag.
+- `apps/builder/__tests__/`, `packages/business/__tests__/` for coverage;
+  `docs/context/feature/quick-replies.md` and this ticket's artifacts at close.
+
+### Risk assessment
+
+- **Medium**: marker interpretation changes visible text when the reply contains
+  `*`, `_`, `~` or backticks. Cover escaping with tests and a manual send.
+- **Low**: renderer cost is negligible next to the existing upload path.
+- **Low**: other channels keep the plain rendering, so no regression there.
+
+### Open questions
+
+- **Channel scope**: proposed WhatsApp only, since other integrations send plain
+  text today. Extending formatting to Messenger or Telegram is separate work.
+- **Composer display**: proposed keeping the plain text visible plus a short
+  "will be sent with formatting" hint, so editing stays predictable.
+- **Image caption formatting**: proposed out of scope; the caption field is a
+  plain textarea.
+
+### Approval gate
+
+Approve this follow-up before editing code. It needs its own verification round
+against a real WhatsApp send, and it must not alter ordinary messages or the
+existing 4096/1024 limits.
+
+**Status (2026-11-17)**: implemented with the recommended options — WhatsApp
+only, plain text kept in the composer, formatting applied only when the advisor
+did not rewrite the draft. Verified with renderer unit tests and the affected
+typechecks; a real WhatsApp send still needs manual confirmation.

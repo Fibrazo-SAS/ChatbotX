@@ -11,6 +11,7 @@ import { SavedReplyStoreProvider } from "@/features/saved-replies/provider/saved
 import { SequenceStoreProvider } from "@/features/sequences/provider/sequence-store-context"
 import { TagStoreProvider } from "@/features/tags/provider/tag-store-context"
 import { UserStoreProvider } from "@/features/users/provider/user-store-context"
+import { hasWorkspacePermission } from "@/lib/auth/permission-routes"
 import { requireContactsAccess } from "@/lib/auth/require-workspace-permission"
 import { getCurrentUserAndTargetWorkspace } from "@/lib/auth/utils"
 
@@ -35,6 +36,10 @@ export default async function InboxPage({ params }: InboxPageProps) {
   const canViewEmailAndPhone = canViewContactEmailAndPhone(
     userAndWorkspace.targetWorkspaceMember.permissions,
   )
+  const canManageSavedReplies = hasWorkspacePermission(
+    userAndWorkspace.targetWorkspaceMember.permissions,
+    "manageSavedReplies",
+  )
 
   return (
     <div className="-m-6">
@@ -50,6 +55,7 @@ export default async function InboxPage({ params }: InboxPageProps) {
                   <SequenceStoreProvider workspaceId={workspaceId}>
                     <FlowStoreProvider workspaceId={workspaceId}>
                       <ChatLayout
+                        canManageSavedReplies={canManageSavedReplies}
                         canViewEmailAndPhone={canViewEmailAndPhone}
                         layout={savedLayout}
                         workspaceId={workspaceId}

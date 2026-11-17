@@ -198,6 +198,14 @@ export function UpdateWorkspaceMemberForm({
               label={t("fields.permissions.manageBotFields")}
               name="permissions.manageBotFields"
             />
+            {/* Respuestas rápidas (#15858): gestionar las de otros usuarios.
+                superAdmin lo implica; el resto lo recibe explícito. */}
+            <SwitchField
+              disabled={isCommunity()}
+              formItemClassName="flex flex-row-reverse items-center justify-end gap-2"
+              label={t("fields.permissions.manageSavedReplies")}
+              name="permissions.manageSavedReplies"
+            />
             <SwitchField
               disabled={isCommunity()}
               formItemClassName="flex flex-row-reverse items-center justify-end gap-2"

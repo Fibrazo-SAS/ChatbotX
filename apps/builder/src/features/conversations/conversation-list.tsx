@@ -21,6 +21,7 @@ import { useDebouncedCallback } from "use-debounce"
 import type { ConversationFilters } from "../chat/store/chat-store"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { CreateContactDialog } from "../contacts/create-contact-dialog"
+import { useWhatsappInboxOptions } from "../inboxes/provider/inbox-hook"
 import { useContactAssigneeOptions } from "../users/provider/user-hook"
 import { ConversationFilter } from "./conversation-filter"
 import ConversationItem from "./conversation-item"
@@ -56,6 +57,7 @@ export default function ConversationList({
     conversationSummary,
   } = useChatStore((state) => state)
   const assigneeOptions = useContactAssigneeOptions({ autoGroup: false })
+  const whatsappInboxOptions = useWhatsappInboxOptions()
 
   const [showSearchInput, setShowSearchInput] = useState(false)
 
@@ -126,6 +128,9 @@ export default function ConversationList({
       filters.hasMassiveSysbrazoIncident ||
       filters.channels?.length ||
       filters.assigneeId ||
+      filters.queueId ||
+      filters.whatsappInboxId ||
+      (filters.botCategory && filters.botCategory !== "all") ||
       filters.createdAtRange,
   )
   const activeStatusTags = (filters.tags ?? []).filter(
@@ -143,6 +148,9 @@ export default function ConversationList({
     form.setValue("hasMassiveSysbrazoIncident", undefined)
     form.setValue("channels", undefined)
     form.setValue("assigneeId", undefined)
+    form.setValue("queueId", undefined)
+    form.setValue("whatsappInboxId", undefined)
+    form.setValue("botCategory", conversationBotCategories.enum.all)
     form.setValue("createdAtRange", undefined)
     form.setValue("tags", [])
   }
@@ -293,10 +301,54 @@ export default function ConversationList({
                       }
                     />
                   ))}
+                  {filters.whatsappInboxId && (
+                    <AppliedFilterChip
+                      label={
+                        whatsappInboxOptions.find(
+                          (option) => option.value === filters.whatsappInboxId,
+                        )?.label ?? inboxT("byWhatsappNumber")
+                      }
+                      onRemove={() =>
+                        form.setValue("whatsappInboxId", undefined)
+                      }
+                    />
+                  )}
                   {selectedAssigneeLabel && (
                     <AppliedFilterChip
                       label={selectedAssigneeLabel}
                       onRemove={() => form.setValue("assigneeId", undefined)}
+                    />
+                  )}
+                  {filters.queueId && (
+                    <AppliedFilterChip
+                      label={
+                        assigneeOptions.find(
+                          (option) => option.value === `t_${filters.queueId}`,
+                        )?.label ?? inboxT("byQueue")
+                      }
+                      onRemove={() => form.setValue("queueId", undefined)}
+                    />
+                  )}
+                  {filters.botCategory === "bot" && (
+                    <AppliedFilterChip
+                      label={inboxT("botCategory.bot")}
+                      onRemove={() =>
+                        form.setValue(
+                          "botCategory",
+                          conversationBotCategories.enum.all,
+                        )
+                      }
+                    />
+                  )}
+                  {filters.botCategory === "human" && (
+                    <AppliedFilterChip
+                      label={inboxT("botCategory.human")}
+                      onRemove={() =>
+                        form.setValue(
+                          "botCategory",
+                          conversationBotCategories.enum.all,
+                        )
+                      }
                     />
                   )}
                   {filters.createdAtRange && (

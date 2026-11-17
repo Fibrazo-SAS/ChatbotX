@@ -26,6 +26,8 @@ export const conversationTicketFilterNames = [
   "massiveSysbrazoIncident",
   "channels",
   "assignee",
+  "queue",
+  "whatsappInbox",
   "createdAt",
 ] as const
 
@@ -202,6 +204,27 @@ export function buildConversationWhere(
     }
   }
 
+  if (input.queueId && !shouldOmitTicketFilter(options, "queue")) {
+    addWhereClause(where, { assignedInboxTeamId: input.queueId })
+  }
+
+  // ── whatsappInboxId (the WhatsApp line/phone number) ─────────────────────
+  // Mirrors the channel predicate: `ContactInbox` is owned by the contact, so
+  // this matches conversations of contacts that reached the workspace through
+  // that line. It is the same precision the existing channel filter already
+  // has; a conversation-level inbox column does not exist.
+  if (
+    input.whatsappInboxId &&
+    !shouldOmitTicketFilter(options, "whatsappInbox")
+  ) {
+    addWhereClause(where, {
+      contactInboxes: {
+        channel: channelTypes.enum.whatsapp,
+        inboxId: input.whatsappInboxId,
+      },
+    })
+  }
+
   if (input.mineOnly && !shouldOmitTicketFilter(options, "mine")) {
     addWhereClause(
       where,
@@ -286,13 +309,15 @@ export function buildConversationWhere(
     tags.includes("unread") ||
     (input.unreadOnly && !shouldOmitTicketFilter(options, "unread"))
   ) {
-    where.lastActivityAt = {
-      ...(typeof where.lastActivityAt === "object" &&
-      where.lastActivityAt !== null
-        ? where.lastActivityAt
-        : {}),
-      gt: sql`"agentLastReadAt"`,
-    }
+    addWhereClause(where, {
+      OR: [
+        {
+          agentLastReadAt: { isNull: true },
+          lastActivityAt: { isNotNull: true },
+        },
+        { lastActivityAt: { gt: sql`"agentLastReadAt"` } },
+      ],
+    })
   }
   if (tags.includes("followUp")) {
     where.followed = true

@@ -55,6 +55,13 @@ export const workspaceMemberPermissionsSchema = z.object({
    */
   viewBotFields: z.boolean().optional(),
   manageBotFields: z.boolean().optional(),
+  /**
+   * Respuestas rápidas (#15858): editar y eliminar las respuestas compartidas
+   * o heredadas creadas por otros usuarios. Las personales ajenas siguen
+   * privadas. `superAdmin` lo implica vía `hasWorkspacePermission`; la
+   * ausencia de la clave en JSON legacy se lee como denegado.
+   */
+  manageSavedReplies: z.boolean().optional(),
   /** Explicit permission to view and manage Sysbrazo client notes. */
   viewClientNotes: z.boolean().optional(),
   /** Sysbrazo client multimedia permissions; absent legacy keys deny access. */

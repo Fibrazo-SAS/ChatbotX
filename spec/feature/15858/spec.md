@@ -21,7 +21,8 @@ The JSX mockup supplied by the requester is the visual reference for the two Red
 - [ ] New replies can be assigned to **Mías** (creator's personal collection) or **Equipo** (shared workspace collection). The manager's “Todas” view combines the two collections without changing either scope.
 - [ ] A reply scoped to **Equipo** is linked to one specific inbox team (bandeja de entrada team) chosen in the editor. Only members of that inbox team see and use it; workspace superadmins see every team reply. In editions without inbox teams, or workspaces that have none, the **Equipo** scope is disabled and only **Mías** is offered.
 - [ ] Team replies saved before the inbox-team link are reset to the legacy state (visible in Todas only) by migration; no team is guessed for them.
-- [ ] Do not introduce new role-based permissions for who may edit team replies in this ticket; preserve the current workspace-member create/edit/delete behavior. Record team-edit permissions as follow-up work. Personal replies must not be exposed to other users through the list, direct send action, or other read paths.
+- [ ] Preserve existing team-reply editing behavior; role-based editing permissions remain follow-up work. Personal replies must not be exposed to other users through the list, direct send action, or other read paths.
+- [ ] Only the creator may delete a reply by default. A member with the explicit `manageSavedReplies` permission — `superAdmin` implies it — may also delete shared (`team`) and legacy replies created by others; personal replies of other users stay invisible and undeletable. Hide deletion in the UI when neither condition holds and re-check both server-side.
 - [ ] Existing saved replies remain accessible as they are today. Do not silently reclassify every legacy row as personal or team; determine a backward-compatible legacy treatment before applying any migration.
 
 ### Editor

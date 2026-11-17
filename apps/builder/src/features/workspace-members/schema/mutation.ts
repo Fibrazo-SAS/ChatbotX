@@ -12,6 +12,8 @@ export const inviteWorkspaceMemberRequest = z.object({
       emailAndPhone: z.boolean(),
       broadcast: z.boolean(),
       ecommerce: z.boolean(),
+      // Respuestas rápidas (#15858): gestionar las de otros usuarios.
+      manageSavedReplies: z.boolean().optional(),
       viewClientNotes: z.boolean().optional(),
       viewClientMultimedia: z.boolean().optional(),
       manageClientMultimedia: z.boolean().optional(),

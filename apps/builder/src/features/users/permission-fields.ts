@@ -14,6 +14,8 @@ export const PERMISSION_FIELDS = [
   // Variables globales (#15466): ver / gestionar, explícitos y separados.
   "viewBotFields",
   "manageBotFields",
+  // Respuestas rápidas (#15858): gestionar las creadas por otros.
+  "manageSavedReplies",
 ] as const
 
 /**

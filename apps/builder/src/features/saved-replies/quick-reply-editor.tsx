@@ -411,8 +411,7 @@ const QuickReplyEditor = ({
   const textTooLong = text.length > MAX_TEXT_LENGTH
   const secondTextTooLong = secondText.length > MAX_SECOND_TEXT_LENGTH
 
-  const saveErrorVisible =
-    textTooLong || secondTextTooLong || Boolean(imageError)
+  const saveErrorVisible = textTooLong || secondTextTooLong
   const canSave =
     !(saveErrorVisible || shortcutInvalid || isUploadingImage) &&
     name.trim().length > 0 &&
@@ -710,14 +709,6 @@ const QuickReplyEditor = ({
             editor={tiptapEditor}
             id="quick-reply-editor-content"
           />
-          <div
-            className={cn(
-              "flex justify-end px-3 pb-2 text-xs",
-              textTooLong ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {text.length} / {MAX_TEXT_LENGTH}
-          </div>
           {hasImage && imageUrl ? (
             <div className="relative mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border bg-muted/20">
               <ImageNext
@@ -776,6 +767,14 @@ const QuickReplyEditor = ({
               </div>
             </div>
           ) : null}
+          <div
+            className={cn(
+              "flex justify-end px-3 pb-2 text-xs",
+              textTooLong ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {text.length} / {MAX_TEXT_LENGTH}
+          </div>
         </div>
 
         <DirectUploadButton

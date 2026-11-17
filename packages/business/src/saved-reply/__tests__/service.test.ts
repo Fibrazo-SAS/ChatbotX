@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   insertReturning: vi.fn(),
   updateReturning: vi.fn(),
   deleteWhere: vi.fn(),
+  deletePredicate: vi.fn(),
   headObject: vi.fn(),
   deleteObject: vi.fn(),
   createId: vi.fn(() => "sr_1"),
@@ -48,7 +49,7 @@ vi.mock("@chatbotx.io/database/client", () => ({
       })),
     })),
     delete: vi.fn(() => ({
-      where: vi.fn(() => ({ returning: mocks.deleteWhere })),
+      where: mocks.deletePredicate,
     })),
   },
   and: vi.fn((...parts) => ({ and: parts })),
@@ -126,6 +127,7 @@ beforeEach(() => {
   mocks.insertReturning.mockResolvedValue([savedReplyRow])
   mocks.updateReturning.mockResolvedValue([savedReplyRow])
   mocks.deleteWhere.mockResolvedValue([{ id: "sr_1" }])
+  mocks.deletePredicate.mockReturnValue({ returning: mocks.deleteWhere })
   mocks.findOrFail.mockResolvedValue(savedReplyRow)
 })
 
@@ -367,13 +369,120 @@ describe("savedReplyService.delete", () => {
     await savedReplyService.delete({
       workspaceId: "ws_1",
       id: "sr_1",
-      userId: "user_2",
+      userId: "user_1",
     })
 
     expect(mocks.deleteWhere).toHaveBeenCalledOnce()
+    expect(mocks.deletePredicate).toHaveBeenCalledWith({
+      and: expect.arrayContaining([
+        expect.objectContaining({ value: "sr_1" }),
+        expect.objectContaining({ value: "ws_1" }),
+        expect.objectContaining({ value: "user_1" }),
+      ]),
+    })
     expect(mocks.deleteObject).toHaveBeenCalledWith(
       "public/space/ws_1/saved-replies/img.png",
     )
+  })
+
+  test.each([
+    { scope: "team", createdById: "user_2" },
+    { scope: null, createdById: "user_2" },
+    { scope: null, createdById: null },
+  ])("rejects deletion when the creator differs or is unknown: $scope", async (row) => {
+    mocks.findMembership.mockResolvedValue({
+      permissions: { superAdmin: false, manageSavedReplies: false },
+    })
+    mocks.findOrFail.mockResolvedValue({ ...savedReplyRow, ...row })
+
+    await expect(
+      savedReplyService.delete({
+        workspaceId: "ws_1",
+        id: "sr_1",
+        userId: "user_1",
+      }),
+    ).rejects.toThrow("Saved reply not found")
+    expect(mocks.deletePredicate).not.toHaveBeenCalled()
+    expect(mocks.deleteObject).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    { scope: "team", createdById: "user_2" },
+    { scope: null, createdById: null },
+  ])("lets a member with manageSavedReplies delete a shared reply: $scope", async (row) => {
+    mocks.findMembership.mockResolvedValue({
+      permissions: { superAdmin: false, manageSavedReplies: true },
+    })
+    mocks.findOrFail.mockResolvedValue({ ...savedReplyRow, ...row })
+
+    await savedReplyService.delete({
+      workspaceId: "ws_1",
+      id: "sr_1",
+      userId: "user_1",
+    })
+
+    expect(mocks.deleteWhere).toHaveBeenCalledOnce()
+    expect(mocks.deletePredicate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        and: expect.arrayContaining([
+          expect.objectContaining({ value: "sr_1" }),
+          expect.objectContaining({ value: "ws_1" }),
+        ]),
+      }),
+    )
+  })
+
+  test("manageSavedReplies never reaches another member's personal reply", async () => {
+    mocks.findMembership.mockResolvedValue({
+      permissions: { superAdmin: true, manageSavedReplies: true },
+    })
+    mocks.findOrFail.mockResolvedValue({
+      ...savedReplyRow,
+      scope: "mine",
+      createdById: "user_2",
+    })
+
+    await expect(
+      savedReplyService.delete({
+        workspaceId: "ws_1",
+        id: "sr_1",
+        userId: "user_1",
+      }),
+    ).rejects.toThrow("Saved reply not found")
+    expect(mocks.deletePredicate).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "mine",
+    "team",
+    null,
+  ])("allows the creator to delete a visible reply with scope %s", async (scope) => {
+    mocks.findOrFail.mockResolvedValue({ ...savedReplyRow, scope })
+
+    await savedReplyService.delete({
+      workspaceId: "ws_1",
+      id: "sr_1",
+      userId: "user_1",
+    })
+
+    expect(mocks.deleteWhere).toHaveBeenCalledOnce()
+  })
+
+  test("does not remove the image when the guarded delete affects no rows", async () => {
+    mocks.findOrFail.mockResolvedValue({
+      ...savedReplyRow,
+      imagePath: "public/space/ws_1/saved-replies/img.png",
+    })
+    mocks.deleteWhere.mockResolvedValue([])
+
+    await expect(
+      savedReplyService.delete({
+        workspaceId: "ws_1",
+        id: "sr_1",
+        userId: "user_1",
+      }),
+    ).rejects.toThrow("Saved reply not found")
+    expect(mocks.deleteObject).not.toHaveBeenCalled()
   })
 })
 

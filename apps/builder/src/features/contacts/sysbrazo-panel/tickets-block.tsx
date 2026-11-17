@@ -3,10 +3,12 @@
 import { CheckIcon, ExternalLinkIcon, Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useRef, useState } from "react"
+import { useChatStore } from "@/features/chat/store/chat-store-provider"
 import { client } from "@/lib/orpc/orpc"
 import type { SysbrazoTicket } from "../schema/sysbrazo-support"
 import { formatTicketDate, minutesSince } from "./format-support"
 import { PanelSection } from "./panel-section"
+import { TICKETS_SECTION_ID, ticketRowId } from "./ticket-anchors"
 
 /**
  * Bloque "Tickets" del panel (#15466): hasta 3 tickets visibles (abiertos
@@ -19,6 +21,10 @@ import { PanelSection } from "./panel-section"
  */
 
 const INITIAL_VISIBLE = 3
+const HIGHLIGHT_DURATION_MS = 2200
+
+const ticketAnchor = (ticket: SysbrazoTicket): string =>
+  ticket.display_id?.trim() || String(ticket.id)
 
 type TicketsState =
   | { status: "loading" }
@@ -50,7 +56,13 @@ const TicketStatusBadge = ({ ticket }: { ticket: SysbrazoTicket }) => {
   )
 }
 
-const TicketRow = ({ ticket }: { ticket: SysbrazoTicket }) => {
+const TicketRow = ({
+  ticket,
+  highlighted,
+}: {
+  ticket: SysbrazoTicket
+  highlighted: boolean
+}) => {
   const t = useTranslations("sysbrazoPanel")
   const updatedMinutes = minutesSince(ticket.updated_at)
 
@@ -103,7 +115,7 @@ const TicketRow = ({ ticket }: { ticket: SysbrazoTicket }) => {
     ticket.is_open
       ? "rounded-r-lg border-destructive border-l-[3.5px] bg-destructive/5"
       : "rounded-lg border border-border bg-card hover:bg-muted/40"
-  }`
+  }${highlighted ? " ring-2 ring-primary ring-offset-1" : ""}`
 
   const externalIcon = ticket.url ? (
     <span className="absolute top-3 right-3 text-muted-foreground">
@@ -120,6 +132,7 @@ const TicketRow = ({ ticket }: { ticket: SysbrazoTicket }) => {
       <a
         className={baseClass}
         href={ticket.url}
+        id={ticketRowId(ticketAnchor(ticket))}
         rel="noopener noreferrer"
         target="_blank"
       >
@@ -130,7 +143,7 @@ const TicketRow = ({ ticket }: { ticket: SysbrazoTicket }) => {
   }
 
   return (
-    <div className={baseClass}>
+    <div className={baseClass} id={ticketRowId(ticketAnchor(ticket))}>
       {content}
       {externalIcon}
     </div>
@@ -153,6 +166,18 @@ export const TicketsBlock = ({
   const [loadingMore, setLoadingMore] = useState(false)
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState(true)
+  const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(
+    null,
+  )
+  const [pendingFocus, setPendingFocus] = useState<{
+    displayId: string | null
+  } | null>(null)
+  const ticketsFocus = useChatStore((state) => state.ticketsFocus)
+  const clearConversationTicketsFocus = useChatStore(
+    (state) => state.clearConversationTicketsFocus,
+  )
+  const handledFocusRef = useRef(0)
+  const sectionRef = useRef<HTMLDivElement | null>(null)
   const requestSeqRef = useRef(0)
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -210,6 +235,56 @@ export const TicketsBlock = ({
     }
   }, [workspaceId, contactId, conversationId, expectedIdentityVersion])
 
+  // Enlace "ticket" de la tarjeta de la bandeja (#15860 puntos 5 y 6): abre la
+  // sección y lleva el foco al ticket pedido. La señal se consume una sola vez
+  // por nonce; el desplazamiento espera a que las filas estén renderizadas.
+  useEffect(() => {
+    if (!ticketsFocus || ticketsFocus.conversationId !== conversationId) {
+      return
+    }
+    if (handledFocusRef.current === ticketsFocus.nonce) {
+      return
+    }
+    handledFocusRef.current = ticketsFocus.nonce
+    setOpen(true)
+    setPendingFocus({ displayId: ticketsFocus.displayId })
+    clearConversationTicketsFocus(ticketsFocus.nonce)
+  }, [ticketsFocus, conversationId, clearConversationTicketsFocus])
+
+  useEffect(() => {
+    if (!(pendingFocus && open)) {
+      return
+    }
+    if (state.status === "loading") {
+      // El bloque ya se abrió; se espera a las filas para apuntar al ticket.
+      return
+    }
+    const row = pendingFocus.displayId
+      ? document.getElementById(ticketRowId(pendingFocus.displayId))
+      : null
+    const target = row ?? sectionRef.current
+    if (!target) {
+      // Aún cargando: al llegar los tickets el efecto se vuelve a ejecutar.
+      return
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "center" })
+    if (row && pendingFocus.displayId) {
+      setHighlightedAnchor(pendingFocus.displayId)
+    }
+    setPendingFocus(null)
+  }, [pendingFocus, open, state.status])
+
+  useEffect(() => {
+    if (!highlightedAnchor) {
+      return
+    }
+    const timeout = setTimeout(
+      () => setHighlightedAnchor(null),
+      HIGHLIGHT_DURATION_MS,
+    )
+    return () => clearTimeout(timeout)
+  }, [highlightedAnchor])
+
   const handleLoadMore = async () => {
     if (state.status !== "ok" || loadingMore) {
       return
@@ -258,7 +333,7 @@ export const TicketsBlock = ({
       open={open}
       title={t("tickets.title")}
     >
-      <div>
+      <div id={TICKETS_SECTION_ID} ref={sectionRef}>
         {state.status === "loading" ? (
           <p className="flex items-center justify-center gap-1.5 py-3 font-medium text-[12.5px] text-muted-foreground">
             <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
@@ -295,6 +370,7 @@ export const TicketsBlock = ({
             <div className="space-y-2">
               {state.items.map((ticket) => (
                 <TicketRow
+                  highlighted={highlightedAnchor === ticketAnchor(ticket)}
                   key={`${ticket.provider}-${ticket.id}`}
                   ticket={ticket}
                 />

@@ -35,6 +35,8 @@ export type ConversationFilters = {
   hasOpenSysbrazoTicket?: boolean
   hasMassiveSysbrazoIncident?: boolean
   assigneeId?: string | null
+  queueId?: string | null
+  whatsappInboxId?: string | null
   createdAtRange?: ConversationCreatedAtRange
   status?: ConversationStatus[]
   keyword?: string
@@ -78,6 +80,15 @@ export type ChatState = {
   // Señal realtime de "un custom field del contacto cambió" (p.ej. el flujo
   // guardó `document_id`). El panel de contacto la observa y re-consulta.
   customFieldChangeSignal: { contactId: string; nonce: number } | null
+
+  // Enlace "ticket" de la tarjeta de la bandeja: pide al bloque de tickets del
+  // panel de contacto que se abra y resalte el ticket (o la sección si el
+  // ticket no tiene número visible).
+  ticketsFocus: {
+    conversationId: string
+    displayId: string | null
+    nonce: number
+  } | null
 }
 
 export type ChatActions = {
@@ -153,6 +164,11 @@ export type ChatActions = {
   // Contact actions
   updateContact: (contactId: string, data: Partial<ContactResource>) => void
   notifyContactCustomFieldChanged: (contactId: string) => void
+  focusConversationTickets: (
+    conversationId: string,
+    displayId?: string | null,
+  ) => void
+  clearConversationTicketsFocus: (nonce: number) => void
 }
 
 export type ChatStore = ChatState & ChatActions
@@ -202,6 +218,7 @@ export const createChatStore = () => {
     activeConversationId: null,
     filters: {},
     customFieldChangeSignal: null,
+    ticketsFocus: null,
 
     // default message state
     messages: [],
@@ -1032,5 +1049,19 @@ export const createChatStore = () => {
           nonce: (state.customFieldChangeSignal?.nonce ?? 0) + 1,
         },
       })),
+
+    focusConversationTickets: (conversationId, displayId = null) =>
+      set((state) => ({
+        ticketsFocus: {
+          conversationId,
+          displayId,
+          nonce: (state.ticketsFocus?.nonce ?? 0) + 1,
+        },
+      })),
+
+    clearConversationTicketsFocus: (nonce) =>
+      set((state) =>
+        state.ticketsFocus?.nonce === nonce ? { ticketsFocus: null } : {},
+      ),
   }))
 }

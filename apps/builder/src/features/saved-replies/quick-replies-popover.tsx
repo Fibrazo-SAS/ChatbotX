@@ -21,6 +21,8 @@ import { useSavedReplyStore } from "./provider/saved-reply-store-context"
 import type { SavedReplyResource } from "./schema/resource"
 import { withSlashPrefix } from "./schema/resource"
 
+const LEADING_SLASHES_RE = /^\/+/
+
 type SavedReplySlashPopoverProps = {
   inputValue: string
   onSelect: (reply: SavedReplyResource) => void
@@ -66,7 +68,10 @@ export const QuickRepliesPopover = ({
     }
 
     return savedReplies.filter((reply) => {
-      const shortcut = (reply.shortcut ?? "").toLowerCase()
+      const shortcut = (reply.shortcut ?? "")
+        .trim()
+        .replace(LEADING_SLASHES_RE, "")
+        .toLowerCase()
       return shortcut.startsWith(keyword)
     })
   }, [keyword, savedReplies])
