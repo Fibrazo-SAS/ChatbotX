@@ -6434,6 +6434,7 @@
     "openTicket": "Open ticket",
     "massiveIncident": "Massive incident",
     "tickets": "Tickets {count}",
+    "ticketStatusUnverified": "Unverified",
     "byChannel": "By channel",
     "byAssignee": "By assignee",
     "byCreatedAt": "By created date",

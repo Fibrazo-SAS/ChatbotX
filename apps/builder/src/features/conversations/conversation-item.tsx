@@ -22,7 +22,7 @@ import {
   UserRoundXIcon,
   UsersRoundIcon,
 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useEffect, useMemo } from "react"
 import { toast } from "sonner"
@@ -33,6 +33,7 @@ import { readConversationAction } from "./actions/read-conversation.action"
 import { resolveLastMessagePreview } from "./queries/resolve-last-message-preview"
 import type { ListConversationItemResource } from "./schema/resource"
 import { adBadgeLabelKey, selectAdBadge } from "./utils/ad-badge"
+import { resolveDateFnsLocale } from "./utils/date-fns-locale"
 
 type ConversationItemProps = {
   conversation: ListConversationItemResource
@@ -177,6 +178,7 @@ export default function ConversationItem({
 }: ConversationItemProps) {
   const t = useTranslations()
   const inboxT = useTranslations("conversationInbox")
+  const locale = useLocale()
   const { activeConversationId, readConversation } = useChatStore(
     (state) => state,
   )
@@ -317,9 +319,13 @@ export default function ConversationItem({
               {isUnread && (
                 <span className="size-2 rounded-[4px] bg-[#2a8c65]" />
               )}
-              {formatDistanceToNowStrict(conversation.createdAt, {
-                addSuffix: true,
-              })}
+              {formatDistanceToNowStrict(
+                conversation.lastActivityAt ?? conversation.createdAt,
+                {
+                  addSuffix: true,
+                  locale: resolveDateFnsLocale(locale),
+                },
+              )}
             </span>
           </div>
           <div
@@ -348,6 +354,14 @@ export default function ConversationItem({
                   {inboxT("tickets", {
                     count: ticketStatus.openTicketCount,
                   })}
+                </Badge>
+              )}
+              {ticketStatus && ticketStatus.ticketStatusVerified === false && (
+                <Badge
+                  className="h-[19px] shrink-0 rounded-[10px] border-[#e0c98a] bg-[#fff8e6] px-1.5 py-0 font-medium text-[#8a5900] text-[11px] leading-4 dark:border-[#5a4a1c] dark:bg-[#3d2f10] dark:text-[#ffd98a]"
+                  variant="outline"
+                >
+                  {inboxT("ticketStatusUnverified")}
                 </Badge>
               )}
               <AssignmentPill
