@@ -51,6 +51,7 @@ export async function setContactCustomField({
   contactInbox,
   step,
 }: ExecuteStepProps<SetCustomFieldStepSchema>) {
+  let isSysbrazoIdentification = false
   try {
     // The value can contain {{variable}} tokens inserted via the editor (contact
     // fields, coupons, etc.); resolve them against this contact before persisting.
@@ -89,29 +90,26 @@ export async function setContactCustomField({
       return
     }
 
+    isSysbrazoIdentification = true
+    const intentVersion =
+      await sysbrazoClientMultimediaService.reserveIdentification({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+      })
+    broadcastToWorkspaceParty(conversation.workspaceId, {
+      eventType: RealtimeEventType.contactCustomFieldChanged,
+      data: { contactId: conversation.contactId, changes: [] },
+    }).catch(() => {
+      logger.warn(
+        { conversationId: conversation.id },
+        "Failed to broadcast Sysbrazo context change",
+      )
+    })
     const lookup = await sysbrazoClientLookupService.findByDocument({
       workspaceId: conversation.workspaceId,
       documentId: resolvedValue,
     })
     if (!(lookup.found && lookup.sysbrazoClientId)) {
-      await sysbrazoClientMultimediaService.invalidateContext({
-        workspaceId: conversation.workspaceId,
-        conversationId: conversation.id,
-      })
-      broadcastToWorkspaceParty(conversation.workspaceId, {
-        eventType: RealtimeEventType.contactCustomFieldChanged,
-        data: {
-          contactId: conversation.contactId,
-          changes: [
-            { name: SYSBRAZO_DOCUMENT_FIELD_NAME, value: resolvedValue },
-          ],
-        },
-      }).catch((error: unknown) => {
-        logger.warn(
-          { err: error, conversationId: conversation.id },
-          "Failed to broadcast invalidated Sysbrazo client context",
-        )
-      })
       return
     }
 
@@ -123,11 +121,11 @@ export async function setContactCustomField({
         documentId,
         sysbrazoClientId: lookup.sysbrazoClientId,
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         // Ticket lookup must not invalidate a successfully confirmed client.
         // An unavailable provider is distinct from "no open tickets".
         logger.warn(
-          { err: error, conversationId: conversation.id },
+          { conversationId: conversation.id },
           "Failed to snapshot Sysbrazo tickets for confirmed client context",
         )
         return {
@@ -140,22 +138,27 @@ export async function setContactCustomField({
         }
       })
 
-    await sysbrazoClientMultimediaService.activateContext({
-      workspaceId: conversation.workspaceId,
-      conversationId: conversation.id,
-      documentId,
-      sysbrazoClientId: lookup.sysbrazoClientId,
-      ticketSnapshot,
-    })
+    const context =
+      await sysbrazoClientMultimediaService.completeIdentification({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        intentVersion,
+        documentId,
+        sysbrazoClientId: lookup.sysbrazoClientId,
+        ticketSnapshot,
+      })
+    if (!context) {
+      return
+    }
     broadcastToWorkspaceParty(conversation.workspaceId, {
       eventType: RealtimeEventType.contactCustomFieldChanged,
       data: {
         contactId: conversation.contactId,
-        changes: [{ name: SYSBRAZO_DOCUMENT_FIELD_NAME, value: resolvedValue }],
+        changes: [],
       },
-    }).catch((error: unknown) => {
+    }).catch(() => {
       logger.warn(
-        { err: error, conversationId: conversation.id },
+        { conversationId: conversation.id },
         "Failed to broadcast activated Sysbrazo client context",
       )
     })
@@ -166,7 +169,7 @@ export async function setContactCustomField({
     // and swallow so the flow keeps going.
     logger.error(
       {
-        err: error,
+        ...(isSysbrazoIdentification ? {} : { err: error }),
         workspaceId: conversation.workspaceId,
         contactId: conversation.contactId,
         stepId: step.id,
