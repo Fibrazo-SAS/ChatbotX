@@ -1047,7 +1047,6 @@ export const coexistWhatsappFlush = async (
             firstName: acc.firstName ?? e.contact.firstName,
             lastName: acc.lastName ?? e.contact.lastName,
             email: acc.email ?? e.contact.email,
-            avatar: acc.avatar ?? e.contact.avatar,
             gender: acc.gender ?? e.contact.gender,
             sourceUserId: acc.sourceUserId ?? e.contact.sourceUserId,
             sourceUsername: acc.sourceUsername ?? e.contact.sourceUsername,

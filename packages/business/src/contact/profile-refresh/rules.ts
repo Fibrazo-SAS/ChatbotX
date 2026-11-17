@@ -90,15 +90,18 @@ export const hasEmptyProfileName = (contact: ContactProfileName): boolean =>
 export type ContactProfileUpdate = Partial<
   Pick<
     ContactModel,
-    "firstName" | "lastName" | "avatar" | "locale" | "timezone" | "gender"
+    "firstName" | "lastName" | "locale" | "timezone" | "gender"
   >
 >
 
 /**
- * Six fixed columns, so a direct literal beats a mapper table + loop.
+ * Five fixed columns, so a direct literal beats a mapper table + loop.
  * `undefined` values are dropped (conditional spread) so a channel lacking
  * `pages_user_locale`/`timezone`/`gender` never clobbers existing data.
  * `gender` is validated with the DB enum, not cast.
+ *
+ * Ticket #15869: los clientes ya no cargan imagen, así que un perfil de canal
+ * nunca escribe `Contact.avatar`.
  */
 export const buildContactProfileUpdate = (
   profile: IncomingContact,
@@ -107,7 +110,6 @@ export const buildContactProfileUpdate = (
   return {
     ...(profile.firstName !== undefined && { firstName: profile.firstName }),
     ...(profile.lastName !== undefined && { lastName: profile.lastName }),
-    ...(profile.avatar !== undefined && { avatar: profile.avatar }),
     ...(profile.locale !== undefined && { locale: profile.locale }),
     ...(profile.timezone !== undefined && { timezone: profile.timezone }),
     ...(gender !== undefined && { gender }),

@@ -61,10 +61,10 @@ type InboundFetcherDeps = {
 // them at contact-creation time (locale normalization, phone-derived
 // timezone), and a later inbound message must never clobber that finalized
 // value with the raw, unnormalized payload value.
+// Ticket #15869: `avatar` tampoco se propaga — el cliente ya no carga imagen.
 const PAYLOAD_NAME_FIELDS = [
   "firstName",
   "lastName",
-  "avatar",
 ] as const satisfies readonly (keyof IncomingContact)[]
 
 const pickPayloadNameFields = (

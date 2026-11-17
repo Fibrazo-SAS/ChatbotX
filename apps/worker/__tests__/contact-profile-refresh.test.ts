@@ -252,14 +252,13 @@ describe("refreshExistingContactProfile", () => {
     await expect(call.fetchProfile()).resolves.toEqual(fakeIncomingContact)
   })
 
-  test("payload source: strips locale/timezone/gender from the fetched profile, keeps name and avatar", async () => {
+  test("payload source: strips locale/timezone/gender from the fetched profile, keeps only the name fields", async () => {
     const apiInbox = { ...fakeInbox, channel: "api" }
     const apiContactInbox = { ...fakeContactInbox, channel: "api" }
     const rawIncomingContact = {
       sourceId: "psid-123",
       firstName: "Jane",
       lastName: "Doe",
-      avatar: "public/space/ws-1/avatars/new",
       // Carried on the webhook payload but must never overwrite the
       // normalized values `finalizeContactProfile` already wrote at
       // contact-creation time.
@@ -283,7 +282,6 @@ describe("refreshExistingContactProfile", () => {
       sourceId: "psid-123",
       firstName: "Jane",
       lastName: "Doe",
-      avatar: "public/space/ws-1/avatars/new",
     })
   })
 

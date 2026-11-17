@@ -9,7 +9,6 @@ export type IncomingContact = {
   firstName?: string
   lastName?: string
   email?: string
-  avatar?: string
   gender?: string
   locale?: string
   language?: string

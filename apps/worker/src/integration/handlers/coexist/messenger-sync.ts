@@ -270,7 +270,7 @@ async function walkConversationsPages(
 
 /**
  * Phase 1 — walk `/me/conversations` DESC, dedup participants, bulk upsert
- * Contacts, dispatch avatar fetch jobs. Messages are NOT fetched here.
+ * Contacts. Messages are NOT fetched here.
  */
 async function runContactsPhase(ctx: SyncContext): Promise<PhaseResult> {
   const { runId, workspaceId, pageId, inbox } = ctx
@@ -326,38 +326,8 @@ async function runContactsPhase(ctx: SyncContext): Promise<PhaseResult> {
         ctx.errorRef.current = `phase=contacts page ${pageNumber} bulk import failed: ${errMsg}`
       }
 
-      // Bulk-enqueue one avatar-mirror job per resolved contact.
-      if (pageResult.contactInboxIds.size > 0) {
-        const avatarJobs = Array.from(
-          pageResult.contactInboxIds,
-          ([sourceId, link]) => ({
-            name: IntegrationJobAction.updateContactAvatar,
-            data: {
-              type: IntegrationJobAction.updateContactAvatar,
-              data: {
-                workspaceId,
-                contactInboxId: link.contactInboxId,
-                sourceId,
-              },
-            },
-            opts: {
-              jobId: `update-avatar-${link.contactInboxId}`,
-              attempts: 2,
-              removeOnComplete: true,
-              removeOnFail: { count: 100 },
-            },
-          }),
-        )
-        try {
-          await integrationQueue.addBulk(avatarJobs)
-        } catch (error) {
-          logger.error(
-            { error, runId, pageNumber, jobCount: avatarJobs.length },
-            "[coexist] avatar addBulk failed — continuing run",
-          )
-        }
-      }
-
+      // Ticket #15869: la sincronización histórica ya no dispara jobs de
+      // avatar — el contacto no carga imagen.
       if (pageResult.failureReason) {
         ctx.errorRef.current = `phase=contacts page ${pageNumber}: ${pageResult.failureReason}`
       }
@@ -638,7 +608,7 @@ async function runMessagesPhase(ctx: SyncContext): Promise<PhaseResult> {
  * Page-per-job historical Messenger sync. Splits into two sequential phases:
  *
  *  - **contacts** — walk `/me/conversations` DESC, dedup participants, bulk
- *    upsert Contacts, dispatch avatar fetch jobs. No `/messages` calls.
+ *    upsert Contacts. No `/messages` calls.
  *  - **messages** — re-walk `/me/conversations` DESC; per conv, fetch
  *    `/messages`, run discovery, bulk-insert into the resolved contact.
  *

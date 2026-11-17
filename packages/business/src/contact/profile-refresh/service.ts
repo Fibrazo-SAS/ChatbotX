@@ -2,7 +2,6 @@ import type {
   ContactInboxModel,
   ContactModel,
 } from "@chatbotx.io/database/types"
-import { uploader } from "@chatbotx.io/filesystem"
 import type { IncomingContact } from "@chatbotx.io/sdk"
 import { contactInboxService } from "../../contact-inbox/service"
 import {
@@ -54,42 +53,12 @@ export type RefreshContactProfileInput = {
   fetchProfile: ContactProfileFetcher // strategy — the app's channel call or the parsed payload
 }
 
-const EXTERNAL_URL_PATTERN = /^https?:\/\//
-
-/**
- * True when `avatar` is an object we uploaded to our own storage (an
- * `.../avatars/<id>` key), so it is safe to delete when superseded. External
- * URLs (http/https) and non-avatar paths are left untouched.
- */
-const isManagedAvatarObject = (avatar: string): boolean =>
-  !EXTERNAL_URL_PATTERN.test(avatar) && avatar.includes("/avatars/")
-
-/**
- * Best-effort deletion of a managed avatar object this attempt just uploaded
- * (via the channel's `getProfile` handler) but is about to discard — either
- * because the profile carried no usable name, or because the subsequent
- * write failed. A delete error is logged and ignored.
- */
-const discardUploadedAvatar = async (avatar: string | null | undefined) => {
-  if (!(avatar && isManagedAvatarObject(avatar))) {
-    return
-  }
-  try {
-    await uploader.deleteObject(avatar)
-  } catch (error) {
-    logger.warn(
-      { error, avatar },
-      "discardUploadedAvatar: failed to delete avatar object",
-    )
-  }
-}
-
 /**
  * Applies the SAME `locale`/`timezone` normalization the contact-creation
  * path applies (`finalizeContactProfile`), but WITHOUT `phoneHint` or
  * `fallbackLocale` — the contact already exists, so a phone-derived or
  * fallback guess must never overwrite real stored data. Only `channelApi`
- * refreshes call this (invariant: `payload` stays name+avatar only — see
+ * refreshes call this (invariant: `payload` stays name-only — see
  * `PAYLOAD_NAME_FIELDS` in the worker's fetcher). Each field is normalized
  * independently, on the STRICT reading of "only fields the channel
  * returned":
@@ -228,12 +197,12 @@ type ContactWriteContext = {
 
 /**
  * Shared core behind `applyContactProfile`/`applyContactProfileIfNameEmpty`:
- * capture the previous avatar, run `write`, then best-effort delete the
- * superseded managed avatar object. `write` is `contactService.update` for
- * an unconditional write, `updateIfProfileNameEmpty` for a conditional one —
- * its own `undefined` return (conditional write matched zero rows) is
- * passed straight through. Every `uploader.deleteObject` call is
- * best-effort — logged, never thrown.
+ * run `write`. `write` is `contactService.update` for an unconditional write,
+ * `updateIfProfileNameEmpty` for a conditional one — its own `undefined`
+ * return (conditional write matched zero rows) is passed straight through.
+ *
+ * Ticket #15869: los perfiles de canal ya no escriben ni reemplazan
+ * `Contact.avatar`, así que desapareció la compensación de objetos en storage.
  */
 const applyProfile = async (
   input: ApplyContactProfileInput,
@@ -244,20 +213,6 @@ const applyProfile = async (
 ): Promise<ContactModel | undefined> => {
   const { workspaceId, contactId, accessScope, update } = input
 
-  // `getProfile` uploads the fetched picture to a fresh `avatars/<id>` object
-  // on every run, so capture the current avatar first and delete it once the
-  // new one is persisted — otherwise repeated syncs orphan storage objects.
-  const previousAvatar =
-    update.avatar === undefined
-      ? undefined
-      : (
-          await contactService.findById({
-            workspaceId,
-            id: contactId,
-            accessScope,
-          })
-        )?.avatar
-
   const updated = await write(
     { workspaceId, id: contactId, accessScope },
     update,
@@ -265,21 +220,6 @@ const applyProfile = async (
 
   if (!updated) {
     return
-  }
-
-  if (
-    previousAvatar &&
-    previousAvatar !== update.avatar &&
-    isManagedAvatarObject(previousAvatar)
-  ) {
-    try {
-      await uploader.deleteObject(previousAvatar)
-    } catch (error) {
-      logger.warn(
-        { error, path: previousAvatar },
-        "applyProfile: failed to delete superseded avatar",
-      )
-    }
   }
 
   return updated
@@ -367,17 +307,16 @@ const refresh = async (
 
   const update = buildContactProfileUpdate(profile)
   if (!hasProfileName(update)) {
-    // A nameless write would leave the contact eligible forever and
-    // re-upload an avatar on every attempt — discard everything instead.
-    await discardUploadedAvatar(update.avatar)
+    // A nameless write would leave the contact eligible forever and re-fetch
+    // the profile on every attempt — discard everything instead.
     await startCooldownIfApplicable(source, contactInbox.id)
     return { status: "unavailable" }
   }
 
   // Only `channelApi` refreshes get the creation-path locale/timezone
-  // normalization and language derivation — `payload` stays name+avatar
-  // only (its raw values are exactly what this normalization protects
-  // against clobbering).
+  // normalization and language derivation — `payload` stays name-only (its
+  // raw values are exactly what this normalization protects against
+  // clobbering).
   const { update: finalizedUpdate, language: finalizedLanguage } =
     source === "channelApi"
       ? normalizeChannelApiProfile(profile, update)
@@ -397,7 +336,6 @@ const refresh = async (
     })
     if (!updatedContact) {
       // Raced, not failed — no cooldown.
-      await discardUploadedAvatar(finalizedUpdate.avatar)
       return { status: "skipped", reason: "profileComplete" }
     }
     await writeContactInboxLanguageIfEmpty({
@@ -407,7 +345,6 @@ const refresh = async (
     })
     return { status: "updated", contact: updatedContact }
   } catch (error) {
-    await discardUploadedAvatar(finalizedUpdate.avatar)
     await recordProfileRefreshFailure({
       channel: contactInbox.channel,
       workspaceId,

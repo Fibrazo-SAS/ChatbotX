@@ -75,7 +75,6 @@ vi.mock("@chatbotx.io/worker-config", () => ({
     coexistWhatsappBuffer: "coexistWhatsappBuffer",
     coexistWhatsappFlush: "coexistWhatsappFlush",
     coexistMessengerSync: "coexistMessengerSync",
-    updateContactAvatar: "updateContactAvatar",
     coexistAttachmentDownload: "coexistAttachmentDownload",
   },
   integrationQueue: {

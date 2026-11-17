@@ -29,7 +29,6 @@ import { coexistWhatsappBuffer } from "./handlers/coexist/whatsapp-buffer"
 import { coexistWhatsappFlush } from "./handlers/coexist/whatsapp-flush"
 import { processCommentAutomation } from "./handlers/comment-automation"
 import { processCommentAIReply } from "./handlers/comment-automation/ai-reply"
-import { updateContactAvatar } from "./handlers/contact/update-avatar"
 import { agentMarkAsRead, contactMarkAsRead } from "./handlers/conversation"
 import {
   runFlowNode,
@@ -292,10 +291,6 @@ async function startIntegrationWorker() {
               }
               case IntegrationJobAction.sendMetaCapiEvent: {
                 await handleSendMetaCapiEvent(job.data.data)
-                return
-              }
-              case IntegrationJobAction.updateContactAvatar: {
-                await updateContactAvatar(job.data.data)
                 return
               }
               case IntegrationJobAction.processCommentAutomation: {

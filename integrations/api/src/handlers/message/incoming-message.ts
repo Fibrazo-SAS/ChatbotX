@@ -22,7 +22,6 @@ export const incomingApiMessageSchema = z.object({
     lastName: z.string().optional(),
     email: z.email().optional(),
     phoneNumber: z.string().optional(),
-    avatar: z.url().optional(),
     locale: z.string().optional(),
   }),
   message: z.object({
@@ -62,7 +61,6 @@ export const receiveMessage = ({
     lastName: validated.contact.lastName,
     email: validated.contact.email,
     phoneNumber: validated.contact.phoneNumber,
-    avatar: validated.contact.avatar,
     locale: validated.contact.locale,
   }
 

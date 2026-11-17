@@ -179,9 +179,6 @@ vi.mock("../src/integration/handlers/comment-automation", () => ({
 vi.mock("../src/integration/handlers/comment-automation/ai-reply", () => ({
   processCommentAIReply: vi.fn(),
 }))
-vi.mock("../src/integration/handlers/contact/update-avatar", () => ({
-  updateContactAvatar: vi.fn(),
-}))
 vi.mock("../src/integration/handlers/conversation", () => ({
   agentMarkAsRead: vi.fn(),
   contactMarkAsRead: vi.fn(),

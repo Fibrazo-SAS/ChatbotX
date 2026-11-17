@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 // packages/business/src/contact/profile-refresh — channel-agnostic module
 // that decides whether a contact's profile name is missing, whether a
 // channel may supply one, maps a fetched profile onto contact columns, rate
-// limits channel-API attempts, applies the write with avatar compensation,
-// and records non-fatal errors. See
+// limits channel-API attempts, applies the write, and records non-fatal
+// errors. See
 // .superpowers/sdd/2026-08-31-messenger-ctm-profile-backfill/task-1-brief.md
 // ---------------------------------------------------------------------------
 
@@ -207,7 +207,6 @@ describe("buildContactProfileUpdate", () => {
       sourceId: "psid-1",
       firstName: "Jane",
       lastName: "Doe",
-      avatar: "public/space/ws-1/avatars/abc",
       locale: "en_US",
       timezone: "+07:00",
       gender: "female",
@@ -216,7 +215,6 @@ describe("buildContactProfileUpdate", () => {
     expect(update).toEqual({
       firstName: "Jane",
       lastName: "Doe",
-      avatar: "public/space/ws-1/avatars/abc",
       locale: "en_US",
       timezone: "+07:00",
       gender: "female",
@@ -244,7 +242,6 @@ describe("buildContactProfileUpdate", () => {
     const allowedKeys = [
       "firstName",
       "lastName",
-      "avatar",
       "locale",
       "timezone",
       "gender",
@@ -499,10 +496,9 @@ describe("contactProfileRefreshService.refresh", () => {
     expect(updateIfProfileNameEmptyMock).not.toHaveBeenCalled()
   })
 
-  test("applyContactProfile throws → failed, cooldown started, new upload deleted (best-effort)", async () => {
+  test("applyContactProfile throws → failed, cooldown started, no rejection", async () => {
     const fetchProfile = vi.fn(async () => ({
       firstName: "Jane",
-      avatar: "public/space/ws-1/avatars/new",
     }))
     updateIfProfileNameEmptyMock.mockRejectedValueOnce(new Error("db down"))
 
@@ -511,27 +507,9 @@ describe("contactProfileRefreshService.refresh", () => {
     )
 
     expect(result).toEqual({ status: "failed" })
-    expect(deleteObjectMock).toHaveBeenCalledWith(
-      "public/space/ws-1/avatars/new",
-    )
+    expect(deleteObjectMock).not.toHaveBeenCalled()
     expect(setNumberMock).toHaveBeenCalled()
     expect(logProviderErrorForChannelMock).toHaveBeenCalled()
-  })
-
-  test("uploader.deleteObject throws after a write failure → logged, result unchanged", async () => {
-    const fetchProfile = vi.fn(async () => ({
-      firstName: "Jane",
-      avatar: "public/space/ws-1/avatars/new",
-    }))
-    updateIfProfileNameEmptyMock.mockRejectedValueOnce(new Error("db down"))
-    deleteObjectMock.mockRejectedValueOnce(new Error("s3 down"))
-
-    const result = await contactProfileRefreshService.refresh(
-      refreshInput({ fetchProfile }),
-    )
-
-    expect(result).toEqual({ status: "failed" })
-    expect(warnMock).toHaveBeenCalled()
   })
 
   test("Error-Log write throws after a channel error → still failed, no rejection", async () => {
@@ -546,9 +524,8 @@ describe("contactProfileRefreshService.refresh", () => {
     expect(warnMock).toHaveBeenCalled()
   })
 
-  test("fetch returns avatar/locale but no name → unavailable, no update, managed avatar deleted, cooldown started", async () => {
+  test("fetch returns locale but no name → unavailable, no update, cooldown started", async () => {
     const fetchProfile = vi.fn(async () => ({
-      avatar: "public/space/ws-1/avatars/orphan",
       locale: "en_US",
     }))
 
@@ -558,34 +535,8 @@ describe("contactProfileRefreshService.refresh", () => {
 
     expect(result).toEqual({ status: "unavailable" })
     expect(updateIfProfileNameEmptyMock).not.toHaveBeenCalled()
-    expect(deleteObjectMock).toHaveBeenCalledWith(
-      "public/space/ws-1/avatars/orphan",
-    )
+    expect(deleteObjectMock).not.toHaveBeenCalled()
     expect(setNumberMock).toHaveBeenCalled()
-  })
-
-  test("no usable name and an external (unmanaged) avatar → left untouched", async () => {
-    const fetchProfile = vi.fn(async () => ({
-      avatar: "https://cdn.example.com/pic.jpg",
-    }))
-
-    const result = await contactProfileRefreshService.refresh(
-      refreshInput({ fetchProfile }),
-    )
-
-    expect(result).toEqual({ status: "unavailable" })
-    expect(deleteObjectMock).not.toHaveBeenCalled()
-  })
-
-  test("no usable name and no avatar at all → nothing to delete", async () => {
-    const fetchProfile = vi.fn(async () => ({ locale: "en_US" }))
-
-    const result = await contactProfileRefreshService.refresh(
-      refreshInput({ fetchProfile }),
-    )
-
-    expect(result).toEqual({ status: "unavailable" })
-    expect(deleteObjectMock).not.toHaveBeenCalled()
   })
 
   test("happy path → updated, contactService.updateIfProfileNameEmpty called once with mapped data, no cooldown started", async () => {
@@ -617,7 +568,7 @@ describe("contactProfileRefreshService.refresh", () => {
     )
   })
 
-  test("name filled between fetch and write → skipped/profileComplete, no update, uploaded avatar discarded, no cooldown", async () => {
+  test("name filled between fetch and write → skipped/profileComplete, no update, no cooldown", async () => {
     // findByIdOrFailMock (top-of-function eligibility read) still sees the
     // nameless contact from `beforeEach`. The ATOMIC conditional write
     // (`contactService.updateIfProfileNameEmpty`) is what actually closes
@@ -630,7 +581,6 @@ describe("contactProfileRefreshService.refresh", () => {
     updateIfProfileNameEmptyMock.mockResolvedValueOnce(undefined)
     const fetchProfile = vi.fn(async () => ({
       firstName: "Jane",
-      avatar: "public/space/ws-1/avatars/new",
     }))
 
     const result = await contactProfileRefreshService.refresh(
@@ -639,9 +589,7 @@ describe("contactProfileRefreshService.refresh", () => {
 
     expect(result).toEqual({ status: "skipped", reason: "profileComplete" })
     expect(updateIfProfileNameEmptyMock).toHaveBeenCalledTimes(1)
-    expect(deleteObjectMock).toHaveBeenCalledWith(
-      "public/space/ws-1/avatars/new",
-    )
+    expect(deleteObjectMock).not.toHaveBeenCalled()
     expect(setNumberMock).not.toHaveBeenCalled()
   })
 })
@@ -1028,106 +976,31 @@ describe("contactProfileRefreshService.refresh — ContactInbox.language write",
 // ─── service.ts: applyContactProfile ────────────────────────────────────
 
 describe("applyContactProfile", () => {
-  test("deletes the superseded managed avatar after the write", async () => {
-    findByIdMock.mockResolvedValueOnce({
-      avatar: "public/space/ws-1/avatars/old",
-    })
-
-    await applyContactProfile({
-      workspaceId: "ws-1",
-      contactId: "contact-1",
-      update: { avatar: "public/space/ws-1/avatars/new" },
-    })
-
-    expect(updateMock).toHaveBeenCalledTimes(1)
-    expect(deleteObjectMock).toHaveBeenCalledWith(
-      "public/space/ws-1/avatars/old",
-    )
-  })
-
-  test("leaves an external (unmanaged) avatar untouched", async () => {
-    findByIdMock.mockResolvedValueOnce({
-      avatar: "https://cdn.example.com/pic.jpg",
-    })
-
-    await applyContactProfile({
-      workspaceId: "ws-1",
-      contactId: "contact-1",
-      update: { avatar: "public/space/ws-1/avatars/new" },
-    })
-
-    expect(deleteObjectMock).not.toHaveBeenCalled()
-  })
-
-  test("no avatar in the update → previous avatar is never looked up or deleted", async () => {
+  test("writes the profile and never touches storage", async () => {
     await applyContactProfile({
       workspaceId: "ws-1",
       contactId: "contact-1",
       update: { firstName: "Jane" },
     })
 
+    expect(updateMock).toHaveBeenCalledWith(
+      { workspaceId: "ws-1", id: "contact-1", accessScope: undefined },
+      { firstName: "Jane" },
+    )
     expect(findByIdMock).not.toHaveBeenCalled()
     expect(deleteObjectMock).not.toHaveBeenCalled()
   })
 
-  test("unchanged avatar path → not deleted", async () => {
-    findByIdMock.mockResolvedValueOnce({
-      avatar: "public/space/ws-1/avatars/same",
-    })
-
-    await applyContactProfile({
-      workspaceId: "ws-1",
-      contactId: "contact-1",
-      update: { avatar: "public/space/ws-1/avatars/same" },
-    })
-
-    expect(deleteObjectMock).not.toHaveBeenCalled()
-  })
-
-  test("no previous avatar → nothing to delete", async () => {
-    findByIdMock.mockResolvedValueOnce(undefined)
-
-    await applyContactProfile({
-      workspaceId: "ws-1",
-      contactId: "contact-1",
-      update: { avatar: "public/space/ws-1/avatars/new" },
-    })
-
-    expect(deleteObjectMock).not.toHaveBeenCalled()
-  })
-
-  test("uploader.deleteObject failure is swallowed and does not throw", async () => {
-    findByIdMock.mockResolvedValueOnce({
-      avatar: "public/space/ws-1/avatars/old",
-    })
-    deleteObjectMock.mockRejectedValueOnce(new Error("s3 down"))
-
-    await expect(
-      applyContactProfile({
-        workspaceId: "ws-1",
-        contactId: "contact-1",
-        update: { avatar: "public/space/ws-1/avatars/new" },
-      }),
-    ).resolves.toBeDefined()
-    expect(warnMock).toHaveBeenCalled()
-  })
-
-  test("forwards accessScope to findById and update", async () => {
+  test("forwards accessScope to update", async () => {
     const accessScope = { restrictToAssignedUserId: "user-1" }
-    findByIdMock.mockResolvedValueOnce({
-      avatar: "public/space/ws-1/avatars/old",
-    })
 
     await applyContactProfile({
       workspaceId: "ws-1",
       contactId: "contact-1",
       accessScope,
-      update: { avatar: "public/space/ws-1/avatars/new" },
+      update: { firstName: "Jane" },
     })
 
-    expect(findByIdMock).toHaveBeenCalledWith(
-      expect.objectContaining({ accessScope }),
-    )
     expect(updateMock).toHaveBeenCalledWith(
       expect.objectContaining({ accessScope }),
       expect.anything(),

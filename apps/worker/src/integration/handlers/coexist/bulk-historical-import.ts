@@ -537,8 +537,8 @@ export type BulkImportHistoricalResult = {
  * the existing links without creating duplicates.
  *
  * Returns one `ContactImportLink` per dedup'd sourceId (existing + newly
- * created). Callers use this map to dispatch downstream avatar / message
- * fetches without an additional DB lookup.
+ * created). Callers use this map to dispatch downstream message fetches
+ * without an additional DB lookup.
  */
 type ContactInboxIdentityRow = {
   id: string
@@ -634,7 +634,6 @@ export const bulkImportContacts = async (props: {
       firstName: existing.firstName ?? entry.firstName,
       lastName: existing.lastName ?? entry.lastName,
       email: existing.email ?? entry.email,
-      avatar: existing.avatar ?? entry.avatar,
       gender: existing.gender ?? entry.gender,
       sourceUserId: existing.sourceUserId ?? entry.sourceUserId,
       sourceUsername: existing.sourceUsername ?? entry.sourceUsername,
@@ -782,7 +781,6 @@ export const bulkImportContacts = async (props: {
         lastName: entry.lastName,
         email: entry.email,
         phoneNumber: entry.phoneNumber,
-        avatar: entry.avatar,
       }))
 
       await tx.insert(contactModel).values(contactRows)
