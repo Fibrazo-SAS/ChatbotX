@@ -157,9 +157,9 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
           </p>
         </div>
         <Button
+          className="shrink-0"
           disabled={view.type !== "list"}
           onClick={() => setView({ type: "create" })}
-          className="shrink-0"
           type="button"
         >
           <Plus />
@@ -184,7 +184,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
         </div>
         <fieldset
           aria-label={t("quickReplies.scopeFilter")}
-          className="flex max-w-full min-w-0 flex-wrap rounded-lg border-0 bg-muted p-1"
+          className="flex min-w-0 max-w-full flex-wrap rounded-lg border-0 bg-muted p-1"
         >
           {(
             [
@@ -300,7 +300,8 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                         >
                           {reply.scope === "team" ? (
                             <UsersRound aria-hidden="true" className="size-3" />
-                          ) : reply.scope === "mine" ? (
+                          ) : null}
+                          {reply.scope === "mine" ? (
                             <UserRound aria-hidden="true" className="size-3" />
                           ) : null}
                           {scopeLabelOf(reply)}
@@ -377,10 +378,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                 ) : null}
               </TableBody>
             </Table>
-            <p
-              className="py-5 text-muted-foreground text-xs"
-              role="status"
-            >
+            <p className="py-5 text-muted-foreground text-xs" role="status">
               {t("quickReplies.showingCount", {
                 count: filteredSavedReplies.length,
                 total: savedReplies.length,

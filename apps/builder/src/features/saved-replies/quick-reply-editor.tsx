@@ -425,7 +425,7 @@ const QuickReplyEditor = ({
   return (
     <Form {...form}>
       <form
-        className="space-y-4 border-border border-b border-s-2 border-s-primary bg-primary/5 px-4 py-5 sm:px-6"
+        className="space-y-4 border-border border-s-2 border-s-primary border-b bg-primary/5 px-4 py-5 sm:px-6"
         onSubmit={(event) => {
           event.preventDefault()
           if (!canSave || isUploadingImageRef.current) {
