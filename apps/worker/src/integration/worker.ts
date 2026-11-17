@@ -52,6 +52,7 @@ import {
 import { runRef } from "./handlers/ref"
 import { handleSendSequenceFlow } from "./handlers/sequence-flow"
 import { processStoryReplyAutomation } from "./handlers/story-reply-automation"
+import { refreshSysbrazoIncident } from "./handlers/sysbrazo-incident"
 import { captureTemplateFlowResponse } from "./handlers/template-flow-response"
 import { runWaitResume } from "./handlers/wait-resume"
 import { runIntegrationJobWithWebhookContext } from "./job-context"
@@ -320,6 +321,10 @@ async function startIntegrationWorker() {
               }
               case IntegrationJobAction.createMessage: {
                 // No-op — action type exists in the union but has no enqueuer yet.
+                return
+              }
+              case IntegrationJobAction.sysbrazoIncidentRefresh: {
+                await refreshSysbrazoIncident(job.data.data)
                 return
               }
               default: {
