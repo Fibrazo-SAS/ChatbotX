@@ -1,5 +1,6 @@
 import {
   botFieldService,
+  broadcastToWorkspaceParty,
   contactCustomFieldService,
   customFieldService,
   externalRequestService,
@@ -28,6 +29,7 @@ import {
   type GetDataFromJsonStepSchema,
   parseFieldReference,
 } from "@chatbotx.io/flow-config"
+import { RealtimeEventType } from "@chatbotx.io/partysocket-config"
 import {
   isTemporalCustomFieldType,
   SourceTimezoneStrategy,
@@ -54,33 +56,56 @@ const SYSBRAZO_LOOKUP_PATH = "/api/botmaker/client/by-document"
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value)
 
-const activateSysbrazoContextFromLookup = async ({
-  conversation,
-  responseBody,
-  url,
-}: {
-  conversation: ExecuteStepProps<ExternalRequestStepSchema>["conversation"]
-  responseBody: string
-  url: string
-}) => {
+type SysbrazoLookupTarget = {
+  attempted: boolean
+  documentId: string | null
+}
+
+const sysbrazoLookupTarget = (url: string): SysbrazoLookupTarget => {
   let requestUrl: URL
   try {
     requestUrl = new URL(url)
   } catch {
-    return
+    return { attempted: false, documentId: null }
   }
 
   if (requestUrl.pathname !== SYSBRAZO_LOOKUP_PATH) {
-    return
+    return { attempted: false, documentId: null }
   }
 
-  const documentId = normalizeSysbrazoDocumentId(
-    requestUrl.searchParams.get("document_id") ?? "",
-  )
-  if (!documentId) {
-    return
-  }
+  const rawDocumentId = requestUrl.searchParams.get("document_id") ?? ""
 
+  return {
+    attempted: rawDocumentId.trim() !== "",
+    documentId: normalizeSysbrazoDocumentId(rawDocumentId),
+  }
+}
+
+const notifySysbrazoContextChange = (
+  conversation: ExecuteStepProps<ExternalRequestStepSchema>["conversation"],
+) => {
+  broadcastToWorkspaceParty(conversation.workspaceId, {
+    eventType: RealtimeEventType.contactCustomFieldChanged,
+    data: { contactId: conversation.contactId, changes: [] },
+  }).catch(() => {
+    logger.warn(
+      { conversationId: conversation.id },
+      "Failed to broadcast Sysbrazo context change",
+    )
+  })
+}
+
+const activateSysbrazoContextFromLookup = async ({
+  conversation,
+  documentId,
+  intentVersion,
+  responseBody,
+}: {
+  conversation: ExecuteStepProps<ExternalRequestStepSchema>["conversation"]
+  documentId: string
+  intentVersion: string
+  responseBody: string
+}) => {
   try {
     const parsed: unknown = JSON.parse(responseBody)
     const client =
@@ -103,9 +128,9 @@ const activateSysbrazoContextFromLookup = async ({
         documentId,
         sysbrazoClientId,
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         logger.warn(
-          { err: error, conversationId: conversation.id },
+          { conversationId: conversation.id },
           "Failed to snapshot Sysbrazo tickets after a successful lookup",
         )
         return {
@@ -118,16 +143,21 @@ const activateSysbrazoContextFromLookup = async ({
         }
       })
 
-    await sysbrazoClientMultimediaService.activateContext({
-      workspaceId: conversation.workspaceId,
-      conversationId: conversation.id,
-      documentId,
-      sysbrazoClientId,
-      ticketSnapshot,
-    })
-  } catch (err) {
+    const context =
+      await sysbrazoClientMultimediaService.completeIdentification({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        intentVersion,
+        documentId,
+        sysbrazoClientId,
+        ticketSnapshot,
+      })
+    if (context) {
+      notifySysbrazoContextChange(conversation)
+    }
+  } catch {
     logger.error(
-      { err, conversationId: conversation.id },
+      { conversationId: conversation.id },
       "Failed to activate Sysbrazo context after a successful lookup",
     )
   }
@@ -576,7 +606,20 @@ export async function externalRequest({
           conversation,
         })
 
+  const lookupTarget = sysbrazoLookupTarget(resolvedStepWithoutBody.url)
+  const documentId = lookupTarget.documentId
   try {
+    // A lookup with an unusable document still replaces the previous identity:
+    // the advisor asked about a different customer, so the old one must go.
+    const intentVersion = lookupTarget.attempted
+      ? await sysbrazoClientMultimediaService.reserveIdentification({
+          workspaceId: conversation.workspaceId,
+          conversationId: conversation.id,
+        })
+      : null
+    if (intentVersion) {
+      notifySysbrazoContextChange(conversation)
+    }
     const result = await externalRequestService.executeAndMap({
       workspaceId: conversation.workspaceId,
       contactId: conversation.contactId,
@@ -597,18 +640,28 @@ export async function externalRequest({
       }
     }
 
-    await activateSysbrazoContextFromLookup({
-      conversation,
-      responseBody: result.responseBody,
-      url: resolvedStepWithoutBody.url,
-    })
+    if (
+      documentId &&
+      intentVersion &&
+      result.statusCode >= 200 &&
+      result.statusCode < 300
+    ) {
+      await activateSysbrazoContextFromLookup({
+        conversation,
+        documentId,
+        intentVersion,
+        responseBody: result.responseBody,
+      })
+    }
 
     return { status: "success", result: null }
   } catch (error) {
     return {
       status: "error",
       errorMessage:
-        error instanceof Error ? error.message : "External request failed",
+        !lookupTarget.attempted && error instanceof Error
+          ? error.message
+          : "External request failed",
       result: null,
     }
   }

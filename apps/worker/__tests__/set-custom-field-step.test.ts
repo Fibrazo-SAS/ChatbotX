@@ -10,20 +10,28 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 // the asserted `TemporalInputParsing.Lenient` is the genuine enum value.
 // ---------------------------------------------------------------------------
 
-const setValueByKey = vi.fn(async () => undefined)
+const setValueByKey = vi.fn(async (): Promise<string | undefined> => undefined)
+const reserveIdentification = vi.fn(async () => "intent-1")
+const completeIdentification = vi.fn(async () => ({ id: "context-1" }))
+const findByDocument = vi.fn(async () => ({
+  found: false,
+  sysbrazoClientId: undefined as string | undefined,
+}))
+const broadcast = vi.fn(async () => undefined)
 
 vi.mock("@chatbotx.io/business", () => ({
   contactCustomFieldService: { setValueByKey },
+  broadcastToWorkspaceParty: broadcast,
   contactService: { delete: vi.fn() },
   SYSBRAZO_DOCUMENT_FIELD_NAME: "document_id",
   normalizeSysbrazoDocumentId: vi.fn((value: string) => value),
   sysbrazoClientLookupService: {
-    findByDocument: vi.fn(),
+    findByDocument,
     getTicketSnapshot: vi.fn(),
   },
   sysbrazoClientMultimediaService: {
-    activateContext: vi.fn(),
-    invalidateContext: vi.fn(),
+    reserveIdentification,
+    completeIdentification,
   },
   tagSyncService: { enqueueAttach: vi.fn(), enqueueDetach: vi.fn() },
 }))
@@ -79,7 +87,7 @@ vi.mock("@chatbotx.io/utils", async (importOriginal) => {
 const loggerError = vi.fn()
 
 vi.mock("../src/lib/logger", () => ({
-  logger: { error: loggerError },
+  logger: { error: loggerError, warn: vi.fn() },
 }))
 
 // ---------------------------------------------------------------------------
@@ -98,7 +106,7 @@ type Step = {
 
 function props(step: Step, workspaceId = "ws-1", contactId = "c-1") {
   return {
-    conversation: { workspaceId, contactId },
+    conversation: { id: "conversation-1", workspaceId, contactId },
     contactInbox: { id: "ci-1" },
     step,
   } as unknown as Parameters<typeof setContactCustomField>[0]
@@ -204,5 +212,35 @@ describe("setContactCustomField", () => {
     expect(setValueByKey).toHaveBeenCalledWith(
       expect.objectContaining({ sourceTimezoneOverride: undefined }),
     )
+  })
+
+  test("reserves before a missing lookup and sends a PII-free refresh", async () => {
+    setValueByKey.mockResolvedValueOnce("document_id")
+    await setContactCustomField(
+      props({ inputFieldId: "document_id", value: "12345678" }),
+    )
+    expect(reserveIdentification).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      conversationId: "conversation-1",
+    })
+    expect(reserveIdentification.mock.invocationCallOrder[0]).toBeLessThan(
+      findByDocument.mock.invocationCallOrder[0],
+    )
+    expect(completeIdentification).not.toHaveBeenCalled()
+    expect(broadcast).toHaveBeenCalledWith("ws-1", {
+      eventType: "contactCustomFieldChanged",
+      data: { contactId: "c-1", changes: [] },
+    })
+  })
+
+  test("leaves the reservation incomplete when the lookup fails", async () => {
+    setValueByKey.mockResolvedValueOnce("document_id")
+    findByDocument.mockRejectedValueOnce(new Error("lookup failed"))
+    await setContactCustomField(
+      props({ inputFieldId: "document_id", value: "12345678" }),
+    )
+    expect(reserveIdentification).toHaveBeenCalledOnce()
+    expect(completeIdentification).not.toHaveBeenCalled()
+    expect(loggerError.mock.calls[0][0]).not.toHaveProperty("err")
   })
 })

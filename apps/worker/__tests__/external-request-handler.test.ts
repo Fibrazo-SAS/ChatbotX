@@ -6,7 +6,9 @@ const numericDocumentId = /^\d{5,20}$/
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   executeAndMap: vi.fn(),
-  activateContext: vi.fn(async () => undefined),
+  reserveIdentification: vi.fn(async () => "intent-1"),
+  completeIdentification: vi.fn(async () => ({ id: "context-1" })),
+  broadcast: vi.fn(async () => undefined),
   getTicketSnapshot: vi.fn(async () => ({
     hasOpenTicket: true,
     hasMassiveIncident: false,
@@ -19,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
+  broadcastToWorkspaceParty: mocks.broadcast,
   externalRequestService: {
     execute: mocks.execute,
     executeAndMap: mocks.executeAndMap,
@@ -29,7 +32,8 @@ vi.mock("@chatbotx.io/business", () => ({
   normalizeSysbrazoDocumentId: (value: string) =>
     numericDocumentId.test(value) ? value : null,
   sysbrazoClientMultimediaService: {
-    activateContext: mocks.activateContext,
+    reserveIdentification: mocks.reserveIdentification,
+    completeIdentification: mocks.completeIdentification,
   },
   sysbrazoClientLookupService: {
     getTicketSnapshot: mocks.getTicketSnapshot,
@@ -201,9 +205,17 @@ describe("externalRequest step handler", () => {
 
     await externalRequest(props)
 
-    expect(mocks.activateContext).toHaveBeenCalledWith({
+    expect(mocks.reserveIdentification).toHaveBeenCalledWith({
       workspaceId: "workspace-1",
       conversationId: "conversation-1",
+    })
+    expect(
+      mocks.reserveIdentification.mock.invocationCallOrder[0],
+    ).toBeLessThan(mocks.executeAndMap.mock.invocationCallOrder[0])
+    expect(mocks.completeIdentification).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      conversationId: "conversation-1",
+      intentVersion: "intent-1",
       documentId: "1045123456",
       sysbrazoClientId: "456",
       ticketSnapshot: {
@@ -233,7 +245,70 @@ describe("externalRequest step handler", () => {
 
     await externalRequest(props)
 
-    expect(mocks.activateContext).not.toHaveBeenCalled()
+    expect(mocks.reserveIdentification).toHaveBeenCalledOnce()
+    expect(mocks.completeIdentification).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "https://sysbrazo.example/api/botmaker/client/by-document/other?document_id=1045123456",
+    "https://sysbrazo.example/api/botmaker/client/by-document",
+    "https://api.example.com/data",
+  ])("does not reserve for an ineligible URL %s", async (url) => {
+    mocks.executeAndMap.mockResolvedValue({
+      statusCode: 200,
+      responseBody: "{}",
+    })
+    const props = createProps()
+    props.step = { ...props.step, url }
+    await externalRequest(props)
+    expect(mocks.reserveIdentification).not.toHaveBeenCalled()
+  })
+
+  test("reserves without completing when the lookup document is invalid", async () => {
+    mocks.executeAndMap.mockResolvedValue({
+      statusCode: 200,
+      responseBody: '{"data":[{"id":456}]}',
+    })
+    const props = createProps()
+    props.step = {
+      ...props.step,
+      url: "https://sysbrazo.example/api/botmaker/client/by-document?document_id=!!!",
+    }
+    await externalRequest(props)
+    expect(mocks.reserveIdentification).toHaveBeenCalledOnce()
+    expect(mocks.completeIdentification).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    302, 404, 500,
+  ])("does not complete a lookup with status %i", async (statusCode) => {
+    mocks.executeAndMap.mockResolvedValue({
+      statusCode,
+      responseBody: '{"data":[{"id":456}]}',
+    })
+    const props = createProps()
+    props.step = {
+      ...props.step,
+      url: "https://sysbrazo.example/api/botmaker/client/by-document?document_id=1045123456",
+    }
+    await externalRequest(props)
+    expect(mocks.reserveIdentification).toHaveBeenCalledOnce()
+    expect(mocks.completeIdentification).not.toHaveBeenCalled()
+  })
+
+  test("signals a reservation without sending document data", async () => {
+    mocks.executeAndMap.mockRejectedValue(new Error("network failure"))
+    const props = createProps()
+    props.step = {
+      ...props.step,
+      url: "https://sysbrazo.example/api/botmaker/client/by-document?document_id=1045123456",
+    }
+    await externalRequest(props)
+    expect(mocks.completeIdentification).not.toHaveBeenCalled()
+    expect(mocks.broadcast).toHaveBeenCalledWith("workspace-1", {
+      eventType: "contactCustomFieldChanged",
+      data: { contactId: "contact-1", changes: [] },
+    })
   })
 
   test("returns an error result when the request throws", async () => {
