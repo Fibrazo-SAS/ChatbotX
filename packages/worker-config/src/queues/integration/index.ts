@@ -61,6 +61,7 @@ export const IntegrationJobAction = {
   sendConversionEvent: "sendConversionEvent",
   sendMetaCapiEvent: "sendMetaCapiEvent",
   syncRetargetAudience: "syncRetargetAudience",
+  sysbrazoIncidentRefresh: "sysbrazoIncidentRefresh",
 } as const
 
 type IntegrationJobActionValue =
@@ -598,6 +599,15 @@ export type IntegrationJobProcessLeadgen = {
   }
 }
 
+export type IntegrationJobSysbrazoIncidentRefresh = {
+  type: typeof IntegrationJobAction.sysbrazoIncidentRefresh
+  data: {
+    affected: boolean
+    source: string
+    sysbrazoClientIds: string[]
+  }
+}
+
 export type IntegrationJobData =
   | IntegrationJobReceiveMessage
   | IntegrationJobReceiveComment
@@ -636,6 +646,7 @@ export type IntegrationJobData =
   | AdsConversionJobEvaluateTemplateSent
   | AdsConversionJobEvaluateConversionTrigger
   | AdsConversionJobSyncRetargetAudience
+  | IntegrationJobSysbrazoIncidentRefresh
 
 export const integrationQueue = isNoRedisEnv()
   ? fakeQueue
