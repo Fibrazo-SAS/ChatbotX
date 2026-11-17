@@ -162,6 +162,24 @@ it; `chat-realtime.tsx` triggers it on `messageCreated`,
 reloaded, so rows never move under the agent. Failures are swallowed and keep
 the previous summary.
 
+## Sysbrazo ticket updates
+
+Sysbrazo pushes `client.incident.detected` / `client.incident.resolved` (batches
+of up to 500 Sysbrazo client ids) to
+`POST /api/internal/sysbrazo/incidents`, authenticated with
+`SYSBRAZO_INCIDENT_WEBHOOK_TOKEN`. The receiver enqueues
+`sysbrazoIncidentRefresh` jobs; the worker re-reads the authoritative snapshot
+per active conversation and writes it only when the context still holds the same
+`identityVersion` and has not expired.
+
+The worker then broadcasts `sysbrazoTicketStatusChanged` with the affected
+conversation and contact ids. `chat-store.refreshSysbrazoTicketStatuses` refetches
+only conversations already loaded, patches their `sysbrazoTicketStatus`, and
+refreshes the summary. With `hasOpenSysbrazoTicket` or
+`hasMassiveSysbrazoIncident` active, rows that stop matching are removed and an
+active conversation is deselected. Rows that start matching appear on the next
+page load — the list is never re-sorted under the agent.
+
 ## Sysbrazo ticket context
 
 The “Known issue” submenu is backed by the existing conversation-scoped

@@ -6510,6 +6510,7 @@
     "openTicket": "Con ticket abierto",
     "massiveIncident": "Incidente masivo",
     "tickets": "Tickets {count}",
+    "ticketStatusUnverified": "Sin verificar",
     "byChannel": "Por canal",
     "byAssignee": "Por agente",
     "byCreatedAt": "Por fecha de ingreso",
