@@ -22,9 +22,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@chatbotx.io/ui/components/ui/popover"
-import EmojiPicker, { type EmojiClickData } from "emoji-picker-react"
+import type { EmojiClickData } from "emoji-picker-react"
 import { CodeXml, Smile } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import EmojiPicker from "@/components/localized-emoji-picker"
 import { usePromptVariableOptions } from "./use-prompt-variable-options"
 
 type TiptapEditorProps = {

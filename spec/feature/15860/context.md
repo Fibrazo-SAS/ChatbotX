@@ -123,13 +123,49 @@ activity heuristic, worker sweep, or backfill is used.
 
 None. Work was done directly in the parent session.
 
+## Feedback round 2026-11-17 (journal 69301)
+
+Applied the eight QA adjustments, using the screenshots attached to the ticket:
+
+1. Country flag and brand channel badge on the avatar (`webchat` → globe).
+2. Light-green background and strong green border for the conversation the
+   agent is inside.
+3. Pending: avatar colour ramp and waiting-time format depend on #15917.
+4. Abbreviated agent name, amber "Sin asignar" when nobody owns it.
+5. Ticket chip next to the agent (`#64933` / `Tickets N`) is a link to the
+   tickets section; with one ticket it points at that row.
+6. Top band per condition (`Ticket abierto #…` blue, `Masivo #…` pink) plus the
+   gray card for a single open ticket; the band number is a link too.
+7. Read conversations render the message icon filled sky blue; unread keeps the
+   gray outline. Read-on-reply is pending #15917.
+8. "Novedad conocida" with two direct options, "Filtrar por" title, and the
+   three new filters: WhatsApp number, bot, and support queue. Selected options
+   use the light-green fill.
+
+New files: `components/localized-emoji-picker.tsx` (localized emoji picker reused
+by the chat composer and both Tiptap editors),
+`contacts/sysbrazo-panel/ticket-anchors.ts` (shared ticket section/row ids), and
+the three in-app tests for the filter menu, the row, and the picker.
+
+`whatsappInboxId` filters `contactInboxes` by channel and inbox id: a
+conversation has no inbox column, so this carries the same precision as the
+existing channel filter.
+
 ## Next Steps / Blockers
 
-1. `conversationUpdated` (archive / follow-up / read status) does not refresh the
-   summary in realtime; those counts update on the next list reload.
-2. Manual QA against the Figma reference (spacing, submenu widths, RTL). The
-   Figma MCP hit its per-seat call limit while reading the file; separator and
-   unchecked-control colors were approximated from adjacent layers.
+1. #15917 (still `New`) owns the waiting-time configuration: avatar colours, its
+   dot, and the `m:ss` / `h:mm:ss` / `d hh:mm:ss` formats, plus the "marcar como
+   leída solo cuando el agente responde" switch. Nothing is hardcoded until it
+   exists.
+2. The snapshot carries open-ticket display ids but not which one is massive and
+   no ticket URLs. Guessing an id for a massive incident with several open
+   tickets, or linking to an external ticket, needs a snapshot column and an
+   approved migration.
+3. `conversationUpdated` (archive / follow-up / read status) still does not
+   refresh the summary in realtime.
+4. Manual QA against the screenshots attached to journal 69301 (spacing, band
+   colours, link target, submenu widths, RTL). No browser-level verification was
+   possible from this session.
 
 ## How to Test
 

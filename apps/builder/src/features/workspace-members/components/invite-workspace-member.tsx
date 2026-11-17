@@ -199,6 +199,14 @@ export function AddWorkspaceMemberForm({
             name="permissions.superAdmin"
             required
           />
+          {/* Respuestas rápidas (#15858): gestionar las de otros usuarios.
+              superAdmin lo implica; el resto lo recibe explícito. */}
+          <SwitchField
+            disabled={isCommunity()}
+            formItemClassName="flex flex-row-reverse items-center justify-end gap-2"
+            label={t("fields.permissions.manageSavedReplies")}
+            name="permissions.manageSavedReplies"
+          />
           <SwitchField
             disabled={isCommunity()}
             formItemClassName="flex flex-row-reverse items-center justify-end gap-2"

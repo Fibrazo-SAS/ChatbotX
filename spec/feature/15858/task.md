@@ -11,6 +11,10 @@ The plan is approved for implementation. Migration application and any live-data
 7. [x] **Owner: parent** — Run the approved lint, typecheck, targeted tests and coverage gate from `plan.md` step 7; document gaps and request approval if a broader change is required.
 8. [x] **Owner: parent** — Update `docs/context/feature/quick-replies.md` and write `spec/feature/15858/context.md` with files, validation and remaining permission follow-up when the iteration closes.
 9. [x] **Owner: feature-integration** — Apply the Redmine journal 69235 refinements to the manager, inline editor, image preview, translated feedback, and history controls; retain the approved scope and sending behavior.
+10. [ ] **Owner: parent** — Verify the 2026-11-17 creator-only deletion follow-up, legacy shortcut matching, rejected-image recovery and counter placement. Formatted-message delivery remains a separate follow-up requiring a plan.
+11. [ ] **Owner: parent** — Approve and implement the formatted delivery follow-up in `plan.md` (WhatsApp markers rendered from `textDocument`), preserving advisor edits and the plain-text path for other channels.
+12. [x] **Owner: parent** — Add the explicit `manageSavedReplies` member permission (superAdmin implies it) so creator-only deletion can extend to shared and legacy replies without exposing personal replies of other users.
+13. [x] **Owner: feature-integration** — Implement formatted delivery from `textDocument` (`packages/business/src/saved-reply/format.ts`) for WhatsApp, keep plain text for other channels, and preserve advisor edits. Manual WhatsApp send remains to be confirmed.
 
 ## Completion criteria
 

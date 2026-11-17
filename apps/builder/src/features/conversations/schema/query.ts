@@ -70,6 +70,8 @@ export const listConversationsRequest = z.object({
   hasOpenSysbrazoTicket: z.boolean().optional(),
   hasMassiveSysbrazoIncident: z.boolean().optional(),
   assigneeId: z.string().nullable().optional(),
+  queueId: zodBigintAsString().nullable().optional(),
+  whatsappInboxId: zodBigintAsString().nullable().optional(),
   createdAtRange: conversationCreatedAtRange.optional(),
   tags: z
     .array(

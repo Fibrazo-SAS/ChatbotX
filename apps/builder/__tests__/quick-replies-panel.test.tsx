@@ -27,7 +27,7 @@ const { getAllSavedReplies, savedReplies } = vi.hoisted(() => ({
     {
       id: "3",
       name: null,
-      shortcut: "old",
+      shortcut: "/old",
       text: "Previous answer",
       scope: null,
       createdById: null,
@@ -178,13 +178,18 @@ describe("QuickRepliesPanel", () => {
       window.HTMLInputElement.prototype,
       "value",
     )?.set
-    for (const query of ["welcome", "hello", "greetings"]) {
+    for (const [query, match] of [
+      ["welcome", "Welcome"],
+      ["hello", "Welcome"],
+      ["greetings", "Welcome"],
+      ["old", "Previous answer"],
+    ] as const) {
       act(() => {
         inputValueSetter?.call(search, query)
         search?.dispatchEvent(new Event("input", { bubbles: true }))
       })
       expect(container.textContent).toContain("1 of 3")
-      expect(container.textContent).toContain("Welcome")
+      expect(container.textContent).toContain(match)
     }
   })
 
@@ -201,6 +206,32 @@ describe("QuickRepliesPanel", () => {
     click(findButton(container, "Stage preview"))
     expect(onStageReply).toHaveBeenCalledWith(savedReplies[0])
     expect(container.textContent).not.toContain("Stage preview")
+  })
+
+  test("only shows delete for replies created by the current user", () => {
+    act(() => root.render(<QuickRepliesPanel />))
+
+    const rows = Array.from(container.querySelectorAll("tbody tr"))
+    expect(
+      rows[0]?.querySelector("button[title='actions.delete']"),
+    ).toBeTruthy()
+    expect(rows[1]?.querySelector("button[title='actions.delete']")).toBeNull()
+    expect(rows[2]?.querySelector("button[title='actions.delete']")).toBeNull()
+  })
+
+  test("manageSavedReplies extends deletion to shared and legacy replies", () => {
+    act(() => root.render(<QuickRepliesPanel canManageSavedReplies />))
+
+    const rows = Array.from(container.querySelectorAll("tbody tr"))
+    expect(
+      rows[0]?.querySelector("button[title='actions.delete']"),
+    ).toBeTruthy()
+    expect(
+      rows[1]?.querySelector("button[title='actions.delete']"),
+    ).toBeTruthy()
+    expect(
+      rows[2]?.querySelector("button[title='actions.delete']"),
+    ).toBeTruthy()
   })
 
   test("disables preview use without a staging callback", () => {

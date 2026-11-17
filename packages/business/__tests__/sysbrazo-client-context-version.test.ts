@@ -152,4 +152,49 @@ describe("Sysbrazo context identity version", () => {
     expect(insert).toHaveBeenCalledOnce()
     expect(mocks.insert).not.toHaveBeenCalled()
   })
+
+  test("invalidates only the verified snapshot of the active conversation identity", async () => {
+    const input = {
+      workspaceId: "1",
+      conversationId: "2",
+      identityVersion: "version-1",
+      now: base.now,
+    }
+
+    expect(await service.invalidateTicketSnapshot(input)).toBe(true)
+    expect(mocks.set).toHaveBeenCalledWith({
+      ticketStatusVerified: false,
+      updatedAt: base.now,
+    })
+    const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
+    expect(query.sql).toContain('"workspaceId"')
+    expect(query.sql).toContain('"conversationId"')
+    expect(query.sql).toContain('"identityVersion"')
+    expect(query.sql).toContain('"expiresAt"')
+    expect(query.sql).toContain('"ticketStatusVerified"')
+    expect(query.params).toEqual([
+      "1",
+      "2",
+      "version-1",
+      base.now.toISOString(),
+      true,
+    ])
+    expect(mocks.invalidate).toHaveBeenCalledWith([
+      "sysbrazo-client-context:1:2",
+    ])
+  })
+
+  test("does not invalidate the cache when the context is expired or replaced", async () => {
+    mocks.updateReturning.mockResolvedValue([])
+
+    expect(
+      await service.invalidateTicketSnapshot({
+        workspaceId: "1",
+        conversationId: "2",
+        identityVersion: "version-1",
+        now: base.now,
+      }),
+    ).toBe(false)
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+  })
 })

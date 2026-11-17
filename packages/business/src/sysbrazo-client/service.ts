@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { botFieldService } from "../bot-field/service"
 import { externalRequestService } from "../external-request/service"
 import { flowVersionService } from "../flow-version/service"
@@ -9,6 +10,8 @@ const SYSBRAZO_TICKETS_PATH = "/api/botmaker/client"
 const SYSBRAZO_BASE_URL_VARIABLE = "SYSBRAZO_CLIENT_API_URL"
 const DOCUMENT_ID_TOKEN_NAME = "document_id"
 const MAX_RESOLUTION_PASSES = 5
+const TICKETS_PER_PAGE = 100
+const MAX_TICKET_PAGES = 100
 const TRAILING_SLASHES_RE = /\/+$/
 const VARIABLE_TOKEN_RE = /\{\{(\w+)\}\}/g
 const RESIDUAL_TOKEN_RE = /\{\{\w+\}\}/
@@ -174,41 +177,29 @@ const getClientId = (responseBody: string): string | null => {
   return id === "" ? null : id
 }
 
-const isVerifiedTicketsResponse = (raw: unknown): boolean => {
-  if (!(isRecord(raw) && Array.isArray(raw.providers))) {
-    return true
-  }
-
-  return raw.providers.every(
-    (provider) => isRecord(provider) && provider.verified === true,
-  )
-}
-
-const snapshotTickets = (
-  responseBody: string,
-): Omit<SysbrazoTicketSnapshot, "ticketStatusCheckedAt"> => {
-  const parsed: unknown = JSON.parse(responseBody)
-  const items =
-    isRecord(parsed) && Array.isArray(parsed.items) ? parsed.items : []
-  const openTickets = items.filter(
-    (ticket) => isRecord(ticket) && ticket.is_open === true,
-  )
-
-  return {
-    hasOpenTicket: openTickets.length > 0,
-    hasMassiveIncident: openTickets.some(
-      (ticket) => ticket.is_massive === true,
-    ),
-    openTicketCount: openTickets.length,
-    openTicketDisplayIds: openTickets.flatMap((ticket) => {
-      const displayId = ticket.display_id
-      return typeof displayId === "string" && displayId.trim() !== ""
-        ? [displayId.trim()]
-        : []
+const ticketPageSchema = z.object({
+  items: z.array(
+    z.object({
+      provider: z.enum(["odoo", "redmine"]),
+      id: z.string(),
+      display_id: z.string().nullable().optional(),
+      is_open: z.boolean(),
+      is_massive: z.boolean(),
     }),
-    ticketStatusVerified: isVerifiedTicketsResponse(parsed),
-  }
-}
+  ),
+  total: z.number().int().nonnegative().nullable().optional(),
+  page: z.number().int().positive().nullable().optional(),
+  per_page: z.number().int().positive().nullable().optional(),
+  providers: z
+    .array(
+      z.object({
+        provider: z.enum(["odoo", "redmine"]),
+        verified: z.boolean(),
+      }),
+    )
+    .nullable()
+    .optional(),
+})
 
 class SysbrazoClientLookupService {
   async getTicketSnapshot(input: {
@@ -249,24 +240,89 @@ class SysbrazoClientLookupService {
         ),
       })),
     )
-    const result = await externalRequestService.execute(
-      {
-        method: "GET",
-        url: `${new URL(lookupUrl).origin}${SYSBRAZO_TICKETS_PATH}/${encodeURIComponent(input.sysbrazoClientId)}/tickets?page=1&per_page=100`,
-        headers,
-      },
-      { workspaceId: input.workspaceId },
-    )
-    if (result.statusCode >= 400) {
-      throw new Error(
-        `Sysbrazo tickets request failed with status ${result.statusCode}`,
-      )
-    }
-
-    return {
-      ...snapshotTickets(result.responseBody),
+    const snapshot: SysbrazoTicketSnapshot = {
+      hasOpenTicket: false,
+      hasMassiveIncident: false,
+      openTicketCount: 0,
+      openTicketDisplayIds: [],
+      ticketStatusVerified: true,
       ticketStatusCheckedAt: new Date(),
     }
+    const seen = new Set<string>()
+    let total: number | undefined
+    let count = 0
+    for (let page = 1; ; page++) {
+      const result = await externalRequestService.execute(
+        {
+          method: "GET",
+          url: `${new URL(lookupUrl).origin}${SYSBRAZO_TICKETS_PATH}/${encodeURIComponent(input.sysbrazoClientId)}/tickets?page=${page}&per_page=${TICKETS_PER_PAGE}`,
+          headers,
+        },
+        { workspaceId: input.workspaceId },
+      )
+      if (result.statusCode >= 400) {
+        throw new Error(
+          `Sysbrazo tickets request failed with status ${result.statusCode}`,
+        )
+      }
+
+      const response = ticketPageSchema.parse(JSON.parse(result.responseBody))
+      if (
+        (response.page != null && response.page !== page) ||
+        (response.per_page != null && response.per_page !== TICKETS_PER_PAGE) ||
+        (response.total != null &&
+          total !== undefined &&
+          response.total !== total)
+      ) {
+        throw new Error("Inconsistent Sysbrazo tickets pagination")
+      }
+      total ??= response.total ?? undefined
+      count += response.items.length
+      if (
+        response.items.length > TICKETS_PER_PAGE ||
+        (total !== undefined &&
+          (count > total ||
+            response.items.length !==
+              Math.min(
+                TICKETS_PER_PAGE,
+                total - (page - 1) * TICKETS_PER_PAGE,
+              )))
+      ) {
+        throw new Error("Incomplete Sysbrazo tickets pagination")
+      }
+
+      snapshot.ticketStatusVerified &&=
+        response.providers?.every((provider) => provider.verified) ?? true
+      for (const ticket of response.items) {
+        const key = JSON.stringify([ticket.provider, ticket.id])
+        if (seen.has(key)) {
+          throw new Error("Duplicate Sysbrazo ticket across pages")
+        }
+        seen.add(key)
+        if (ticket.is_open) {
+          snapshot.hasOpenTicket = true
+          snapshot.openTicketCount++
+          snapshot.hasMassiveIncident ||= ticket.is_massive
+          const displayId = ticket.display_id?.trim()
+          if (displayId) {
+            snapshot.openTicketDisplayIds.push(displayId)
+          }
+        }
+      }
+
+      if (
+        total === undefined
+          ? response.items.length < TICKETS_PER_PAGE
+          : count === total
+      ) {
+        break
+      }
+      if (page === MAX_TICKET_PAGES) {
+        throw new Error("Sysbrazo tickets pagination limit exceeded")
+      }
+    }
+    snapshot.ticketStatusCheckedAt = new Date()
+    return snapshot
   }
 
   async findByDocument(input: {

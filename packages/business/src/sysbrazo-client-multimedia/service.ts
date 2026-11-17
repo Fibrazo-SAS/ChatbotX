@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   type DatabaseClient,
   db,
   desc,
@@ -336,6 +337,7 @@ class SysbrazoClientMultimediaService extends BaseService {
    * refresh their ticket snapshot from the conversation they belong to.
    */
   async listActiveContextsByClientIds(input: {
+    afterId?: string
     at?: Date
     limit?: number
     sysbrazoClientIds: string[]
@@ -373,9 +375,13 @@ class SysbrazoClientMultimediaService extends BaseService {
             conversationSysbrazoClientContextModel.sysbrazoClientId,
             input.sysbrazoClientIds,
           ),
+          input.afterId
+            ? gt(conversationSysbrazoClientContextModel.id, input.afterId)
+            : undefined,
           gt(conversationSysbrazoClientContextModel.expiresAt, at),
         ),
       )
+      .orderBy(asc(conversationSysbrazoClientContextModel.id))
       .limit(input.limit ?? 500)
 
     return await query
@@ -414,6 +420,44 @@ class SysbrazoClientMultimediaService extends BaseService {
             input.identityVersion,
           ),
           gt(conversationSysbrazoClientContextModel.expiresAt, now),
+        ),
+      )
+      .returning({ id: conversationSysbrazoClientContextModel.id })
+
+    if (updated) {
+      await this.invalidateCacheTags(this.contextCacheTags(input))
+    }
+
+    return Boolean(updated)
+  }
+
+  /** Mark the existing ticket snapshot unverified without changing its data. */
+  async invalidateTicketSnapshot(input: {
+    conversationId: string
+    identityVersion: string
+    now?: Date
+    workspaceId: string
+  }): Promise<boolean> {
+    const { now = new Date() } = input
+    const [updated] = await db
+      .update(conversationSysbrazoClientContextModel)
+      .set({ ticketStatusVerified: false, updatedAt: now })
+      .where(
+        and(
+          eq(
+            conversationSysbrazoClientContextModel.workspaceId,
+            input.workspaceId,
+          ),
+          eq(
+            conversationSysbrazoClientContextModel.conversationId,
+            input.conversationId,
+          ),
+          eq(
+            conversationSysbrazoClientContextModel.identityVersion,
+            input.identityVersion,
+          ),
+          gt(conversationSysbrazoClientContextModel.expiresAt, now),
+          eq(conversationSysbrazoClientContextModel.ticketStatusVerified, true),
         ),
       )
       .returning({ id: conversationSysbrazoClientContextModel.id })

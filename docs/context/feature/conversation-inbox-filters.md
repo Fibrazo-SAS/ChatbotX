@@ -54,11 +54,15 @@ input by omitting a dimension:
 
 | Variant | Omits |
 |---|---|
-| `baseWhere` (unfiltered total) | all six ticket filters |
+| `baseWhere` (unfiltered total) | every ticket filter |
 | `filteredWhere` | nothing |
 | `unreadWhere` / `mineWhere` / `unassignedWhere` | nothing (the variant turns its own flag on) |
 | `channelWhere` | the channel criterion |
 | `assigneeWhere` | the assignee criterion |
+
+The WhatsApp-line criterion stays applied in every variant (it narrows the
+result set like the other ticket filters), so the counts describe the line the
+agent is looking at.
 
 Omitting the dimension is what makes a count match the list the user would get
 by selecting that option.
@@ -112,9 +116,11 @@ Both `listConversations` and `findConversation` enrich the resource with
 
 ## UI
 
-`conversation-filter.tsx` renders the six-option menu (Sin leer, Mías, Sin
-asignar, Por canal, Por agente, Por fecha de ingreso) with nested submenus, back
-affordances, live counts, and the green active/open state with a count badge.
+`conversation-filter.tsx` renders the menu in three groups: three direct
+toggles (Sin leer, Mías, Sin asignar), "Novedad conocida" (Con ticket abierto /
+Incidente masivo), and "Filtrar por" (WhatsApp number, channel, bot, support
+queue, assignee, creation date). Nested submenus keep the back affordance, live
+counts, and the green active/open trigger with a count badge.
 
 - Channels use `role="checkbox"` inside a `<fieldset>`; assignee and date use
   `role="radio"` inside `role="radiogroup"`. Direct toggles expose
@@ -240,6 +246,43 @@ chip (`#fff4d6`/`#8a5900`), and the message count (14px icon + 12px medium).
 Removed from the row: the channel text pill (the avatar badge carries it now)
 and the assignee avatar inside the chip (the reference uses a person icon).
 
+## Feedback round 2026-11-17 (journal 69301)
+
+Eight adjustments were requested after QA on `dev-chatbotx`. Items 1, 2, 4, 7
+(icon) and 8 are implemented in the inbox; the rest are tracked below.
+
+**Rows.** Country flag bottom-left and the brand circle channel badge
+bottom-right, both on the avatar; `webchat` renders a globe ("Portal"). The row
+the agent is currently inside uses a light-green background with a strong green
+border. Tickets sit next to the abbreviated agent name: one ticket renders
+`#64933`, several render `Tickets N`. A single open ticket also renders a
+top band (`Ticket abierto #64933`, blue) or, when it is a massive incident, a
+pink `Masivo #64933` band. With several open tickets the band states the
+condition without inventing a number. The message icon is a gray outline while
+unread and sky-blue filled once read.
+
+**Ticket links.** The band number and the ticket chip are real `<a>` elements.
+They select the conversation and hand `ticketsFocus` to the chat store
+(`focusConversationTickets`), which the tickets block consumes: it opens the
+section, scrolls to the ticket row and rings it for ~2 s. With several tickets
+the link targets the section (`#sysbrazo-tickets`) instead of one row. Ids are
+shared through `contacts/sysbrazo-panel/ticket-anchors.ts`. To keep the markup
+valid, the row's primary action is a transparent stretched `<button>` and the
+links sit above it — no interactive element is nested inside another.
+
+**Menu.** "Novedad conocida" is a section with two direct options (descriptions,
+blue and pink counters). "Filtrar por" now holds five entries: WhatsApp number,
+channel, bot, support queue, and assignee, plus the creation date at the end.
+The selected option uses the light-green fill. "Por bot" maps to
+`botEnabled`, "Por cola de atención" to `assignedInboxTeamId`, and "Por número de
+WhatsApp" to `whatsappInboxId`.
+
+**WhatsApp line predicate.** `Conversation` has no inbox column: a contact owns
+the `ContactInbox` rows, and one DM conversation can span the contact's
+channels. The predicate therefore matches `contactInboxes` with both
+`channel: whatsapp` and the selected `inboxId` — the same precision the existing
+channel filter already has, documented rather than silently widened.
+
 ## Known gaps
 
 - **Context freshness.** Ticket status is intentionally a snapshot for the
@@ -260,3 +303,18 @@ and the assignee avatar inside the chip (the reference uses a person icon).
 - Coverage thresholds (`packages/vitest-config/src/node.ts`) still apply to the
   full suites; the full builder suite has three pre-existing
   `broadcasts-calendar` failures unrelated to this feature.
+- **Waiting-time colour and format (#15917).** The avatar colour ramp
+  (gray/green/yellow/red), its matching dot beside the time, and the
+  `m:ss` / `h:mm:ss` / `d hh:mm:ss` formats depend on the per-country
+  inactivity configuration of ticket #15917, which is still `New`. Nothing is
+  hardcoded here; the row keeps the relative date-fns age until that
+  configuration exists.
+- **Read-on-reply (#15917).** "Marcar conversación como leída solo cuando el
+  agente responde" is one of #15917's switches. Until it exists there is no
+  setting to read, so the default behaviour stays: opening a conversation marks
+  it read and the message icon turns sky blue at that moment.
+- **Massive ticket number with several open tickets.** The snapshot stores the
+  display ids of open tickets and the massive flag, but not which open ticket is
+  the massive one, so the band never guesses an id. Storing per-ticket URLs
+  would also allow direct external links; both need a context-snapshot column
+  and a migration.

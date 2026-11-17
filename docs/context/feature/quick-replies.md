@@ -28,8 +28,12 @@ A reply has one of three effective states:
 
 - `packages/business/src/saved-reply/service.ts` — the access boundary.
   `list` filters out another user's private rows; `findVisible` 404s on
-  them; `update` and `delete` additionally scope their WHERE by
+  them; `update` scopes its WHERE by
   `scope IS NULL OR scope = team OR (scope = mine AND createdById = me)`.
+  `delete` is creator-only unless the caller holds the explicit
+  `manageSavedReplies` permission (`superAdmin` implies it), which extends
+  deletion to `scope = team` and legacy rows created by others; personal
+  rows of other users are never visible or deletable, even for superadmins.
   Shortcut uniqueness is normalized (case-insensitive, leading slash and
   spaces stripped) and enforced here plus by a unique index
   (`SavedReply_workspaceId_shortcut_normalized_key`). On a collision with
@@ -54,7 +58,8 @@ A reply has one of three effective states:
 - Image: JPEG or PNG up to 5 MB. Replacing means removing and uploading
   again; there is no direct swap.
 - Formatting is saved as a Tiptap JSON document in `textDocument` and
-  restored on edit. The plain `text` column stays for list/search/send.
+  restored on edit. The plain `text` column stays for list/search and for
+  channels without markers.
 - The message box resizes by dragging its lower-right corner.
 
 ## Chat insertion
@@ -76,9 +81,25 @@ previous mapping. If the 24-hour window is closed, no part is queued and
 the user gets the window-closed notice. A part that fails to enqueue stops
 the rest and reports partial delivery.
 
+Formatting travels with the message. `renderSavedReplyText`
+(`packages/business/src/saved-reply/format.ts`) turns the stored Tiptap
+document into WhatsApp markers (`*bold*`, `_italic_`, `~strike~`,
+```monospace```, `•`/`1.` lists, `>` quotes, `label (url)` links). The send
+action applies it only when the advisor did not rewrite the composer text;
+an edited draft goes out exactly as typed. Other channels keep the plain
+rendering. Literal marker characters get a zero-width space after them so
+`2 * 3` is not read as bold. The image caption stays plain because the
+editor does not format it.
+
+The composer still shows the plain text, so editing stays predictable; the
+formatted version is what the recipient sees on WhatsApp.
+
 ## Known gaps
 
 - Editing permissions for team replies are not differentiated yet.
+- Link marks that Tiptap splits across several inline nodes would repeat the
+  URL once per fragment; real documents group the run, so this is a known
+  edge case, not a blocker.
 - `use-saved-reply-in-chat.tsx` and its confirm dialog remain in the tree
   but are no longer wired; the composer stages instead of confirming.
 

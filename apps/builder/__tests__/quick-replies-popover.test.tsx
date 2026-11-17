@@ -10,6 +10,7 @@ const { getAllSavedReplies, replies } = vi.hoisted(() => ({
     { id: "1", shortcut: "hi", name: "Hello", text: "Welcome" },
     { id: "2", shortcut: "higher", name: "Long greeting", text: "Greetings" },
     { id: "3", shortcut: "otherhi", name: "Hidden", text: "hi there" },
+    { id: "4", shortcut: "/legacy", name: "Legacy", text: "Old" },
   ],
 }))
 
@@ -76,7 +77,7 @@ describe("QuickRepliesPopover", () => {
     )
 
     expect(getAllSavedReplies).toHaveBeenCalled()
-    expect(el.textContent).toContain("2 of 3 replies")
+    expect(el.textContent).toContain("2 of 4 replies")
     expect(el.textContent).not.toContain("Hidden")
     const input = el.querySelector("input")
     act(() => {
@@ -90,6 +91,28 @@ describe("QuickRepliesPopover", () => {
       )
     })
     expect(onSelect).toHaveBeenCalledWith(replies[1])
+  })
+
+  test("matches legacy shortcuts stored with a leading slash", () => {
+    const onSelect = vi.fn()
+    const el = renderComponent(
+      <QuickRepliesPopover
+        inputValue="/LEG"
+        onManage={vi.fn()}
+        onSelect={onSelect}
+      >
+        <input aria-label="Composer" />
+      </QuickRepliesPopover>,
+    )
+
+    expect(el.textContent).toContain("1 of 4 replies")
+    expect(el.textContent).toContain("Legacy")
+    act(() => {
+      el.querySelector("input")?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+    })
+    expect(onSelect).toHaveBeenCalledWith(replies[3])
   })
 
   test("inserts with Tab and displays keyboard help", () => {

@@ -3,6 +3,7 @@
 import {
   contactInboxService,
   conversationService,
+  renderSavedReplyText,
   resolveTenantSettings,
   savedReplyService,
   sysbrazoClientMultimediaService,
@@ -90,12 +91,21 @@ export const createMessageAction = workspaceActionClient
         id: parsedInput.savedReplyId,
         userId: ctx.user.id,
       })
+      // Formatting is applied only when the advisor did not rewrite the text:
+      // an edited draft is sent exactly as typed.
+      const unchanged = parsedInput.text.trim() === savedReply.text.trim()
+      const formattedText = unchanged
+        ? renderSavedReplyText(
+            savedReply.textDocument,
+            selectedInbox.channel === "whatsapp" ? "whatsapp" : "plain",
+          )
+        : null
       return sendSavedReplyParts({
         conversation,
         contactInbox: selectedInbox,
         user: ctx.user,
         imagePath: savedReply.imagePath,
-        text: parsedInput.text,
+        text: formattedText ?? parsedInput.text,
         caption: parsedInput.caption ?? savedReply.secondText ?? "",
       })
     }

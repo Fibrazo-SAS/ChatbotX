@@ -130,3 +130,34 @@ focused quick-replies panel and popover tests passed (10 tests); and
 `pnpm --filter builder build` completed. The build reports existing Edge
 Runtime warnings for `node:crypto` and `node:net` in auth modules, outside the
 saved-replies changes.
+
+## Creator-only deletion follow-up (2026-11-17)
+
+- Redmine journal 69313 limits deletion to the reply's creator. The manager hides
+  deletion for other users and the service checks creator and workspace before
+  deleting.
+- A new granular permission, `manageSavedReplies`, extends deletion to shared
+  (`team`) and legacy replies created by others. It is explicit and optional in
+  the member permissions JSON, so existing rows keep parsing and an absent key
+  denies the action. `superAdmin` implies it through `hasWorkspacePermission`,
+  which leaves room for future roles to receive only this permission.
+- Personal replies of other users are never listed, staged or deleted, with or
+  without the permission.
+- Legacy shortcuts with a stored leading slash match both the chat filter and
+  the manager search. Rejected uploads display an error without blocking a valid
+  text-only reply. The primary character counter appears at the bottom of the
+  editor, retaining the caption counter and both limits.
+- Validation: 32 service tests, 8 panel tests, i18n check and both affected
+  typechecks passed. A real WhatsApp send remains manual.
+
+## Formatted delivery (2026-11-17)
+
+- `renderSavedReplyText` converts the stored Tiptap document into WhatsApp
+  markers (`*bold*`, `_italic_`, `~strike~`, monospace, lists, quotes, links).
+  Applied in the saved-reply branch of `createMessageAction` only when the
+  submitted text still matches the reply's plain text; an edited draft goes out
+  as typed. Other channels keep the plain rendering.
+- Literal marker characters get a zero-width space after them so `2 * 3` is not
+  interpreted as bold. The composer keeps the plain text.
+- Verified with renderer unit tests. A real WhatsApp send still needs manual
+  confirmation before the ticket closes.

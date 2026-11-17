@@ -37,16 +37,22 @@ import { QuickReplyPreviewDialog } from "./quick-reply-preview-dialog"
 import type { SavedReplyResource } from "./schema/resource"
 import { withSlashPrefix } from "./schema/resource"
 
+const LEADING_SLASHES_RE = /^\/+/
+
 type ViewState =
   | { type: "list" }
   | { type: "create" }
   | { type: "edit"; item: SavedReplyResource }
 type ScopeTab = "all" | "mine" | "team"
 type QuickRepliesPanelProps = {
+  canManageSavedReplies?: boolean
   onStageReply?: (reply: SavedReplyResource) => void
 }
 
-const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
+const QuickRepliesPanel = ({
+  canManageSavedReplies = false,
+  onStageReply,
+}: QuickRepliesPanelProps) => {
   const t = useTranslations()
   const workspaceId = useWorkspaceId()
   const { data: session } = authClient.useSession()
@@ -84,7 +90,11 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
     return savedReplies.filter(
       (reply) =>
         (reply.name ?? "").toLowerCase().includes(query) ||
-        (reply.shortcut ?? "").toLowerCase().includes(query) ||
+        (reply.shortcut ?? "")
+          .trim()
+          .replace(LEADING_SLASHES_RE, "")
+          .toLowerCase()
+          .includes(query) ||
         reply.text.toLowerCase().includes(query),
     )
   }, [savedReplies, search])
@@ -119,6 +129,11 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
     }
     return t("quickReplies.legacy")
   }
+  // Creator-only by default; `manageSavedReplies` extends deletion to shared
+  // and legacy replies created by other users. Personal replies stay private.
+  const canDeleteReply = (reply: SavedReplyResource): boolean =>
+    (Boolean(session?.user.id) && reply.createdById === session?.user.id) ||
+    (canManageSavedReplies && reply.scope !== "mine")
 
   const { executeAsync: executeDelete, isPending: isDeleting } = useAction(
     deleteSavedReplyAction.bind(null, workspaceId, deletingReply?.id ?? ""),
@@ -335,18 +350,20 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                           >
                             <Pencil />
                           </Button>
-                          <Button
-                            aria-label={t("actions.delete")}
-                            className="size-8 text-muted-foreground hover:text-destructive"
-                            disabled={view.type !== "list"}
-                            onClick={() => setDeletingReply(reply)}
-                            size="icon"
-                            title={t("actions.delete")}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Trash2 />
-                          </Button>
+                          {canDeleteReply(reply) ? (
+                            <Button
+                              aria-label={t("actions.delete")}
+                              className="size-8 text-muted-foreground hover:text-destructive"
+                              disabled={view.type !== "list"}
+                              onClick={() => setDeletingReply(reply)}
+                              size="icon"
+                              title={t("actions.delete")}
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Trash2 />
+                            </Button>
+                          ) : null}
                         </div>
                       </TableCell>
                     </TableRow>

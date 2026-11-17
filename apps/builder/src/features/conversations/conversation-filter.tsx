@@ -13,12 +13,14 @@ import {
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import type { LucideIcon } from "lucide-react"
 import {
+  BotIcon,
   CalendarDaysIcon,
   CheckIcon,
   ChevronLeftIcon,
   FilterIcon,
   ListFilterIcon,
   MailIcon,
+  MessageCircleIcon,
   MessagesSquareIcon,
   SearchIcon,
   TicketCheckIcon,
@@ -36,7 +38,10 @@ import { useChatStore } from "../chat/store/chat-store-provider"
 import { ContactFilterDialog } from "../contact-filter"
 import { EMAIL_PHONE_RESTRICTED_FILTER_FIELDS } from "../contact-filter/lib/restricted-fields"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
-import { useConfiguredInboxTypeOptions } from "../inboxes/provider/inbox-hook"
+import {
+  useConfiguredInboxTypeOptions,
+  useWhatsappInboxOptions,
+} from "../inboxes/provider/inbox-hook"
 import { useContactAssigneeOptions } from "../users/provider/user-hook"
 import type { ConversationCreatedAtRange } from "./schema/query"
 import { resolveDateFnsLocale } from "./utils/date-fns-locale"
@@ -51,9 +56,11 @@ type FilterMenu =
   | "root"
   | "channels"
   | "assignees"
+  | "bots"
+  | "queues"
+  | "whatsappLines"
   | "dates"
   | "customDate"
-  | "knownIssues"
 
 // Menu surface from the Figma reference (A-02 "Abre los filtros de la bandeja").
 // The menu has no published design tokens, so these are the raw values from
@@ -62,7 +69,7 @@ const MENU_CARD =
   "w-[288px] rounded-xl border border-[#d9e3de] bg-white p-2 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
 const OPTION_ROW =
   "h-11 w-full justify-between rounded-lg px-3 text-start font-medium text-[#09090b] text-sm hover:bg-[#f6f8f7]"
-const OPTION_ROW_SELECTED = "bg-[#f3f7f5] hover:bg-[#f3f7f5]"
+const OPTION_ROW_SELECTED = "bg-[#d1fae5] hover:bg-[#d1fae5]"
 const COUNT_PILL =
   "rounded-[10px] bg-[#f4f4f5] px-2 py-0.5 font-semibold text-[#525259] text-xs"
 const COUNT_PILL_SELECTED = "bg-[#fff4d6] text-[#8a5900]"
@@ -93,6 +100,7 @@ export function ConversationFilter({
   const { control, setValue } = useFormContext<ConversationFilters>()
   const watchedChannel = useWatch({ control, name: "channel" })
   const inboxOptions = useConfiguredInboxTypeOptions()
+  const whatsappInboxOptions = useWhatsappInboxOptions()
   const assigneeOptions = useContactAssigneeOptions({ autoGroup: false })
   const excludedFilterFields = useMemo(
     () =>
@@ -111,6 +119,9 @@ export function ConversationFilter({
     Number(Boolean(filters.hasMassiveSysbrazoIncident)) +
     selectedChannels.length +
     Number(Boolean(filters.assigneeId)) +
+    Number(Boolean(filters.queueId)) +
+    Number(Boolean(filters.whatsappInboxId)) +
+    Number(Boolean(filters.botCategory && filters.botCategory !== "all")) +
     Number(Boolean(filters.createdAtRange))
   const channelCountByValue = new Map(
     conversationSummary?.channels.map((entry) => [entry.channel, entry.count]),
@@ -218,21 +229,67 @@ export function ConversationFilter({
                 }
                 selected={Boolean(filters.unassignedOnly)}
               />
-              <SubmenuButton
+              <div className={SEPARATOR} />
+              <p className="px-3 pt-2 pb-1 font-semibold text-[#63636e] text-xs">
+                {t("knownIssue")}
+              </p>
+              <DirectFilterButton
+                count={conversationSummary?.direct.openSysbrazoTicket ?? 0}
+                description={t("openTicketDescription")}
+                icon={TicketCheckIcon}
+                label={t("openTicket")}
+                onClick={() =>
+                  setValue(
+                    "hasOpenSysbrazoTicket",
+                    !filters.hasOpenSysbrazoTicket,
+                  )
+                }
+                selected={Boolean(filters.hasOpenSysbrazoTicket)}
+                tone="ticket"
+              />
+              <DirectFilterButton
+                count={conversationSummary?.direct.massiveSysbrazoIncident ?? 0}
+                description={t("massiveIncidentDescription")}
                 icon={TriangleAlertIcon}
-                label={t("knownIssue")}
-                onClick={() => setMenu("knownIssues")}
-                selected={Boolean(
-                  filters.hasOpenSysbrazoTicket ||
-                    filters.hasMassiveSysbrazoIncident,
-                )}
+                label={t("massiveIncident")}
+                onClick={() =>
+                  setValue(
+                    "hasMassiveSysbrazoIncident",
+                    !filters.hasMassiveSysbrazoIncident,
+                  )
+                }
+                selected={Boolean(filters.hasMassiveSysbrazoIncident)}
+                tone="massive"
               />
               <div className={SEPARATOR} />
+              <p className="px-3 pt-2 pb-1 font-semibold text-[#63636e] text-xs">
+                {t("filterBy")}
+              </p>
+              <SubmenuButton
+                icon={MessageCircleIcon}
+                label={t("byWhatsappNumber")}
+                onClick={() => setMenu("whatsappLines")}
+                selected={Boolean(filters.whatsappInboxId)}
+              />
               <SubmenuButton
                 icon={MessagesSquareIcon}
                 label={t("byChannel")}
                 onClick={() => setMenu("channels")}
                 selected={selectedChannels.length > 0}
+              />
+              <SubmenuButton
+                icon={BotIcon}
+                label={t("byBot")}
+                onClick={() => setMenu("bots")}
+                selected={Boolean(
+                  filters.botCategory && filters.botCategory !== "all",
+                )}
+              />
+              <SubmenuButton
+                icon={UsersRoundIcon}
+                label={t("byQueue")}
+                onClick={() => setMenu("queues")}
+                selected={Boolean(filters.queueId)}
               />
               <SubmenuButton
                 icon={UsersRoundIcon}
@@ -249,35 +306,62 @@ export function ConversationFilter({
             </div>
           )}
 
-          {menu === "knownIssues" && (
+          {menu === "whatsappLines" && (
             <FilterSubmenu
               onBack={() => setMenu("root")}
-              title={t("knownIssue")}
+              title={t("byWhatsappNumber")}
             >
-              <DirectFilterButton
-                count={conversationSummary?.direct.openSysbrazoTicket ?? 0}
-                icon={TicketCheckIcon}
-                label={t("openTicket")}
-                onClick={() =>
-                  setValue(
-                    "hasOpenSysbrazoTicket",
-                    !filters.hasOpenSysbrazoTicket,
-                  )
-                }
-                selected={Boolean(filters.hasOpenSysbrazoTicket)}
-              />
-              <DirectFilterButton
-                count={conversationSummary?.direct.massiveSysbrazoIncident ?? 0}
-                icon={TriangleAlertIcon}
-                label={t("massiveIncident")}
-                onClick={() =>
-                  setValue(
-                    "hasMassiveSysbrazoIncident",
-                    !filters.hasMassiveSysbrazoIncident,
-                  )
-                }
-                selected={Boolean(filters.hasMassiveSysbrazoIncident)}
-              />
+              {whatsappInboxOptions.length === 0 ? (
+                <p className="px-3 py-2 text-[#63636e] text-xs">
+                  {t("noWhatsappLines")}
+                </p>
+              ) : (
+                <div
+                  aria-label={t("byWhatsappNumber")}
+                  className="flex flex-col"
+                  role="radiogroup"
+                >
+                  {whatsappInboxOptions.map((option) => {
+                    const selected = filters.whatsappInboxId === option.value
+                    return (
+                      <Button
+                        aria-checked={selected}
+                        className={cn(
+                          OPTION_ROW,
+                          selected && OPTION_ROW_SELECTED,
+                        )}
+                        key={option.value}
+                        onClick={() => {
+                          setValue(
+                            "whatsappInboxId",
+                            selected ? undefined : option.value,
+                          )
+                          setMenu("root")
+                        }}
+                        role="radio"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={cn(
+                              RADIO_BASE,
+                              selected
+                                ? "border-[#2a8c65] bg-[#2a8c65]"
+                                : "border-[#a1a1a8] bg-white",
+                            )}
+                          >
+                            {selected && (
+                              <span className="size-1.5 rounded-full bg-white" />
+                            )}
+                          </span>
+                          <span className="truncate">{option.label}</span>
+                        </span>
+                      </Button>
+                    )
+                  })}
+                </div>
+              )}
             </FilterSubmenu>
           )}
 
@@ -399,6 +483,75 @@ export function ConversationFilter({
                     </Button>
                   )
                 })}
+              </div>
+            </FilterSubmenu>
+          )}
+
+          {menu === "bots" && (
+            <FilterSubmenu onBack={() => setMenu("root")} title={t("byBot")}>
+              <div
+                aria-label={t("byBot")}
+                className="flex flex-col"
+                role="radiogroup"
+              >
+                {(["all", "bot", "human"] as const).map((category) => (
+                  <Button
+                    aria-checked={(filters.botCategory ?? "all") === category}
+                    className={cn(
+                      OPTION_ROW,
+                      (filters.botCategory ?? "all") === category &&
+                        OPTION_ROW_SELECTED,
+                    )}
+                    key={category}
+                    onClick={() => {
+                      setValue("botCategory", category)
+                      setMenu("root")
+                    }}
+                    role="radio"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {category === "all" && t("botCategory.all")}
+                    {category === "bot" && t("botCategory.bot")}
+                    {category === "human" && t("botCategory.human")}
+                  </Button>
+                ))}
+              </div>
+            </FilterSubmenu>
+          )}
+
+          {menu === "queues" && (
+            <FilterSubmenu onBack={() => setMenu("root")} title={t("byQueue")}>
+              <div
+                aria-label={t("byQueue")}
+                className="flex flex-col"
+                role="radiogroup"
+              >
+                {assigneeOptions
+                  .filter((option) => option.value.startsWith("t_"))
+                  .map((option) => {
+                    const queueId = option.value.slice(2)
+                    const selected = filters.queueId === queueId
+                    return (
+                      <Button
+                        aria-checked={selected}
+                        className={cn(
+                          OPTION_ROW,
+                          selected && OPTION_ROW_SELECTED,
+                        )}
+                        key={option.value}
+                        onClick={() => {
+                          setValue("queueId", selected ? undefined : queueId)
+                          setMenu("root")
+                        }}
+                        role="radio"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <span className="truncate">{option.label}</span>
+                      </Button>
+                    )
+                  })}
               </div>
             </FilterSubmenu>
           )}
@@ -533,30 +686,55 @@ export function ConversationFilter({
 
 function DirectFilterButton({
   count,
+  description,
   icon: Icon,
   label,
   onClick,
   selected,
+  tone,
 }: {
   count: number
+  description?: string
   icon: LucideIcon
   label: string
   onClick: () => void
   selected: boolean
+  tone?: "ticket" | "massive"
 }) {
   return (
     <Button
       aria-pressed={selected}
-      className={cn(OPTION_ROW, selected && OPTION_ROW_SELECTED)}
+      className={cn(
+        OPTION_ROW,
+        description && "h-auto min-h-14 py-2",
+        selected && OPTION_ROW_SELECTED,
+      )}
       onClick={onClick}
       type="button"
       variant="ghost"
     >
-      <span className="flex items-center gap-3">
-        <Icon className="size-[18px] text-[#525259]" />
-        {label}
+      <span className="flex min-w-0 items-center gap-3">
+        <Icon
+          aria-hidden="true"
+          className="size-[18px] shrink-0 text-[#525259]"
+        />
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          <span>{label}</span>
+          {description && (
+            <span className="whitespace-normal font-normal text-[#63636e] text-xs">
+              {description}
+            </span>
+          )}
+        </span>
       </span>
-      <span className={cn(COUNT_PILL, selected && COUNT_PILL_SELECTED)}>
+      <span
+        className={cn(
+          COUNT_PILL,
+          selected && COUNT_PILL_SELECTED,
+          tone === "ticket" && "bg-[#dce1fa] text-[#3d4c8b]",
+          tone === "massive" && "bg-[#fbd9e1] text-[#a33753]",
+        )}
+      >
         {count}
       </span>
     </Button>

@@ -3,6 +3,7 @@
 import type { WorkspaceMemberPermissions } from "@chatbotx.io/database/partials"
 import { Switch } from "@chatbotx.io/ui/components/ui/switch"
 import { useTranslations } from "next-intl"
+import { useId } from "react"
 import {
   PERMISSION_FIELDS,
   SYSBRAZO_PANEL_PERMISSION_FIELDS,
@@ -27,18 +28,19 @@ type PermissionField =
  */
 export function PermissionsGroups({ permissions, onToggle, disabled }: Props) {
   const t = useTranslations()
+  const id = useId()
   const dim = permissions.superAdmin
 
   const renderSwitch = (field: PermissionField, group: string) => (
     <label
       className="flex items-center gap-2 text-sm"
-      htmlFor={`${group}-${field}`}
+      htmlFor={`${id}-${group}-${field}`}
       key={field}
     >
       <Switch
         checked={Boolean(permissions[field])}
         disabled={disabled}
-        id={`${group}-${field}`}
+        id={`${id}-${group}-${field}`}
         onCheckedChange={(checked) => onToggle(field, checked)}
       />
       <span className={dim ? "opacity-50" : undefined}>
@@ -94,17 +96,20 @@ export function PermissionsGroups({ permissions, onToggle, disabled }: Props) {
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-t pt-2">
+      <label
+        className="flex items-center gap-2 border-t pt-2"
+        htmlFor={`${id}-super-admin`}
+      >
         <Switch
           checked={permissions.superAdmin}
           disabled={disabled}
-          id="permission-super-admin"
+          id={`${id}-super-admin`}
           onCheckedChange={(checked) => onToggle("superAdmin", checked)}
         />
         <span className="font-medium text-sm">
-          {t("fields.permissions.superAdmin")}
+          {t("platformAdmin.users.detail.workspaceSuperAdmin")}
         </span>
-      </div>
+      </label>
     </div>
   )
 }

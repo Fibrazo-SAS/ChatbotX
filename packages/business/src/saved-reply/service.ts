@@ -75,9 +75,17 @@ class SavedReplyService extends BaseService {
   private async resolveTeamAccess(input: {
     workspaceId: string
     userId?: string
-  }): Promise<{ isSuperAdmin: boolean; teamIds: Set<string> }> {
+  }): Promise<{
+    isSuperAdmin: boolean
+    canManageSavedReplies: boolean
+    teamIds: Set<string>
+  }> {
     if (!input.userId) {
-      return { isSuperAdmin: false, teamIds: new Set() }
+      return {
+        isSuperAdmin: false,
+        canManageSavedReplies: false,
+        teamIds: new Set(),
+      }
     }
     const [membership, teamMemberships] = await Promise.all([
       workspaceMemberService.findMembership({
@@ -95,6 +103,9 @@ class SavedReplyService extends BaseService {
       | undefined
     return {
       isSuperAdmin: permissions?.superAdmin === true,
+      canManageSavedReplies:
+        permissions?.superAdmin === true ||
+        permissions?.manageSavedReplies === true,
       teamIds: new Set(teamMemberships.map((row) => row.inboxTeamId)),
     }
   }
@@ -110,9 +121,14 @@ class SavedReplyService extends BaseService {
       if (!input.userId) {
         throw notFoundException("Saved reply not found")
       }
-      const { isSuperAdmin, teamIds } = await this.resolveTeamAccess(input)
+      const { isSuperAdmin, canManageSavedReplies, teamIds } =
+        await this.resolveTeamAccess(input)
       if (
-        !(isSuperAdmin || (row.inboxTeamId && teamIds.has(row.inboxTeamId)))
+        !(
+          isSuperAdmin ||
+          canManageSavedReplies ||
+          (row.inboxTeamId && teamIds.has(row.inboxTeamId))
+        )
       ) {
         throw notFoundException("Saved reply not found")
       }
@@ -143,7 +159,8 @@ class SavedReplyService extends BaseService {
         inboxTeam: { columns: { name: true } },
       },
     })
-    const { isSuperAdmin, teamIds } = await this.resolveTeamAccess(input)
+    const { isSuperAdmin, canManageSavedReplies, teamIds } =
+      await this.resolveTeamAccess(input)
     return rows.filter((row) => {
       if (row.scope === "mine") {
         return row.createdById === input.userId
@@ -151,6 +168,7 @@ class SavedReplyService extends BaseService {
       if (row.scope === "team") {
         return (
           isSuperAdmin ||
+          canManageSavedReplies ||
           Boolean(row.inboxTeamId && teamIds.has(row.inboxTeamId))
         )
       }
@@ -461,6 +479,16 @@ class SavedReplyService extends BaseService {
   }): Promise<void> {
     const savedReply = await this.findVisible(input)
 
+    const isCreator = savedReply.createdById === input.userId
+    let canManageSavedReplies = false
+    if (!isCreator) {
+      const access = await this.resolveTeamAccess(input)
+      canManageSavedReplies = access.canManageSavedReplies
+      if (!canManageSavedReplies) {
+        throw notFoundException("Saved reply not found")
+      }
+    }
+
     await assertDeletable({
       workspaceId: input.workspaceId,
       resourceKind: "savedReply",
@@ -469,7 +497,22 @@ class SavedReplyService extends BaseService {
 
     const [deleted] = await db
       .delete(savedReplyModel)
-      .where(this.editableWhere(input))
+      .where(
+        canManageSavedReplies
+          ? and(
+              eq(savedReplyModel.id, input.id),
+              eq(savedReplyModel.workspaceId, input.workspaceId),
+              or(
+                isNull(savedReplyModel.scope),
+                eq(savedReplyModel.scope, "team"),
+              ),
+            )
+          : and(
+              eq(savedReplyModel.id, input.id),
+              eq(savedReplyModel.workspaceId, input.workspaceId),
+              eq(savedReplyModel.createdById, input.userId),
+            ),
+      )
       .returning({ id: savedReplyModel.id })
     if (!deleted) {
       throw notFoundException("Saved reply not found")

@@ -13,6 +13,7 @@ import { logger } from "../../lib/logger"
  * otherwise run for minutes in series and miss the 60-second objective.
  */
 const SNAPSHOT_CONCURRENCY = 10
+const CONTEXT_PAGE_SIZE = 500
 
 type Context = Awaited<
   ReturnType<
@@ -36,16 +37,30 @@ export const refreshSysbrazoIncident = async (
     string,
     { contactIds: Set<string>; conversationIds: Set<string> }
   >()
+  const refreshErrors: unknown[] = []
 
-  // Two conversations of the same client share the same snapshot; one call
-  // covers both.
+  const recordChange = (context: Context) => {
+    const entry = appliedByWorkspace.get(context.workspaceId) ?? {
+      contactIds: new Set<string>(),
+      conversationIds: new Set<string>(),
+    }
+    entry.contactIds.add(context.contactId)
+    entry.conversationIds.add(context.conversationId)
+    appliedByWorkspace.set(context.workspaceId, entry)
+  }
+
+  // Conversations of the same client in the same workspace share a snapshot.
   const snapshots = new Map<
     string,
     ReturnType<typeof sysbrazoClientLookupService.getTicketSnapshot>
   >()
 
   const loadSnapshot = (context: Context) => {
-    const key = `${context.sysbrazoClientId}:${context.documentId}`
+    const key = JSON.stringify([
+      context.workspaceId,
+      context.sysbrazoClientId,
+      context.documentId,
+    ])
     const cached = snapshots.get(key)
     if (cached) {
       return cached
@@ -62,11 +77,24 @@ export const refreshSysbrazoIncident = async (
 
   const contexts: Context[] = []
   for (const sysbrazoClientId of sysbrazoClientIds) {
-    contexts.push(
-      ...(await sysbrazoClientMultimediaService.listActiveContextsByClientIds({
-        sysbrazoClientIds: [sysbrazoClientId],
-      })),
-    )
+    let afterId: string | undefined
+    while (true) {
+      const page =
+        await sysbrazoClientMultimediaService.listActiveContextsByClientIds({
+          sysbrazoClientIds: [sysbrazoClientId],
+          ...(afterId && { afterId }),
+          limit: CONTEXT_PAGE_SIZE,
+        })
+      contexts.push(...page)
+      if (page.length < CONTEXT_PAGE_SIZE) {
+        break
+      }
+      const lastId = page.at(-1)?.id
+      if (!lastId || lastId === afterId) {
+        throw new Error("Sysbrazo context pagination did not advance")
+      }
+      afterId = lastId
+    }
   }
 
   for (let start = 0; start < contexts.length; start += SNAPSHOT_CONCURRENCY) {
@@ -74,8 +102,44 @@ export const refreshSysbrazoIncident = async (
 
     await Promise.all(
       batch.map(async (context) => {
+        let snapshot: Awaited<ReturnType<typeof loadSnapshot>>
         try {
-          const snapshot = await loadSnapshot(context)
+          snapshot = await loadSnapshot(context)
+        } catch (error: unknown) {
+          refreshErrors.push(error)
+          logger.warn(
+            {
+              err: error,
+              conversationId: context.conversationId,
+              source: data.source,
+            },
+            "Failed to refresh Sysbrazo incident snapshot",
+          )
+          try {
+            const changed =
+              await sysbrazoClientMultimediaService.invalidateTicketSnapshot({
+                workspaceId: context.workspaceId,
+                conversationId: context.conversationId,
+                identityVersion: context.identityVersion,
+              })
+            if (changed) {
+              recordChange(context)
+            }
+          } catch (invalidationError: unknown) {
+            logger.warn(
+              {
+                err: invalidationError,
+                conversationId: context.conversationId,
+                source: data.source,
+              },
+              "Failed to invalidate Sysbrazo incident snapshot",
+            )
+            refreshErrors.push(invalidationError)
+          }
+          return
+        }
+
+        try {
           const applied =
             await sysbrazoClientMultimediaService.applyTicketSnapshot({
               workspaceId: context.workspaceId,
@@ -87,15 +151,9 @@ export const refreshSysbrazoIncident = async (
             return
           }
 
-          const entry = appliedByWorkspace.get(context.workspaceId) ?? {
-            contactIds: new Set<string>(),
-            conversationIds: new Set<string>(),
-          }
-          entry.contactIds.add(context.contactId)
-          entry.conversationIds.add(context.conversationId)
-          appliedByWorkspace.set(context.workspaceId, entry)
+          recordChange(context)
         } catch (error: unknown) {
-          // A provider failure must not be stored as "no open tickets".
+          refreshErrors.push(error)
           logger.warn(
             {
               err: error,
@@ -122,5 +180,12 @@ export const refreshSysbrazoIncident = async (
         "Failed to broadcast Sysbrazo incident refresh",
       )
     })
+  }
+
+  if (refreshErrors.length > 0) {
+    throw new AggregateError(
+      refreshErrors,
+      "Failed to refresh Sysbrazo incident snapshots",
+    )
   }
 }

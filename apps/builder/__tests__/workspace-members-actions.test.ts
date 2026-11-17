@@ -156,6 +156,7 @@ const granularPermissions = {
   emailAndPhone: false,
   broadcast: false,
   ecommerce: false,
+  manageSavedReplies: true,
   viewClientNotes: true,
   viewClientMultimedia: true,
   manageClientMultimedia: true,

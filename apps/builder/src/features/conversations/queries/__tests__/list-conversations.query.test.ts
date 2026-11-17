@@ -10,7 +10,7 @@ vi.mock("@chatbotx.io/business/errors", () => ({
   notFoundException: vi.fn(),
 }))
 vi.mock("@chatbotx.io/database/client", () => ({
-  sql: vi.fn(),
+  sql: vi.fn(() => "agent-last-read-sql"),
 }))
 vi.mock("@chatbotx.io/database/queries", () => ({
   applyContactFilter: vi.fn(() => ({})),
@@ -72,7 +72,8 @@ vi.mock("@/lib/pagination", () => ({
   encodeCursor: vi.fn(),
 }))
 
-const { buildConversationWhere } = await import("../build-conversation-where")
+const { buildConversationFilterSummaryWheres, buildConversationWhere } =
+  await import("../build-conversation-where")
 const { applyContactFilter, buildSmartKeywordWhere } = await import(
   "@chatbotx.io/database/queries"
 )
@@ -161,6 +162,78 @@ describe("buildConversationWhere channel filter", () => {
         },
       ]),
     )
+  })
+
+  test("combines an agent with a separate inbox team queue", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, assigneeId: "u_42", queueId: "99" },
+      null,
+    )
+
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        { assignedUserId: "42" },
+        { assignedInboxTeamId: "99" },
+      ]),
+    )
+  })
+
+  test("counts all conversations separately from the selected queue", () => {
+    const summary = buildConversationFilterSummaryWheres("1", {
+      ...baseInput,
+      queueId: "99",
+    })
+
+    expect(summary.baseWhere.AND).toBeUndefined()
+    expect(summary.filteredWhere.AND).toContainEqual({
+      assignedInboxTeamId: "99",
+    })
+  })
+
+  test("filters by a WhatsApp line without replacing the channel criterion", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, channel: "whatsapp", whatsappInboxId: "10" },
+      null,
+    )
+
+    expect(where.contactInboxes).toEqual({ channel: "whatsapp" })
+    expect(where.AND).toContainEqual({
+      contactInboxes: { channel: "whatsapp", inboxId: "10" },
+    })
+  })
+
+  test("counts every WhatsApp line in the base summary while filtering the result set", () => {
+    const summary = buildConversationFilterSummaryWheres("1", {
+      ...baseInput,
+      whatsappInboxId: "10",
+    })
+
+    expect(summary.baseWhere.AND).toBeUndefined()
+    expect(summary.filteredWhere.AND).toContainEqual({
+      contactInboxes: { channel: "whatsapp", inboxId: "10" },
+    })
+  })
+
+  test("includes never-read conversations with activity without overriding cursor conditions", () => {
+    const cursorDate = new Date("2026-11-12T12:00:00Z")
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, unreadOnly: true },
+      { id: "42", lastActivityAt: cursorDate },
+    )
+
+    expect(where.OR).toBeDefined()
+    expect(where.AND).toContainEqual({
+      OR: [
+        {
+          agentLastReadAt: { isNull: true },
+          lastActivityAt: { isNotNull: true },
+        },
+        { lastActivityAt: { gt: "agent-last-read-sql" } },
+      ],
+    })
   })
 
   test("limits Sysbrazo ticket filters to verified, active conversation contexts", () => {

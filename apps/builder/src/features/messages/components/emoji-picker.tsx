@@ -9,10 +9,13 @@ import { SmileIcon } from "lucide-react"
 import dynamic from "next/dynamic"
 import "./emoji.picker.css"
 
-const BaseEmojiPicker = dynamic(() => import("emoji-picker-react"), {
-  ssr: false,
-  loading: () => <Skeleton className="size-75 rounded-xl bg-default-300" />,
-})
+const BaseEmojiPicker = dynamic(
+  () => import("@/components/localized-emoji-picker"),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="size-75 rounded-xl bg-default-300" />,
+  },
+)
 
 const EmojiPicker = (props: {
   label?: string

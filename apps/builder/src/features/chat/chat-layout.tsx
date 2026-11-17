@@ -35,6 +35,7 @@ import { ChatRealtime } from "./chat-realtime"
 import { useChatStore } from "./store/chat-store-provider"
 
 type ChatLayoutProps = {
+  canManageSavedReplies?: boolean
   canViewEmailAndPhone?: boolean
   workspaceId: string
   layout?: [number, number, number]
@@ -43,6 +44,7 @@ type ChatLayoutProps = {
 export const ChatLayout = (props: ChatLayoutProps) => {
   const t = useTranslations()
   const {
+    canManageSavedReplies = false,
     canViewEmailAndPhone = true,
     workspaceId,
     layout = [25, 50, 25],
@@ -158,6 +160,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
           {activeTab === "quickReplies" ? (
             <div className="min-h-0 flex-1">
               <QuickRepliesPanel
+                canManageSavedReplies={canManageSavedReplies}
                 onStageReply={(reply) => {
                   if (!activeConversationId) {
                     return
