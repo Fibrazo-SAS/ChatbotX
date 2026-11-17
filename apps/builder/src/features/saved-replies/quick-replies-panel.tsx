@@ -16,7 +16,10 @@ import {
   Loader2Icon,
   Pencil,
   Plus,
+  Search,
   Trash2,
+  UserRound,
+  UsersRound,
   Zap,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -144,9 +147,9 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-5 pb-3 sm:px-8 sm:pt-8">
         <div className="min-w-0">
-          <h2 className="font-semibold text-base tracking-tight">
+          <h2 className="font-semibold text-xl tracking-tight">
             {t("quickReplies.title")}
           </h2>
           <p className="text-muted-foreground text-xs">
@@ -156,7 +159,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
         <Button
           disabled={view.type !== "list"}
           onClick={() => setView({ type: "create" })}
-          size="sm"
+          className="shrink-0"
           type="button"
         >
           <Plus />
@@ -164,17 +167,24 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
         </Button>
       </div>
 
-      <div className="border-b p-3">
-        <Input
-          aria-label={t("quickReplies.searchPlaceholder")}
-          disabled={view.type !== "list"}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("quickReplies.searchPlaceholder")}
-          value={search}
-        />
+      <div className="flex flex-wrap items-center gap-4 px-4 pb-5 sm:px-8">
+        <div className="relative w-full sm:w-72 lg:w-90">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label={t("quickReplies.searchPlaceholder")}
+            className="ps-9"
+            disabled={view.type !== "list"}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("quickReplies.searchPlaceholder")}
+            value={search}
+          />
+        </div>
         <fieldset
           aria-label={t("quickReplies.scopeFilter")}
-          className="mt-3 flex w-fit min-w-0 rounded-lg border-0 bg-muted p-1"
+          className="flex max-w-full min-w-0 flex-wrap rounded-lg border-0 bg-muted p-1"
         >
           {(
             [
@@ -197,20 +207,20 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
           ).map(({ key, label, count }) => (
             <Button
               aria-pressed={scopeTab === key}
-              className="h-8 rounded-md px-3 text-xs"
+              className="h-8 rounded-md px-4 text-xs"
               disabled={view.type !== "list"}
               key={key}
               onClick={() => setScopeTab(key)}
               type="button"
-              variant={scopeTab === key ? "secondary" : "ghost"}
+              variant={scopeTab === key ? "outline" : "ghost"}
             >
-              {label} ({count})
+              {label} {count}
             </Button>
           ))}
         </fieldset>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
         {isLoadingSavedReplies && view.type === "list" ? (
           <div className="flex items-center justify-center py-8">
             <Loader2Icon className="animate-spin" />
@@ -221,7 +231,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
           <>
             <Table className="min-w-[44rem]">
               <TableHeader>
-                <TableRow>
+                <TableRow className="border-0 bg-muted/70 hover:bg-muted/70">
                   <TableHead>{t("quickReplies.shortcutColumn")}</TableHead>
                   <TableHead>{t("fields.name.label")}</TableHead>
                   <TableHead>{t("quickReplies.messageColumn")}</TableHead>
@@ -248,24 +258,29 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                   <Fragment key={reply.id}>
                     <TableRow>
                       <TableCell className="whitespace-nowrap">
-                        <span className="inline-block rounded bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                        <span className="inline-block rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
                           {withSlashPrefix(reply.shortcut) ??
                             t("quickReplies.noShortcut")}
                         </span>
                       </TableCell>
-                      <TableCell className="max-w-44 truncate font-medium">
-                        {reply.name?.trim() ||
-                          withSlashPrefix(reply.shortcut) ||
-                          reply.text.slice(0, 40)}
+                      <TableCell className="max-w-44 font-medium">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Zap
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-muted-foreground"
+                          />
+                          <span className="truncate">
+                            {reply.name?.trim() ||
+                              withSlashPrefix(reply.shortcut) ||
+                              reply.text.slice(0, 40)}
+                          </span>
+                        </div>
                       </TableCell>
                       <TableCell className="max-w-96">
                         <div className="flex items-center gap-2">
-                          <Zap
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-primary"
-                            fill="currentColor"
-                          />
-                          <span className="truncate">{reply.text}</span>
+                          <span className="truncate text-muted-foreground text-xs">
+                            {reply.text}
+                          </span>
                           {reply.secondText ? (
                             <span className="ms-1 shrink-0 font-medium text-muted-foreground text-xs">
                               {t("quickReplies.extraText")}
@@ -280,14 +295,22 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="inline-flex rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-xs ${reply.scope === "team" ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "bg-muted text-muted-foreground"}`}
+                        >
+                          {reply.scope === "team" ? (
+                            <UsersRound aria-hidden="true" className="size-3" />
+                          ) : reply.scope === "mine" ? (
+                            <UserRound aria-hidden="true" className="size-3" />
+                          ) : null}
                           {scopeLabelOf(reply)}
                         </span>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1.5">
                           <Button
-                            className="size-8 rounded bg-muted text-foreground hover:bg-accent"
+                            aria-label={t("actions.view")}
+                            className="size-8 text-muted-foreground hover:text-foreground"
                             disabled={view.type !== "list"}
                             onClick={() => setPreviewReply(reply)}
                             size="icon"
@@ -298,7 +321,8 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                             <Eye />
                           </Button>
                           <Button
-                            className="size-8 rounded bg-primary/10 text-primary hover:bg-primary/15"
+                            aria-label={t("actions.edit")}
+                            className="size-8 text-muted-foreground hover:text-foreground"
                             disabled={view.type !== "list"}
                             onClick={() =>
                               setView({ type: "edit", item: reply })
@@ -311,7 +335,8 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
                             <Pencil />
                           </Button>
                           <Button
-                            className="size-8 rounded bg-destructive/10 text-destructive hover:bg-destructive/15"
+                            aria-label={t("actions.delete")}
+                            className="size-8 text-muted-foreground hover:text-destructive"
                             disabled={view.type !== "list"}
                             onClick={() => setDeletingReply(reply)}
                             size="icon"
@@ -353,7 +378,7 @@ const QuickRepliesPanel = ({ onStageReply }: QuickRepliesPanelProps) => {
               </TableBody>
             </Table>
             <p
-              className="px-4 py-3 text-muted-foreground text-xs"
+              className="py-5 text-muted-foreground text-xs"
               role="status"
             >
               {t("quickReplies.showingCount", {

@@ -425,7 +425,7 @@ const QuickReplyEditor = ({
   return (
     <Form {...form}>
       <form
-        className="space-y-3 border-b bg-card p-4"
+        className="space-y-4 border-border border-b border-s-2 border-s-primary bg-primary/5 px-4 py-5 sm:px-6"
         onSubmit={(event) => {
           event.preventDefault()
           if (!canSave || isUploadingImageRef.current) {
@@ -488,7 +488,7 @@ const QuickReplyEditor = ({
                 {t("quickReplies.shortcutUnavailable")}
               </p>
             ) : null}
-            {shortcutInvalid ? (
+            {shortcutInvalid && !duplicateReply ? (
               <p className="text-destructive text-xs">
                 {t("quickReplies.fixShortcut")}
               </p>
@@ -541,7 +541,7 @@ const QuickReplyEditor = ({
           <div
             aria-controls="quick-reply-editor-content"
             aria-label={t("quickReplies.editorToolbarLabel")}
-            className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-2 py-1"
+            className="flex flex-wrap items-center gap-1 border-b bg-background px-2 py-1.5"
             role="toolbar"
           >
             {toolbarButtons.map((button) => (
@@ -710,6 +710,14 @@ const QuickReplyEditor = ({
             editor={tiptapEditor}
             id="quick-reply-editor-content"
           />
+          <div
+            className={cn(
+              "flex justify-end px-3 pb-2 text-xs",
+              textTooLong ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {text.length} / {MAX_TEXT_LENGTH}
+          </div>
           {hasImage && imageUrl ? (
             <div className="relative mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border bg-muted/20">
               <ImageNext
@@ -768,14 +776,6 @@ const QuickReplyEditor = ({
               </div>
             </div>
           ) : null}
-          <div
-            className={cn(
-              "flex justify-end px-3 pb-2 text-xs",
-              textTooLong ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {text.length} / {MAX_TEXT_LENGTH}
-          </div>
         </div>
 
         <DirectUploadButton
@@ -840,16 +840,21 @@ const QuickReplyEditor = ({
           </p>
         ) : null}
 
-        <div className="flex items-center justify-between pt-2">
-          <Button onClick={onCancel} type="button" variant="outline">
-            {t("actions.cancel")}
-          </Button>
-          <Button disabled={!canSave} type="submit">
-            {form.formState.isSubmitting ? (
-              <Loader2Icon className="animate-spin" />
-            ) : null}
-            {t("actions.save")}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <p className="text-muted-foreground text-xs">
+            {shortcutInvalid ? t("quickReplies.fixShortcut") : null}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button onClick={onCancel} type="button" variant="outline">
+              {t("actions.cancel")}
+            </Button>
+            <Button disabled={!canSave} type="submit">
+              {form.formState.isSubmitting ? (
+                <Loader2Icon className="animate-spin" />
+              ) : null}
+              {t("actions.save")}
+            </Button>
+          </div>
         </div>
       </form>
     </Form>
