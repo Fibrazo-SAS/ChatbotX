@@ -10,6 +10,7 @@ The plan is approved for implementation. Migration application and any live-data
 6. [x] **Owner: feature-integration** — Complete WhatsApp image-caption send, formatted text conversion and window guard from `spec.md` (Sending) and `plan.md` step 6. Test exactly two messages, partial failures and unchanged generic media sends.
 7. [x] **Owner: parent** — Run the approved lint, typecheck, targeted tests and coverage gate from `plan.md` step 7; document gaps and request approval if a broader change is required.
 8. [x] **Owner: parent** — Update `docs/context/feature/quick-replies.md` and write `spec/feature/15858/context.md` with files, validation and remaining permission follow-up when the iteration closes.
+9. [x] **Owner: feature-integration** — Apply the Redmine journal 69235 refinements to the manager, inline editor, image preview, translated feedback, and history controls; retain the approved scope and sending behavior.
 
 ## Completion criteria
 

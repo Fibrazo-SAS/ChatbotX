@@ -81,3 +81,20 @@ the rest and reports partial delivery.
 - Editing permissions for team replies are not differentiated yet.
 - `use-saved-reply-in-chat.tsx` and its confirm dialog remain in the tree
   but are no longer wired; the composer stages instead of confirming.
+
+## Redmine feedback refinements (2026-11-13)
+
+- The manager header includes the chat hint, its scope filters use a segmented
+  control, and the list keeps the editor inline under the selected row. New
+  replies open an inline editor above the rows.
+- The manager uses “Alcance” and scope chips, labels the action column, and
+  places its “Mostrando X de Y” count below the table.
+- The editor places name, shortcut, and scope in one row. Its message label is
+  required; the toolbar and message, image, and caption share the resizable
+  message box. The primary character counter sits at the bottom of that box.
+- Image previews use a local object URL until the save action returns the
+  server-resolved download URL, avoiding reliance on the uploader's public URL
+  for the immediate preview. The visible upload action is the toolbar image
+  button; rejected file type/size and save feedback use translated copy.
+- The emoji picker loads Spanish or Portuguese emoji data on demand. Undo and
+  redo are disabled unless the Tiptap history has a matching operation.
