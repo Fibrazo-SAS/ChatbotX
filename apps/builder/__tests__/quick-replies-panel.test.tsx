@@ -144,9 +144,9 @@ describe("QuickRepliesPanel", () => {
   test("searches name, shortcut, and message, and keeps legacy replies in All only", () => {
     act(() => root.render(<QuickRepliesPanel />))
     expect(container.textContent).toContain("quickReplies.subtitle")
-    expect(findButton(container, "quickReplies.all (3)")).toBeTruthy()
-    expect(findButton(container, "quickReplies.mine (1)")).toBeTruthy()
-    expect(findButton(container, "quickReplies.teamFilter (1)")).toBeTruthy()
+    expect(findButton(container, "quickReplies.all 3")).toBeTruthy()
+    expect(findButton(container, "quickReplies.mine 1")).toBeTruthy()
+    expect(findButton(container, "quickReplies.teamFilter 1")).toBeTruthy()
     expect(
       container.querySelector(
         "fieldset[aria-label='quickReplies.scopeFilter']",
@@ -163,11 +163,11 @@ describe("QuickRepliesPanel", () => {
       "3 of 3",
     )
 
-    click(findButton(container, "quickReplies.mine (1)"))
+    click(findButton(container, "quickReplies.mine 1"))
     expect(container.textContent).toContain("Welcome")
     expect(container.textContent).not.toContain("Previous answer")
 
-    click(findButton(container, "quickReplies.all (3)"))
+    click(findButton(container, "quickReplies.all 3"))
     expect(container.textContent).toContain("Previous answer")
     expect(container.textContent).toContain("quickReplies.legacy")
 
@@ -254,7 +254,7 @@ describe("QuickRepliesPanel", () => {
       "input[aria-label='quickReplies.searchPlaceholder']",
     )
     expect(search?.disabled).toBe(true)
-    expect(findButton(container, "quickReplies.mine (1)").disabled).toBe(true)
+    expect(findButton(container, "quickReplies.mine 1").disabled).toBe(true)
     expect(findButton(container, "quickReplies.newReply").disabled).toBe(true)
     expect(editButton.disabled).toBe(true)
     expect(
@@ -263,7 +263,7 @@ describe("QuickRepliesPanel", () => {
 
     click(findButton(container, "Cancel editor"))
     expect(search?.disabled).toBe(false)
-    expect(findButton(container, "quickReplies.mine (1)").disabled).toBe(false)
+    expect(findButton(container, "quickReplies.mine 1").disabled).toBe(false)
     expect(container.textContent).not.toContain("Cancel editor")
   })
 })

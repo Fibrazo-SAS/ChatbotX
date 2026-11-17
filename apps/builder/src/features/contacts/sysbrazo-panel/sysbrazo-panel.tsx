@@ -230,7 +230,6 @@ const SysbrazoPanelContent = ({
   workspaceId,
   contactId,
   conversationId,
-  contactName,
   contextRefreshSignal,
   lastInteractionAt,
 }: SysbrazoPanelProps) => {
@@ -507,14 +506,6 @@ const SysbrazoPanelContent = ({
 
   return (
     <div className="sysbrazo-panel overflow-hidden border-border border-b bg-background">
-      <section className="flex items-center justify-between gap-2 border-border border-b bg-muted/20 px-4 py-2">
-        <span className="text-[11px] text-muted-foreground">
-          {t("identity.conversationContact")}
-        </span>
-        <span className="max-w-[60%] truncate font-medium text-[11px] text-card-foreground">
-          {contactName?.trim() || t("identity.unnamedConversationContact")}
-        </span>
-      </section>
       {contextLookup ? null : (
         <section className="border-border border-b">
           <button

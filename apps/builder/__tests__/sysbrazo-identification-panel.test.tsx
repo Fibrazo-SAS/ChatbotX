@@ -117,11 +117,11 @@ describe("Sysbrazo identification panel", () => {
   test("shows the identified client and hides the identification form", async () => {
     mocks.getClient.mockResolvedValue(active)
     await renderPanel()
-    expect(container.textContent).toContain("identity.conversationContact")
-    expect(container.textContent).toContain("Chat contact")
-    expect(container.textContent).toContain("identity.sysbrazoClient")
-    expect(container.textContent).toContain("Example client")
-    expect(container.textContent).toContain("identity.gaiiaId: 123")
+    expect(container.textContent).not.toContain("identity.conversationContact")
+    expect(container.textContent).not.toContain("Chat contact")
+    expect(container.querySelector("header h1")?.textContent).toBe(
+      "Example client",
+    )
     expect(container.querySelector("form")).toBeNull()
     expect(container.textContent).toContain("Client services")
   })
@@ -132,7 +132,7 @@ describe("Sysbrazo identification panel", () => {
       .mockResolvedValueOnce({ contextStatus: "missing" })
       .mockResolvedValue(active)
     await renderPanel()
-    expect(container.textContent).toContain("Chat contact")
+    expect(container.textContent).not.toContain("Chat contact")
     expect(container.textContent).toContain("identify.gaiiaIdOptional")
     await submitDocument()
     expect(mocks.confirmClient).toHaveBeenCalledWith({
