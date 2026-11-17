@@ -12,6 +12,7 @@ export const RealtimeEventType = {
   notifyExportResult: "notifyExportResult",
   conversationCreated: "conversationCreated",
   conversationUpdated: "conversationUpdated",
+  sysbrazoTicketStatusChanged: "sysbrazoTicketStatusChanged",
 } as const
 
 export type RealtimeEventCreateMessage = {
@@ -129,6 +130,14 @@ export type RealtimeEventConversationUpdated = {
   }
 }
 
+export type RealtimeEventSysbrazoTicketStatusChanged = {
+  eventType: typeof RealtimeEventType.sysbrazoTicketStatusChanged
+  data: {
+    contactIds: string[]
+    conversationIds: string[]
+  }
+}
+
 export type RealtimeEventData =
   | RealtimeEventCreateMessage
   | RealtimeEventMessageDeleted
@@ -142,3 +151,4 @@ export type RealtimeEventData =
   | RealtimeEventNotifyExportResult
   | RealtimeEventConversationCreated
   | RealtimeEventConversationUpdated
+  | RealtimeEventSysbrazoTicketStatusChanged
