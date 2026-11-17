@@ -6,7 +6,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@chatbotx.io/ui/components/ui/accordion"
-import { UserRoundIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { client } from "@/lib/orpc/orpc"
@@ -250,12 +249,13 @@ export const ContactInboxPanel = ({
   }
 
   const lastInteractionAt =
-    activeConversation?.contactInboxes[0]?.lastIncomingMessageAt ?? null
+    activeConversation.contactInboxes[0]?.lastIncomingMessageAt ?? null
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-background">
       <SysbrazoPanel
         contactId={storeContact.id}
+        contactName={storeContact.fullName}
         contextRefreshSignal={
           customFieldChangeSignal?.contactId === storeContact.id
             ? customFieldChangeSignal
@@ -266,30 +266,21 @@ export const ContactInboxPanel = ({
         workspaceId={workspaceId}
       />
 
-      {/* Card "Contacto" (chat) — separada de la card "Cliente de Sysbrazo" */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-black/5 shadow-sm">
-        <div className="flex items-center gap-3 border-border border-b bg-gradient-to-br from-primary/10 via-primary/5 to-transparent px-4 py-4">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-primary/12 text-primary">
-            <UserRoundIcon aria-hidden="true" className="size-4" />
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <span className="font-semibold text-card-foreground text-sm">
-              {t("contacts.panelTitle")}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {storeContact.fullName}
-            </span>
-          </div>
-        </div>
-        <div className="px-4 pb-5">
+      <section className="border-border border-b">
+        <h3 className="border-border border-b px-4 py-3 font-semibold text-card-foreground text-sm">
+          {t("contacts.panelTitle")}
+        </h3>
+        <div className="px-4">
           <ContactDetail
             activeConversationId={activeConversationId}
             contact={contactData}
           />
         </div>
-      </div>
+      </section>
 
-      <ContactNotesManage contactNotes={contactData?.contactNotes ?? []} />
+      <div className="border-border border-b px-4 py-3">
+        <ContactNotesManage contactNotes={contactData?.contactNotes ?? []} />
+      </div>
 
       <Accordion className="w-full">
         {accordionModules.map((module, index) => (
@@ -299,7 +290,7 @@ export const ContactInboxPanel = ({
             value={module.keyName}
           >
             <AccordionTrigger
-              className={`rounded-none p-2 transition-all ${index === 0 ? "border-t" : ""}`}
+              className={`rounded-none px-4 py-3 font-semibold text-card-foreground text-sm transition-all hover:no-underline ${index === 0 ? "border-t" : ""}`}
             >
               <div className="flex items-center gap-2">{module.keyName}</div>
             </AccordionTrigger>

@@ -1,21 +1,12 @@
 "use client"
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@chatbotx.io/ui/components/ui/collapsible"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ExternalLinkIcon,
-  Loader2Icon,
-} from "lucide-react"
+import { CheckIcon, ExternalLinkIcon, Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useRef, useState } from "react"
 import { client } from "@/lib/orpc/orpc"
 import type { SysbrazoTicket } from "../schema/sysbrazo-support"
 import { formatTicketDate, minutesSince } from "./format-support"
+import { PanelSection } from "./panel-section"
 
 /**
  * Bloque "Tickets" del panel (#15466): hasta 3 tickets visibles (abiertos
@@ -41,16 +32,19 @@ const TicketStatusBadge = ({ ticket }: { ticket: SysbrazoTicket }) => {
 
   if (!ticket.is_open) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-semibold text-[10px] text-primary uppercase tracking-wide dark:border-primary/40 dark:bg-primary/10 dark:text-primary">
-        <CheckIcon aria-hidden="true" className="size-3" />
+      <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 font-semibold text-[10.5px] text-primary uppercase tracking-wide">
+        <CheckIcon aria-hidden="true" className="size-3 stroke-[2.5]" />
         {t("tickets.finished")}
       </span>
     )
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-semibold text-[10px] text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200">
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-600" />
+    <span className="inline-flex items-center gap-1.5 font-medium text-[13px] text-amber-700 dark:text-amber-200">
+      <span
+        aria-hidden="true"
+        className="inline-block size-2 rounded-full bg-amber-500"
+      />
       {ticket.status?.trim() || t("tickets.inProgress")}
     </span>
   )
@@ -62,82 +56,97 @@ const TicketRow = ({ ticket }: { ticket: SysbrazoTicket }) => {
 
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="font-normal text-muted-foreground text-xs dark:text-muted-foreground">
-            {t("tickets.numberLabel")}
-          </span>
-          <span className="font-bold text-foreground text-sm dark:text-foreground">
+      <div className="flex flex-wrap items-center gap-2 pe-6">
+        <span className="text-[13px] text-muted-foreground">
+          {t("tickets.numberLabel")}{" "}
+          <strong className="font-semibold text-card-foreground tabular-nums">
             {ticket.display_id ?? ticket.id}
-          </span>
-          <TicketStatusBadge ticket={ticket} />
-        </div>
-        <ExternalLinkIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground/50 dark:text-muted-foreground"
-        />
+          </strong>
+        </span>
+        <TicketStatusBadge ticket={ticket} />
       </div>
 
       {ticket.title?.trim() ? (
-        <h3 className="font-semibold text-[13px] text-foreground leading-snug dark:text-foreground">
+        <p className="mt-1 font-semibold text-[13.5px] text-card-foreground leading-snug">
           {ticket.title.trim()}
-        </h3>
-      ) : null}
-
-      {ticket.team?.trim() ? (
-        <p className="text-muted-foreground text-xs dark:text-muted-foreground">
-          <span className="font-normal text-muted-foreground dark:text-muted-foreground">
-            {t("tickets.teamLabel")}
-          </span>{" "}
-          <span className="font-medium text-foreground dark:text-foreground">
-            {ticket.team.trim()}
-          </span>
         </p>
       ) : null}
 
-      <p className="font-normal text-muted-foreground text-xs dark:text-muted-foreground">
-        {formatTicketDate(ticket.opened_at)}
-        {ticket.city?.trim() ? ` · ${ticket.city.trim()}` : ""}
+      {ticket.team?.trim() ? (
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          {t("tickets.teamLabel")}{" "}
+          <span className="text-card-foreground">{ticket.team.trim()}</span>
+        </p>
+      ) : null}
+
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        {ticket.city?.trim() ? <>{ticket.city.trim()} · </> : null}
+        <span className="tabular-nums">
+          {formatTicketDate(ticket.opened_at)}
+        </span>
         {ticket.is_massive
           ? ` · ${t("tickets.affectedClients", {
               count: ticket.affected_clients ?? 0,
             })}`
           : ` · ${t("tickets.individual")}`}
-        {ticket.is_open && updatedMinutes !== null
-          ? ` · ${t("tickets.updatedAgo", { minutes: updatedMinutes })}`
-          : ""}
       </p>
+
+      {ticket.is_open && updatedMinutes !== null ? (
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          {t("tickets.updatedAgo", { minutes: updatedMinutes })}
+        </p>
+      ) : null}
     </>
   )
 
-  const baseClass = `px-4 py-2.5 transition-colors ${
+  const baseClass = `relative block px-3.5 py-3 transition-colors ${
     ticket.is_open
-      ? "relative border-s-4 border-s-destructive/60 bg-destructive/8 dark:bg-destructive/8"
-      : "bg-card hover:bg-muted/45 dark:bg-card dark:hover:bg-muted"
+      ? "rounded-r-lg border-destructive border-l-[3.5px] bg-destructive/5"
+      : "rounded-lg border border-border bg-card hover:bg-muted/40"
   }`
+
+  const externalIcon = ticket.url ? (
+    <span className="absolute top-3 right-3 text-muted-foreground">
+      <ExternalLinkIcon
+        aria-hidden="true"
+        className="size-4"
+        strokeWidth={1.9}
+      />
+    </span>
+  ) : null
 
   if (ticket.url) {
     return (
       <a
-        className={`${baseClass} block`}
+        className={baseClass}
         href={ticket.url}
         rel="noopener noreferrer"
         target="_blank"
       >
         {content}
+        {externalIcon}
       </a>
     )
   }
 
-  return <div className={baseClass}>{content}</div>
+  return (
+    <div className={baseClass}>
+      {content}
+      {externalIcon}
+    </div>
+  )
 }
 
 export const TicketsBlock = ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
 }: {
   workspaceId: string
   contactId: string
+  conversationId: string
+  expectedIdentityVersion: string
 }) => {
   const t = useTranslations("sysbrazoPanel")
   const [state, setState] = useState<TicketsState>({ status: "loading" })
@@ -161,6 +170,7 @@ export const TicketsBlock = ({
   useEffect(() => {
     const seq = ++requestSeqRef.current
     setState({ status: "loading" })
+    setLoadingMore(false)
     setPage(1)
     setOpen(true)
 
@@ -168,6 +178,8 @@ export const TicketsBlock = ({
       .getSysbrazoTicketsAuthenticatedAPI({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         page: 1,
         perPage: INITIAL_VISIBLE,
       })
@@ -196,22 +208,25 @@ export const TicketsBlock = ({
       // Cambio de contacto: descarta respuestas en vuelo del cliente anterior.
       requestSeqRef.current += 1
     }
-  }, [workspaceId, contactId])
+  }, [workspaceId, contactId, conversationId, expectedIdentityVersion])
 
   const handleLoadMore = async () => {
     if (state.status !== "ok" || loadingMore) {
       return
     }
     setLoadingMore(true)
+    const seq = requestSeqRef.current
     const nextPage = page + 1
     try {
       const res = await client.contactsAPIs.getSysbrazoTicketsAuthenticatedAPI({
         workspaceId,
         contactId,
+        conversationId,
+        expectedIdentityVersion,
         page: nextPage,
         perPage: INITIAL_VISIBLE,
       })
-      if (!res.found) {
+      if (requestSeqRef.current !== seq || !res.found) {
         return
       }
       setState((current) =>
@@ -228,7 +243,9 @@ export const TicketsBlock = ({
       // El resto no pudo cargarse: se mantiene lo ya visible, sin falsear el
       // total (el botón sigue mostrando los restantes).
     } finally {
-      setLoadingMore(false)
+      if (requestSeqRef.current === seq) {
+        setLoadingMore(false)
+      }
     }
   }
 
@@ -236,93 +253,76 @@ export const TicketsBlock = ({
     state.status === "ok" ? Math.max(0, state.total - state.items.length) : 0
 
   return (
-    <Collapsible
-      className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card"
+    <PanelSection
       onOpenChange={handleOpenChange}
       open={open}
+      title={t("tickets.title")}
     >
-      <div className="flex items-center justify-between gap-2 border-border border-b bg-card px-4 py-3 dark:border-border dark:bg-card">
-        <span className="font-bold text-foreground text-sm tracking-wide dark:text-foreground">
-          {t("tickets.title")}
-        </span>
-        <CollapsibleTrigger className="group text-muted-foreground transition-colors hover:text-muted-foreground dark:text-muted-foreground dark:hover:text-foreground">
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-4 transition-transform group-data-[panel-open]:rotate-180"
-          />
-        </CollapsibleTrigger>
-      </div>
+      <div>
+        {state.status === "loading" ? (
+          <p className="flex items-center justify-center gap-1.5 py-3 font-medium text-[12.5px] text-muted-foreground">
+            <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
+            {t("tickets.loading")}
+          </p>
+        ) : null}
 
-      <CollapsibleContent>
-        <div className="border-border border-t dark:border-border">
-          {state.status === "loading" ? (
-            <p className="flex items-center justify-center gap-1.5 px-4 py-4 font-medium text-muted-foreground text-xs dark:text-muted-foreground">
-              <Loader2Icon
-                aria-hidden="true"
-                className="size-3.5 animate-spin"
-              />
-              {t("tickets.loading")}
-            </p>
-          ) : null}
+        {state.status === "unverified" ? (
+          <p className="py-3 text-[12.5px] text-muted-foreground">
+            {t("tickets.notVerified")}
+          </p>
+        ) : null}
 
-          {state.status === "unverified" ? (
-            <p className="px-4 py-4 text-muted-foreground text-xs dark:text-muted-foreground">
-              {t("tickets.notVerified")}
-            </p>
-          ) : null}
+        {state.status === "error" ? (
+          <p className="py-3 text-[12.5px] text-destructive">
+            {t("tickets.error")}
+          </p>
+        ) : null}
 
-          {state.status === "error" ? (
-            <p className="px-4 py-4 text-destructive text-xs dark:text-destructive">
-              {t("tickets.error")}
-            </p>
-          ) : null}
+        {state.status === "notFound" ? (
+          <p className="py-3 text-[12.5px] text-muted-foreground">
+            {t("tickets.notFound")}
+          </p>
+        ) : null}
 
-          {state.status === "notFound" ? (
-            <p className="px-4 py-4 text-muted-foreground text-xs dark:text-muted-foreground">
-              {t("tickets.notFound")}
-            </p>
-          ) : null}
+        {state.status === "ok" && state.items.length === 0 ? (
+          <p className="py-3 text-[12.5px] text-muted-foreground">
+            {t("tickets.empty")}
+          </p>
+        ) : null}
 
-          {state.status === "ok" && state.items.length === 0 ? (
-            <p className="px-4 py-4 text-muted-foreground text-xs dark:text-muted-foreground">
-              {t("tickets.empty")}
-            </p>
-          ) : null}
+        {state.status === "ok" && state.items.length > 0 ? (
+          <>
+            <div className="space-y-2">
+              {state.items.map((ticket) => (
+                <TicketRow
+                  key={`${ticket.provider}-${ticket.id}`}
+                  ticket={ticket}
+                />
+              ))}
+            </div>
 
-          {state.status === "ok" && state.items.length > 0 ? (
-            <>
-              <div className="divide-y divide-border dark:divide-border">
-                {state.items.map((ticket) => (
-                  <TicketRow
-                    key={`${ticket.provider}-${ticket.id}`}
-                    ticket={ticket}
-                  />
-                ))}
+            {remaining > 0 ? (
+              <div className="mt-3 flex justify-center">
+                <button
+                  className="inline-flex w-full items-center justify-center rounded-lg border border-border bg-card px-3.5 py-1.5 font-medium text-[13px] text-card-foreground transition-colors hover:bg-muted/40 disabled:opacity-60"
+                  disabled={loadingMore}
+                  onClick={handleLoadMore}
+                  type="button"
+                >
+                  {loadingMore ? (
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="mx-auto size-3.5 animate-spin"
+                    />
+                  ) : (
+                    t("tickets.seeMore", { count: remaining })
+                  )}
+                </button>
               </div>
-
-              {remaining > 0 ? (
-                <div className="flex justify-center border-border border-t p-3 dark:border-border">
-                  <button
-                    className="w-full rounded-lg border border-border px-3 py-1.5 font-medium text-foreground text-xs transition-colors hover:bg-muted/35 disabled:opacity-60 sm:w-auto dark:border-border dark:text-foreground dark:hover:bg-muted"
-                    disabled={loadingMore}
-                    onClick={handleLoadMore}
-                    type="button"
-                  >
-                    {loadingMore ? (
-                      <Loader2Icon
-                        aria-hidden="true"
-                        className="mx-auto size-3.5 animate-spin"
-                      />
-                    ) : (
-                      t("tickets.seeMore", { count: remaining })
-                    )}
-                  </button>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </PanelSection>
   )
 }

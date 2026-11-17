@@ -11,11 +11,6 @@ import type {
   CustomFieldType,
 } from "@chatbotx.io/database/partials"
 import { channelTypes, customFieldTypes } from "@chatbotx.io/database/partials"
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@chatbotx.io/ui/components/ui/avatar"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import {
   formatCustomFieldValueInTimeZone,
@@ -47,7 +42,6 @@ import { useCustomFieldStore } from "../custom-fields/provider/custom-field-stor
 import { EditContactField } from "./edit-contact-field"
 import type { GetContactResponse } from "./schema/query"
 import type { ContactEditableField } from "./schema/resource"
-import { useAvatarUrl } from "./utils"
 
 // Guards the ad source URL to navigable http(s) so a non-URL / `javascript:`
 // referral value never becomes an anchor href.
@@ -211,7 +205,6 @@ export const ContactDetail = ({
 
   const workspaceId = useWorkspaceId()
   const { conversations } = useChatStore((state) => state)
-  const avatarUrl = useAvatarUrl(contact)
   const [timezone, setTimezone] = useState("UTC")
 
   const [selectedField, setSelectedField] =
@@ -476,17 +469,10 @@ export const ContactDetail = ({
 
   return contact ? (
     <div className="flex flex-col">
-      <div className="my-5 flex justify-center">
-        <Avatar className="size-24">
-          <AvatarImage
-            alt={contact.firstName ?? ""}
-            className="object-cover"
-            src={avatarUrl}
-          />
-          <AvatarFallback>NA</AvatarFallback>
-        </Avatar>
-      </div>
-      <div className="flex flex-col gap-1 font-medium text-[12px] text-gray-600">
+      {/* Sin círculo de imagen/iniciales: el ticket #15869 elimina la imagen
+          del cliente. `pt-10` reproduce el aire que dejaba el bloque de avatar
+          en el diseño de referencia. */}
+      <div className="flex flex-col gap-1 pt-10 font-medium text-[12px] text-gray-600">
         {contactFields.slice(0, visibleFieldsCount).map((editable) => {
           const fieldValue =
             editable.value && editable.value.length > 0 ? (

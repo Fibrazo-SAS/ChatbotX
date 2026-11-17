@@ -1,16 +1,6 @@
 "use client"
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@chatbotx.io/ui/components/ui/collapsible"
-import {
-  ActivityIcon,
-  ArrowRightIcon,
-  ChevronDownIcon,
-  RefreshCwIcon,
-} from "lucide-react"
+import { ActivityIcon, ArrowRightIcon, RefreshCwIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -20,6 +10,7 @@ import { AutodiagnosticDialog } from "./autodiagnostic-dialog"
 import { AutodiagnosticHistoryDialog } from "./autodiagnostic-history-dialog"
 import { DiagnosticStatusPill, sourceLabelKey } from "./diagnostic-labels"
 import { formatDiagnosticDate, isStaleCreatedRun } from "./format-support"
+import { PanelSection } from "./panel-section"
 import { getReasonLabel } from "./sysbrazo-labels"
 
 /**
@@ -67,9 +58,13 @@ const runTitle = (
 export const AutodiagnosticBlock = ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
 }: {
   workspaceId: string
   contactId: string
+  conversationId: string
+  expectedIdentityVersion: string
 }) => {
   const t = useTranslations("sysbrazoPanel")
   const [list, setList] = useState<ListState>({ status: "loading" })
@@ -78,6 +73,7 @@ export const AutodiagnosticBlock = ({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [dialogRunId, setDialogRunId] = useState<number | null>(null)
   const requestSeqRef = useRef(0)
+  const contextSeqRef = useRef(0)
 
   const load = useCallback(async () => {
     const seq = ++requestSeqRef.current
@@ -87,6 +83,8 @@ export const AutodiagnosticBlock = ({
         await client.contactsAPIs.getSysbrazoAutodiagnosticsAuthenticatedAPI({
           workspaceId,
           contactId,
+          conversationId,
+          expectedIdentityVersion,
           page: 1,
           perPage: LIST_SIZE,
         })
@@ -103,13 +101,14 @@ export const AutodiagnosticBlock = ({
         setList({ status: "error" })
       }
     }
-  }, [workspaceId, contactId])
+  }, [workspaceId, contactId, conversationId, expectedIdentityVersion])
 
   useEffect(() => {
     load().catch(() => undefined)
     return () => {
       // Al cambiar de contacto se descarta cualquier respuesta en vuelo.
       requestSeqRef.current += 1
+      contextSeqRef.current += 1
     }
   }, [load])
 
@@ -148,12 +147,18 @@ export const AutodiagnosticBlock = ({
       return
     }
     setStarting(true)
+    const seq = contextSeqRef.current
     try {
       const res =
         await client.contactsAPIs.startSysbrazoAutodiagnosticAuthenticatedAPI({
           workspaceId,
           contactId,
+          conversationId,
+          expectedIdentityVersion,
         })
+      if (contextSeqRef.current !== seq) {
+        return
+      }
       if (res.status === "ok" || res.status === "running") {
         // Un solo refresco: la lista tiene que mostrar el run recién creado.
         load().catch(() => undefined)
@@ -164,11 +169,17 @@ export const AutodiagnosticBlock = ({
         toast.error(res.message ?? t("autodiagnostic.startError"))
       }
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("autodiagnostic.startError"),
-      )
+      if (contextSeqRef.current === seq) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t("autodiagnostic.startError"),
+        )
+      }
     } finally {
-      setStarting(false)
+      if (contextSeqRef.current === seq) {
+        setStarting(false)
+      }
     }
   }
 
@@ -180,7 +191,7 @@ export const AutodiagnosticBlock = ({
   const runButton = (
     <button
       aria-label={t("autodiagnostic.run")}
-      className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground text-xs shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-60"
+      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-medium text-[12.5px] text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 disabled:opacity-60"
       disabled={starting}
       onClick={handleStart}
       type="button"
@@ -192,129 +203,130 @@ export const AutodiagnosticBlock = ({
 
   return (
     <>
-      <Collapsible className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card">
-        <div className="flex items-center justify-between gap-2 border-border border-b bg-card px-4 py-3 dark:border-border dark:bg-card">
-          <span className="truncate font-bold text-foreground text-sm tracking-wide dark:text-foreground">
-            {t("autodiagnostic.title")}
-          </span>
-          <div className="flex shrink-0 items-center gap-2">
-            {list.status !== "notFound" && canRun === true ? runButton : null}
-            <CollapsibleTrigger className="group text-muted-foreground transition-colors hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground">
-              <ChevronDownIcon
+      <PanelSection
+        actions={
+          list.status !== "notFound" && canRun === true ? runButton : null
+        }
+        title={t("autodiagnostic.title")}
+      >
+        <div>
+          {list.status === "loading" ? (
+            <p className="flex items-center justify-center gap-1.5 py-3 font-medium text-[12.5px] text-muted-foreground">
+              <RefreshCwIcon
                 aria-hidden="true"
-                className="size-4 transition-transform duration-200 group-data-[panel-open]:rotate-180"
+                className="size-3.5 animate-spin"
               />
-            </CollapsibleTrigger>
-          </div>
-        </div>
+              {t("autodiagnostic.loading")}
+            </p>
+          ) : null}
 
-        <CollapsibleContent>
-          <div className="border-border border-t dark:border-border">
-            {list.status === "loading" ? (
-              <p className="flex items-center justify-center gap-1.5 px-4 py-4 font-medium text-muted-foreground text-xs dark:text-muted-foreground">
-                <RefreshCwIcon
-                  aria-hidden="true"
-                  className="size-3.5 animate-spin"
-                />
-                {t("autodiagnostic.loading")}
-              </p>
-            ) : null}
+          {list.status === "error" ? (
+            <p className="py-3 text-center text-[12.5px] text-destructive">
+              {t("autodiagnostic.error")}
+            </p>
+          ) : null}
 
-            {list.status === "error" ? (
-              <p className="px-4 py-4 text-center text-destructive text-xs dark:text-destructive">
-                {t("autodiagnostic.error")}
-              </p>
-            ) : null}
+          {list.status === "notFound" ? (
+            <p className="py-3 text-[12.5px] text-muted-foreground">
+              {t("autodiagnostic.notFound")}
+            </p>
+          ) : null}
 
-            {list.status === "notFound" ? (
-              <p className="px-4 py-4 text-muted-foreground text-xs dark:text-muted-foreground">
-                {t("autodiagnostic.notFound")}
-              </p>
-            ) : null}
+          {list.status === "ok" && list.items.length === 0 ? (
+            <p className="py-3 text-[12.5px] text-muted-foreground">
+              {t("autodiagnostic.empty")}
+            </p>
+          ) : null}
 
-            {list.status === "ok" && list.items.length === 0 ? (
-              <p className="px-4 py-4 text-muted-foreground text-xs dark:text-muted-foreground">
-                {t("autodiagnostic.empty")}
-              </p>
-            ) : null}
-
-            {list.status === "ok" && list.items.length > 0 ? (
-              <>
-                <div className="divide-y divide-border dark:divide-border">
-                  {list.items.map((run) => (
-                    <button
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 p-4 text-start transition-colors hover:bg-muted/35 dark:hover:bg-muted"
-                      key={run.id}
-                      onClick={() => setDialogRunId(run.id)}
-                      type="button"
-                    >
-                      <div className="min-w-0 space-y-1 pe-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-normal text-muted-foreground text-xs dark:text-muted-foreground">
-                            {t("autodiagnostic.numberLabel")}
-                          </span>
-                          <span className="font-bold text-foreground text-sm dark:text-foreground">
+          {list.status === "ok" && list.items.length > 0 ? (
+            <>
+              <div className="divide-y divide-border">
+                {list.items.map((run) => (
+                  <button
+                    className="flex w-full cursor-pointer items-start justify-between gap-2 py-3 text-start transition-colors first:pt-0 hover:text-primary"
+                    key={run.id}
+                    onClick={() => setDialogRunId(run.id)}
+                    type="button"
+                  >
+                    <div className="min-w-0 space-y-1 pe-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13.5px] text-muted-foreground">
+                          {t("autodiagnostic.numberLabel")}{" "}
+                          <strong className="font-semibold text-card-foreground tabular-nums">
                             {run.id}
-                          </span>
-                          <DiagnosticStatusPill status={run.status} />
-                        </div>
-                        <h3 className="font-semibold text-foreground text-sm dark:text-foreground">
-                          {runTitle(run, t)}
-                        </h3>
-                        <div className="text-muted-foreground text-xs dark:text-muted-foreground">
-                          {formatDiagnosticDate(run.started_at)} ·{" "}
-                          {t("autodiagnostic.runIn")}{" "}
-                          {t(sourceLabelKey[run.source])}
-                        </div>
+                          </strong>
+                        </span>
+                        <DiagnosticStatusPill status={run.status} />
                       </div>
-                      <span className="flex-shrink-0 p-1 text-muted-foreground transition-colors hover:text-muted-foreground dark:text-muted-foreground dark:hover:text-foreground">
-                        <ArrowRightIcon aria-hidden="true" className="size-4" />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {allActiveStuckCreated ? (
-                  <p className="px-4 pt-1 text-center text-amber-600 text-xs dark:text-amber-400">
-                    {t("autodiagnostic.staleCreatedHint")}
-                  </p>
-                ) : null}
-
-                <div className="flex flex-col items-center justify-between gap-2 border-border border-t p-3 sm:flex-row dark:border-border">
-                  <button
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-1.5 font-medium text-foreground text-xs transition-colors hover:bg-muted/35 sm:w-auto dark:border-border dark:text-foreground dark:hover:bg-muted"
-                    onClick={() => load()}
-                    type="button"
-                  >
-                    <RefreshCwIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-muted-foreground dark:text-muted-foreground"
-                    />
-                    {t("autodiagnostic.update")}
-                  </button>
-                  <button
-                    className="flex w-full items-center justify-center gap-1 py-0.5 font-semibold text-foreground text-xs hover:underline sm:w-auto dark:text-foreground"
-                    onClick={() => setHistoryOpen(true)}
-                    type="button"
-                  >
-                    <span className="border-foreground border-b dark:border-border">
-                      {t("autodiagnostic.fullHistory")}
+                      <h3 className="font-semibold text-[13.5px] text-card-foreground">
+                        {runTitle(run, t)}
+                      </h3>
+                      <div className="text-[12px] text-muted-foreground">
+                        {formatDiagnosticDate(run.started_at)} ·{" "}
+                        {t("autodiagnostic.runIn")}{" "}
+                        {t(sourceLabelKey[run.source])}
+                      </div>
+                    </div>
+                    <span className="shrink-0 p-1 text-muted-foreground">
+                      <ArrowRightIcon
+                        aria-hidden="true"
+                        className="size-4"
+                        strokeWidth={2}
+                      />
                     </span>
-                    <ArrowRightIcon
-                      aria-hidden="true"
-                      className="ms-1 size-3.5"
-                    />
                   </button>
-                </div>
-              </>
-            ) : null}
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+                ))}
+              </div>
+
+              {allActiveStuckCreated ? (
+                <p className="pt-1 text-center text-[11.5px] text-amber-600 dark:text-amber-400">
+                  {t("autodiagnostic.staleCreatedHint")}
+                </p>
+              ) : null}
+
+              <div className="mt-1 flex items-center justify-between gap-2 pt-3">
+                <button
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-1.5 font-medium text-[13px] text-card-foreground transition-colors hover:bg-muted/40"
+                  onClick={() => load()}
+                  type="button"
+                >
+                  <RefreshCwIcon
+                    aria-hidden="true"
+                    className="size-3.5 text-muted-foreground"
+                    strokeWidth={2}
+                  />
+                  {t("autodiagnostic.update")}
+                </button>
+                <button
+                  className="inline-flex items-center gap-1.5 font-medium text-[13px] text-card-foreground hover:underline"
+                  onClick={() => setHistoryOpen(true)}
+                  type="button"
+                >
+                  {t("autodiagnostic.fullHistory")}
+                  <ArrowRightIcon
+                    aria-hidden="true"
+                    className="size-3.5"
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </PanelSection>
 
       {dialogRunId === null ? null : (
         <AutodiagnosticDialog
           contactId={contactId}
+          conversationId={conversationId}
+          expectedIdentityVersion={expectedIdentityVersion}
+          key={JSON.stringify([
+            workspaceId,
+            contactId,
+            conversationId,
+            expectedIdentityVersion,
+            dialogRunId,
+          ])}
           onClose={() => setDialogRunId(null)}
           onTerminal={handleTerminal}
           runId={dialogRunId}
@@ -325,6 +337,9 @@ export const AutodiagnosticBlock = ({
       {historyOpen ? (
         <AutodiagnosticHistoryDialog
           contactId={contactId}
+          conversationId={conversationId}
+          expectedIdentityVersion={expectedIdentityVersion}
+          key={expectedIdentityVersion}
           onClose={() => setHistoryOpen(false)}
           onOpenRun={(runId) => {
             setHistoryOpen(false)

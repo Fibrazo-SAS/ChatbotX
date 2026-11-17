@@ -685,19 +685,17 @@ export const workspaceTokenAuthAPIs = {
           .max(20)
           .regex(/\+?\d{10,20}/)
           .optional(),
-        avatar: z.string().optional(),
         gender: genderTypes.optional(),
       }),
     )
     .output(contactResponse)
     .handler(async ({ context, input }) => {
       const workspaceId = context.workspace.id
-      const { identifier, avatar, ...fields } = input
+      const { identifier, ...fields } = input
 
       const { contact } = await contactService.upsertByIdentifier({
         workspaceId,
         identifier,
-        avatar,
         source: contactSources.enum.api,
         data: {
           ...(fields.firstName !== undefined && {

@@ -363,7 +363,12 @@ export const getSysbrazoClientForConversation = async ({
         workspaceId,
         conversationId,
       })
-    if (currentContext?.id !== context.id) {
+    if (
+      currentContext?.id !== context.id ||
+      currentContext.identityVersion !== context.identityVersion ||
+      currentContext.documentId !== context.documentId ||
+      currentContext.sysbrazoClientId !== context.sysbrazoClientId
+    ) {
       const contextStatus =
         await sysbrazoClientMultimediaService.getContextState({
           workspaceId,
@@ -377,7 +382,8 @@ export const getSysbrazoClientForConversation = async ({
     }
     return {
       contextStatus: "active",
-      expiresAt: context.expiresAt,
+      expiresAt: currentContext.expiresAt,
+      identityVersion: currentContext.identityVersion,
       // A document can be reassigned upstream. The panel remains bound to the
       // client resolved at confirmation time; it never silently switches to a
       // different client without a new confirmed document flow.

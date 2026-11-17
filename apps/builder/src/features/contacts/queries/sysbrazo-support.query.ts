@@ -1,4 +1,8 @@
-import { externalRequestService } from "@chatbotx.io/business"
+import {
+  externalRequestService,
+  sysbrazoClientMultimediaService,
+} from "@chatbotx.io/business"
+import { ChatbotXException } from "@chatbotx.io/business/errors"
 import { z } from "zod"
 import { getCurrentUser } from "@/lib/auth/utils"
 import {
@@ -44,16 +48,61 @@ type SupportContext = {
   clientId: string
   origin: string
   headers: Array<{ key: string; value: string }>
+  conversation?: {
+    workspaceId: string
+    conversationId: string
+    documentId: string
+    contextId: string
+    identityVersion: string
+  }
 }
 
 /** Resuelve el contexto (clientId + URL base + cabeceras) o null sin contacto. */
 const resolveSupportContext = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
 }): Promise<SupportContext | null> => {
+  if (conversationId) {
+    const active = await sysbrazoClientMultimediaService.findActiveContext({
+      workspaceId,
+      conversationId,
+    })
+    if (
+      !(active && expectedIdentityVersion) ||
+      active.identityVersion !== expectedIdentityVersion
+    ) {
+      throw new ChatbotXException(
+        "Sysbrazo conversation context changed or expired",
+        "CONFLICT",
+        409,
+      )
+    }
+    const { url, headers } = await resolveSysbrazoRequest(
+      workspaceId,
+      active.documentId,
+    )
+    const context: SupportContext = {
+      clientId: active.sysbrazoClientId,
+      origin: new URL(url).origin,
+      headers,
+      conversation: {
+        workspaceId,
+        conversationId,
+        documentId: active.documentId,
+        contextId: active.id,
+        identityVersion: active.identityVersion,
+      },
+    }
+    await assertCurrentSupportContext(context)
+    return context
+  }
   const lookup = await getSysbrazoClientByDocument({ workspaceId, contactId })
   if (!lookup.found) {
     return null
@@ -73,6 +122,29 @@ const resolveSupportContext = async ({
     clientId: String(lookup.client.id),
     origin: new URL(url).origin,
     headers,
+  }
+}
+
+const assertCurrentSupportContext = async (context: SupportContext) => {
+  if (!context.conversation) {
+    return
+  }
+  const active = await sysbrazoClientMultimediaService.findActiveContext({
+    workspaceId: context.conversation.workspaceId,
+    conversationId: context.conversation.conversationId,
+  })
+  if (
+    !active ||
+    active.id !== context.conversation.contextId ||
+    active.identityVersion !== context.conversation.identityVersion ||
+    active.documentId !== context.conversation.documentId ||
+    active.sysbrazoClientId !== context.clientId
+  ) {
+    throw new ChatbotXException(
+      "Sysbrazo conversation context changed or expired",
+      "CONFLICT",
+      409,
+    )
   }
 }
 
@@ -106,6 +178,7 @@ const executeSupportJson = async <T>({
     headers.push({ key: "Content-Type", value: "application/json" })
   }
 
+  await assertCurrentSupportContext(context)
   const result = await externalRequestService.execute(
     {
       method,
@@ -118,6 +191,9 @@ const executeSupportJson = async <T>({
     { workspaceId },
   )
 
+  if (method === "GET") {
+    await assertCurrentSupportContext(context)
+  }
   if (result.statusCode >= 400) {
     throw new Error(
       `Sysbrazo support request failed with status ${result.statusCode}: ${path}`,
@@ -134,15 +210,24 @@ const executeSupportJson = async <T>({
 export const getSysbrazoAutodiagnostics = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   page = DEFAULT_PAGE,
   perPage = DEFAULT_PER_PAGE,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   page?: number
   perPage?: number
 }): Promise<SysbrazoAutodiagnosticsLookup> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return { found: false }
   }
@@ -168,13 +253,22 @@ export const getSysbrazoAutodiagnostics = async ({
 export const getSysbrazoAutodiagnosticDetail = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   runId,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   runId: number
 }): Promise<SysbrazoDiagnosticDetail> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     throw new Error("Contact not found in Sysbrazo")
   }
@@ -197,11 +291,15 @@ export const getSysbrazoAutodiagnosticDetail = async ({
 export const createSysbrazoAutodiagnosticTicket = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   runId,
   step,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   runId: number
   step: {
     step_name: string
@@ -210,7 +308,12 @@ export const createSysbrazoAutodiagnosticTicket = async ({
     details: Record<string, unknown> | null
   }
 }): Promise<SysbrazoAutodiagnosticTicketOutcome> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     throw new Error("Contact not found in Sysbrazo")
   }
@@ -220,6 +323,7 @@ export const createSysbrazoAutodiagnosticTicket = async ({
     headers.push({ key: "Content-Type", value: "application/json" })
   }
 
+  await assertCurrentSupportContext(context)
   const result = await externalRequestService.execute(
     {
       method: "POST",
@@ -262,11 +366,20 @@ export const createSysbrazoAutodiagnosticTicket = async ({
 export const startSysbrazoAutodiagnostic = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
 }): Promise<SysbrazoStartDiagnosticResponse> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return { status: "error", message: "Contact not found in Sysbrazo" }
   }
@@ -287,6 +400,7 @@ export const startSysbrazoAutodiagnostic = async ({
           email: user.email,
         }
 
+  await assertCurrentSupportContext(context)
   const result = await externalRequestService.execute(
     {
       method: "POST",
@@ -327,15 +441,24 @@ export const startSysbrazoAutodiagnostic = async ({
 export const getSysbrazoTickets = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   page = DEFAULT_PAGE,
   perPage = DEFAULT_PER_PAGE,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   page?: number
   perPage?: number
 }): Promise<SysbrazoTicketsLookup> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return { found: false }
   }
@@ -364,15 +487,24 @@ export const getSysbrazoTickets = async ({
 export const getSysbrazoNotes = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   origin,
   page = 1,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   origin?: "chat" | "sysbrazo"
   page?: number
 }): Promise<SysbrazoNotesResponse | null> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return null
   }
@@ -398,13 +530,22 @@ export const getSysbrazoNotes = async ({
 export const createSysbrazoNote = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   notes,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   notes: string
 }): Promise<SysbrazoNotesResponse["items"][number] | null> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return null
   }
@@ -436,15 +577,24 @@ export const createSysbrazoNote = async ({
 export const updateSysbrazoNote = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   noteId,
   notes,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   noteId: string
   notes: string
 }): Promise<SysbrazoNotesResponse["items"][number] | null> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return null
   }
@@ -481,13 +631,22 @@ export const updateSysbrazoNote = async ({
 export const resendSysbrazoContactValidation = async ({
   workspaceId,
   contactId,
+  conversationId,
+  expectedIdentityVersion,
   field,
 }: {
   workspaceId: string
   contactId: string
+  conversationId?: string
+  expectedIdentityVersion?: string
   field: SysbrazoContactValidationField
 }): Promise<SysbrazoResendContactValidationResponse> => {
-  const context = await resolveSupportContext({ workspaceId, contactId })
+  const context = await resolveSupportContext({
+    workspaceId,
+    contactId,
+    conversationId,
+    expectedIdentityVersion,
+  })
   if (!context) {
     return { status: "error", message: "Contact not found in Sysbrazo" }
   }
@@ -497,6 +656,7 @@ export const resendSysbrazoContactValidation = async ({
     headers.push({ key: "Content-Type", value: "application/json" })
   }
 
+  await assertCurrentSupportContext(context)
   const result = await externalRequestService.execute(
     {
       method: "POST",

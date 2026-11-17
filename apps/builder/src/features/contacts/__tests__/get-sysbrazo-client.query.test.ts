@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 const executeMock = vi.fn()
 const findByKeyMock = vi.fn()
 const listLatestPublishedByWorkspaceMock = vi.fn()
+const findActiveContextMock = vi.fn()
+const getContextStateMock = vi.fn()
 vi.mock("@chatbotx.io/business", () => ({
   externalRequestService: { execute: executeMock },
   botFieldService: { findByKey: findByKeyMock },
   flowVersionService: {
     listLatestPublishedByWorkspace: listLatestPublishedByWorkspaceMock,
+  },
+  sysbrazoClientMultimediaService: {
+    findActiveContext: findActiveContextMock,
+    getContextState: getContextStateMock,
   },
 }))
 
@@ -16,9 +22,11 @@ vi.mock("@/features/contacts/queries/list-contact-fields.query", () => ({
   listContactCustomFields: listContactCustomFieldsMock,
 }))
 
-const { getSysbrazoClientByDocument, getSysbrazoClientOnu } = await import(
-  "../queries/get-sysbrazo-client.query"
-)
+const {
+  getSysbrazoClientByDocument,
+  getSysbrazoClientForConversation,
+  getSysbrazoClientOnu,
+} = await import("../queries/get-sysbrazo-client.query")
 
 const noFields = () => ({ data: [] })
 const withDocument = (value: string) => ({
@@ -70,6 +78,43 @@ const sysbrazoCallApiVersion = (overrides?: {
       },
     },
   ],
+})
+
+describe("getSysbrazoClientForConversation", () => {
+  test("does not return a previous client when the context is replaced in place", async () => {
+    const original = {
+      id: "context-1",
+      documentId: "1045123456",
+      sysbrazoClientId: "1",
+      identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+      activatedAt: new Date("2026-01-01T00:00:00Z"),
+      expiresAt: new Date("2026-01-02T00:00:00Z"),
+    }
+    findByKeyMock.mockResolvedValue(null)
+    listLatestPublishedByWorkspaceMock.mockResolvedValue([
+      sysbrazoCallApiVersion(),
+    ])
+    findActiveContextMock
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({
+        ...original,
+        documentId: "9999999999",
+        sysbrazoClientId: "2",
+      })
+    getContextStateMock.mockResolvedValue("active")
+    executeMock.mockResolvedValueOnce(
+      okResult(
+        JSON.stringify({ data: [{ id: "1", full_name: "Old client" }] }),
+      ),
+    )
+
+    await expect(
+      getSysbrazoClientForConversation({
+        workspaceId: "ws-1",
+        conversationId: "conversation-1",
+      }),
+    ).resolves.toEqual({ contextStatus: "missing" })
+  })
 })
 
 describe("getSysbrazoClientByDocument", () => {

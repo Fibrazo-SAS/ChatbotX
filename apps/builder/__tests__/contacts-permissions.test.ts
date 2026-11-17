@@ -93,6 +93,7 @@ const {
   canAccessContactsSection,
   canViewContactEmailAndPhone,
   getAssignedContactsUserId,
+  maskSysbrazoEmailAndPhone,
   requireContactPermissionScope,
   resolveContactPermissionScope,
   stripContactPIIFields,
@@ -114,6 +115,41 @@ const basePermissions = {
 }
 
 describe("contact permission helpers", () => {
+  test("masks Sysbrazo contact values including nested validation values", () => {
+    const masked = maskSysbrazoEmailAndPhone({
+      found: true,
+      client: {
+        id: 42,
+        email: "private@example.com",
+        primary_phone: "123456",
+        alt_phone: "654321",
+        alt_phone_prefix: "+57",
+        contact_validations: {
+          email: {
+            status: "pending",
+            pending_value: { value: "private@example.com" },
+          },
+          phone_number: {
+            status: "pending",
+            current_value: { value: "123456" },
+          },
+          phone_number_alt: { status: null },
+        },
+      },
+    })
+    expect(masked.found).toBe(true)
+    if (!masked.found) {
+      throw new Error("Expected client")
+    }
+    expect(masked.client).toMatchObject({
+      email: null,
+      primary_phone: null,
+      alt_phone: null,
+      alt_phone_prefix: null,
+      contact_validations: null,
+    })
+  })
+
   test("allows contacts section access with full or assigned-only contact permission", () => {
     expect(
       canAccessContactsSection({

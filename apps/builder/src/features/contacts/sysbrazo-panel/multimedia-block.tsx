@@ -1,28 +1,12 @@
 "use client"
 
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@chatbotx.io/ui/components/ui/alert-dialog"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@chatbotx.io/ui/components/ui/collapsible"
-import {
   Dialog,
   DialogContent,
   DialogFooter,
   DialogTitle,
 } from "@chatbotx.io/ui/components/ui/dialog"
 import {
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
@@ -34,12 +18,11 @@ import {
   Trash2Icon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useAction } from "next-safe-action/hooks"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
 import { client } from "@/lib/orpc/orpc"
-import { deleteMessageFromMultimediaAction } from "../../messages/actions/delete-message.action"
+import { PanelSection } from "./panel-section"
 
 type Status = "error" | "loading" | "ready"
 type Mode = "active" | "trash"
@@ -100,10 +83,12 @@ export const MultimediaBlock = ({
   workspaceId,
   contactId,
   conversationId,
+  expectedIdentityVersion,
 }: {
   workspaceId: string
   contactId: string
   conversationId: string
+  expectedIdentityVersion: string
 }) => {
   const t = useTranslations("sysbrazoPanel")
   const tGlobal = useTranslations()
@@ -119,8 +104,6 @@ export const MultimediaBlock = ({
     itemId: string
     url: string
   } | null>(null)
-  const [messagePendingDelete, setMessagePendingDelete] =
-    useState<MultimediaItem | null>(null)
   const [nextCursor, setNextCursor] = useState<{
     createdAt: Date
     id: string
@@ -133,18 +116,29 @@ export const MultimediaBlock = ({
   const setComposerDraftFiles = useChatStore(
     (state) => state.setComposerDraftFiles,
   )
-  const { execute: deleteMessage, isExecuting: isDeletingMessage } = useAction(
-    deleteMessageFromMultimediaAction.bind(null, workspaceId),
-    {
-      onSuccess: () => {
-        setMessagePendingDelete(null)
-        setViewer(null)
-        load().catch(() => undefined)
-      },
-      onError: () => {
-        toast.error(t("multimedia.updateError"))
-      },
+  const composerDraftFiles = useChatStore((state) => state.composerDraftFiles)
+  const composerDraftFilesRef = useRef(composerDraftFiles)
+  composerDraftFilesRef.current = composerDraftFiles
+  const stagedFilesRef = useRef<File[] | null>(null)
+  // Files staged from client A must not be sendable after the conversation
+  // switches to client B. The panel remounts this block per identity version,
+  // so unmounting is exactly the moment to drop them.
+  useEffect(
+    () => () => {
+      const staged = stagedFilesRef.current
+      if (!staged) {
+        return
+      }
+      stagedFilesRef.current = null
+      const current = composerDraftFilesRef.current
+      const stillStaged =
+        current.length === staged.length &&
+        current.every((file, index) => file === staged[index])
+      if (stillStaged) {
+        setComposerDraftFiles([])
+      }
     },
+    [setComposerDraftFiles],
   )
   const latestAttachmentEventKey = useChatStore((state) => {
     const latest = state.messages.at(-1)
@@ -154,6 +148,14 @@ export const MultimediaBlock = ({
       : null
   })
   const requestSeq = useRef(0)
+  const contextSeq = useRef(0)
+
+  useEffect(
+    () => () => {
+      contextSeq.current += 1
+    },
+    [],
+  )
 
   useEffect(() => {
     setMode("active")
@@ -174,6 +176,7 @@ export const MultimediaBlock = ({
                 workspaceId,
                 contactId,
                 conversationId,
+                expectedIdentityVersion,
                 limit: 5,
                 cursor: append ? (cursor ?? undefined) : undefined,
               })
@@ -182,6 +185,7 @@ export const MultimediaBlock = ({
                   workspaceId,
                   contactId,
                   conversationId,
+                  expectedIdentityVersion,
                 },
               )
         if (requestSeq.current !== seq) {
@@ -200,7 +204,7 @@ export const MultimediaBlock = ({
         }
       }
     },
-    [workspaceId, contactId, conversationId, mode],
+    [workspaceId, contactId, conversationId, expectedIdentityVersion, mode],
   )
 
   useEffect(() => {
@@ -251,65 +255,102 @@ export const MultimediaBlock = ({
 
   const markRead = useCallback(
     async (multimediaId: string) => {
+      const seq = contextSeq.current
       await client.contactsAPIs.markSysbrazoMultimediaReadAuthenticatedAPI({
         workspaceId,
         contactId,
         conversationId,
+        expectedIdentityVersion,
         multimediaId,
       })
+      if (contextSeq.current !== seq) {
+        return false
+      }
       setItems((current) =>
         current.map((item) =>
           item.id === multimediaId ? { ...item, readAt: new Date() } : item,
         ),
       )
+      return true
     },
-    [workspaceId, contactId, conversationId],
+    [workspaceId, contactId, conversationId, expectedIdentityVersion],
   )
 
   const openDownload = useCallback(
     async (item: MultimediaItem) => {
+      const seq = contextSeq.current
       try {
-        await markRead(item.id)
+        if (!(await markRead(item.id)) || contextSeq.current !== seq) {
+          return
+        }
         const { downloadUrl } =
           await client.contactsAPIs.getSysbrazoMultimediaDownloadAuthenticatedAPI(
             {
               workspaceId,
               contactId,
               conversationId,
+              expectedIdentityVersion,
               multimediaId: item.id,
             },
           )
-        window.open(downloadUrl, "_blank", "noopener,noreferrer")
+        if (contextSeq.current === seq) {
+          window.open(downloadUrl, "_blank", "noopener,noreferrer")
+        }
       } catch {
-        toast.error(t("multimedia.downloadError"))
+        if (contextSeq.current === seq) {
+          toast.error(t("multimedia.downloadError"))
+        }
       }
     },
-    [workspaceId, contactId, conversationId, markRead, t],
+    [
+      workspaceId,
+      contactId,
+      conversationId,
+      expectedIdentityVersion,
+      markRead,
+      t,
+    ],
   )
 
   const openViewer = useCallback(
     async (item: MultimediaItem) => {
+      const seq = contextSeq.current
       try {
-        await markRead(item.id)
+        if (!(await markRead(item.id)) || contextSeq.current !== seq) {
+          return
+        }
         const { downloadUrl } =
           await client.contactsAPIs.getSysbrazoMultimediaDownloadAuthenticatedAPI(
             {
               workspaceId,
               contactId,
               conversationId,
+              expectedIdentityVersion,
               multimediaId: item.id,
             },
           )
-        setViewer({ itemId: item.id, url: downloadUrl })
+        if (contextSeq.current === seq) {
+          setViewer({ itemId: item.id, url: downloadUrl })
+        }
       } catch {
-        toast.error(t("multimedia.downloadError"))
+        if (contextSeq.current === seq) {
+          toast.error(t("multimedia.downloadError"))
+        }
       }
     },
-    [workspaceId, contactId, conversationId, markRead, t],
+    [
+      workspaceId,
+      contactId,
+      conversationId,
+      expectedIdentityVersion,
+      markRead,
+      t,
+    ],
   )
 
   const stageResend = useCallback(
     async (item: MultimediaItem) => {
+      const seq = contextSeq.current
       try {
         const { downloadUrl } =
           await client.contactsAPIs.getSysbrazoMultimediaDownloadAuthenticatedAPI(
@@ -317,9 +358,13 @@ export const MultimediaBlock = ({
               workspaceId,
               contactId,
               conversationId,
+              expectedIdentityVersion,
               multimediaId: item.id,
             },
           )
+        if (contextSeq.current !== seq) {
+          return
+        }
         const response = await fetch(downloadUrl)
         if (!response.ok) {
           throw new Error("Unable to retrieve multimedia file")
@@ -329,13 +374,25 @@ export const MultimediaBlock = ({
           item.attachment.name ?? "attachment",
           { type: item.attachment.mimeType },
         )
-        setComposerDraftFiles([file])
-        toast.success(t("multimedia.resendStaged"))
+        if (contextSeq.current === seq) {
+          stagedFilesRef.current = [file]
+          setComposerDraftFiles([file])
+          toast.success(t("multimedia.resendStaged"))
+        }
       } catch {
-        toast.error(t("multimedia.updateError"))
+        if (contextSeq.current === seq) {
+          toast.error(t("multimedia.updateError"))
+        }
       }
     },
-    [workspaceId, contactId, conversationId, setComposerDraftFiles, t],
+    [
+      workspaceId,
+      contactId,
+      conversationId,
+      expectedIdentityVersion,
+      setComposerDraftFiles,
+      t,
+    ],
   )
 
   const changeState = useCallback(
@@ -343,12 +400,14 @@ export const MultimediaBlock = ({
       item: MultimediaItem,
       action: "delete" | "restore" | "permanent",
     ) => {
+      const seq = contextSeq.current
       try {
         if (action === "delete") {
           await client.contactsAPIs.deleteSysbrazoMultimediaAuthenticatedAPI({
             workspaceId,
             contactId,
             conversationId,
+            expectedIdentityVersion,
             multimediaId: item.id,
           })
         } else if (action === "restore") {
@@ -356,6 +415,7 @@ export const MultimediaBlock = ({
             workspaceId,
             contactId,
             conversationId,
+            expectedIdentityVersion,
             multimediaId: item.id,
           })
         } else {
@@ -364,16 +424,21 @@ export const MultimediaBlock = ({
               workspaceId,
               contactId,
               conversationId,
+              expectedIdentityVersion,
               multimediaId: item.id,
             },
           )
         }
-        await load()
+        if (contextSeq.current === seq) {
+          await load()
+        }
       } catch {
-        toast.error(t("multimedia.updateError"))
+        if (contextSeq.current === seq) {
+          toast.error(t("multimedia.updateError"))
+        }
       }
     },
-    [workspaceId, contactId, conversationId, load, t],
+    [workspaceId, contactId, conversationId, expectedIdentityVersion, load, t],
   )
 
   // La card solo existe con el documento del cliente confirmado (#15468):
@@ -385,21 +450,17 @@ export const MultimediaBlock = ({
   }
 
   return (
-    <Collapsible
-      className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card"
-      onOpenChange={setOpen}
-      open={open}
-    >
-      <CollapsibleTrigger className="flex w-full items-center justify-between border-border border-b px-4 py-3 text-start font-bold text-foreground text-sm transition-colors hover:bg-muted/35 dark:border-border dark:text-foreground dark:hover:bg-muted">
-        <span>{t("multimedia.title")}</span>
-        <span className="flex items-center gap-2 text-muted-foreground text-xs dark:text-muted-foreground">
-          {counts.active > 0
-            ? t("multimedia.count", { count: counts.active })
-            : null}
-          <ChevronDownIcon aria-hidden="true" className="size-4" />
-        </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="bg-muted/35 px-4 pb-4 dark:bg-muted/50">
+    <>
+      <PanelSection
+        actions={
+          <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-[12px] text-card-foreground tabular-nums">
+            {t("multimedia.count", { count: counts.active })}
+          </span>
+        }
+        onOpenChange={setOpen}
+        open={open}
+        title={t("multimedia.title")}
+      >
         {contextStatus === "active" ? (
           <>
             <div className="space-y-4 py-5">
@@ -474,15 +535,20 @@ export const MultimediaBlock = ({
               </button>
             ) : null}
             {status === "ready" && filteredItems.length === 0 ? (
-              <p className="py-3 text-muted-foreground text-xs dark:text-muted-foreground">
-                {t("multimedia.empty")}
-              </p>
+              <div className="py-1 text-center">
+                <p className="font-medium text-[13.5px] text-card-foreground">
+                  {t("multimedia.empty")}
+                </p>
+                <p className="mx-auto mt-1 max-w-[270px] text-[12.5px] text-muted-foreground leading-relaxed">
+                  {t("multimedia.emptyHint")}
+                </p>
+              </div>
             ) : null}
             {status === "ready" && filteredItems.length > 0 ? (
               <div className="space-y-3">
                 {filteredItems.map((item) => (
                   <div
-                    className="rounded-xl border border-border bg-card p-3 shadow-sm dark:border-border dark:bg-card"
+                    className="rounded-lg border border-border bg-card p-3"
                     key={item.id}
                   >
                     <button
@@ -616,7 +682,7 @@ export const MultimediaBlock = ({
             ) : null}
           </>
         ) : null}
-      </CollapsibleContent>
+      </PanelSection>
       <Dialog
         onOpenChange={(open) => {
           if (!open) {
@@ -705,9 +771,10 @@ export const MultimediaBlock = ({
                 >
                   {t("multimedia.viewInChat")}
                 </button>
+                {/* The generic message action cannot validate the active identity yet. */}
                 <button
                   className="rounded-lg border border-destructive/30 px-4 py-2 font-semibold text-destructive text-sm hover:bg-destructive/10"
-                  onClick={() => setMessagePendingDelete(viewerItem)}
+                  disabled
                   type="button"
                 >
                   {tGlobal("actions.delete")}
@@ -717,44 +784,6 @@ export const MultimediaBlock = ({
           ) : null}
         </DialogContent>
       </Dialog>
-      <AlertDialog
-        onOpenChange={(open) => {
-          if (!open) {
-            setMessagePendingDelete(null)
-          }
-        }}
-        open={Boolean(messagePendingDelete)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{tGlobal("actions.delete")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {tGlobal("messages.deleteConfirmation", {
-                feature: tGlobal("fields.message.label"),
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tGlobal("actions.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
-              disabled={isDeletingMessage}
-              onClick={() => {
-                if (!messagePendingDelete) {
-                  return
-                }
-                deleteMessage({
-                  conversationId: messagePendingDelete.conversationId,
-                  createdAt: messagePendingDelete.messageCreatedAt,
-                  id: messagePendingDelete.messageId,
-                })
-              }}
-            >
-              {tGlobal("actions.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Collapsible>
+    </>
   )
 }

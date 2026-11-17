@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   and,
   type DatabaseClient,
@@ -11,11 +12,14 @@ import {
   lt,
   lte,
   or,
+  sql,
 } from "@chatbotx.io/database/client"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import {
   attachmentModel,
+  conversationModel,
   conversationSysbrazoClientContextModel,
+  conversationSysbrazoIdentificationIntentModel,
   sysbrazoClientMultimediaModel,
   sysbrazoClientMultimediaReadModel,
 } from "@chatbotx.io/database/schema"
@@ -57,6 +61,154 @@ export const isSupportedSysbrazoClientMultimedia = (input: {
   (input.fileType === "file" && supportedDocumentMimeTypes.has(input.mimeType))
 
 class SysbrazoClientMultimediaService extends BaseService {
+  /**
+   * Serializes identity reservations, completions and panel writes for one
+   * conversation across processes. Callers must not hold it during external
+   * HTTP; the lock only covers short database work.
+   */
+  async withIdentityLock<T>(
+    input: { conversationId: string; workspaceId: string },
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    return await distributedLock.runExclusive({
+      key: `sysbrazo-client-identity:${input.workspaceId}:${input.conversationId}`,
+      timeoutInSeconds: 30,
+      fn,
+    })
+  }
+
+  async reserveIdentification(input: {
+    conversationId: string
+    workspaceId: string
+  }): Promise<string> {
+    return await this.withIdentityLock(input, async () => {
+      const intentVersion = randomUUID()
+      await db.transaction(async (tx) => {
+        // Separate FKs do not establish that the conversation belongs to this
+        // workspace. Lock the row so that cannot change during the reservation.
+        const [conversation] = await tx
+          .select({ id: conversationModel.id })
+          .from(conversationModel)
+          .where(
+            and(
+              eq(conversationModel.id, input.conversationId),
+              eq(conversationModel.workspaceId, input.workspaceId),
+            ),
+          )
+          .for("no key update")
+        if (!conversation) {
+          throw new Error("Conversation not found in workspace")
+        }
+
+        await tx
+          .insert(conversationSysbrazoIdentificationIntentModel)
+          .values({ ...input, intentVersion })
+          .onConflictDoUpdate({
+            target: [
+              conversationSysbrazoIdentificationIntentModel.workspaceId,
+              conversationSysbrazoIdentificationIntentModel.conversationId,
+            ],
+            set: { intentVersion, updatedAt: new Date() },
+          })
+        await tx
+          .delete(conversationSysbrazoClientContextModel)
+          .where(
+            and(
+              eq(
+                conversationSysbrazoClientContextModel.workspaceId,
+                input.workspaceId,
+              ),
+              eq(
+                conversationSysbrazoClientContextModel.conversationId,
+                input.conversationId,
+              ),
+            ),
+          )
+      })
+      await this.invalidateCacheTags(this.contextCacheTags(input))
+      return intentVersion
+    })
+  }
+
+  async completeIdentification(input: {
+    conversationId: string
+    documentId: string
+    intentVersion: string
+    sysbrazoClientId: string
+    ticketSnapshot?: SysbrazoTicketSnapshot
+    workspaceId: string
+  }) {
+    return await this.withIdentityLock(input, async () => {
+      const context = await db.transaction(async (tx) => {
+        const [conversation] = await tx
+          .select({ id: conversationModel.id })
+          .from(conversationModel)
+          .where(
+            and(
+              eq(conversationModel.id, input.conversationId),
+              eq(conversationModel.workspaceId, input.workspaceId),
+            ),
+          )
+          .for("no key update")
+        if (!conversation) {
+          return null
+        }
+        const [intent] = await tx
+          .select({
+            intentVersion:
+              conversationSysbrazoIdentificationIntentModel.intentVersion,
+          })
+          .from(conversationSysbrazoIdentificationIntentModel)
+          .where(
+            and(
+              eq(
+                conversationSysbrazoIdentificationIntentModel.workspaceId,
+                input.workspaceId,
+              ),
+              eq(
+                conversationSysbrazoIdentificationIntentModel.conversationId,
+                input.conversationId,
+              ),
+              eq(
+                conversationSysbrazoIdentificationIntentModel.intentVersion,
+                input.intentVersion,
+              ),
+            ),
+          )
+          .for("update")
+        if (!intent) {
+          return null
+        }
+        // Consume the intent in the same transaction so replaying a completed
+        // lookup cannot rotate the identity or replace its snapshot again.
+        await tx
+          .update(conversationSysbrazoIdentificationIntentModel)
+          .set({ intentVersion: randomUUID(), updatedAt: new Date() })
+          .where(
+            and(
+              eq(
+                conversationSysbrazoIdentificationIntentModel.workspaceId,
+                input.workspaceId,
+              ),
+              eq(
+                conversationSysbrazoIdentificationIntentModel.conversationId,
+                input.conversationId,
+              ),
+              eq(
+                conversationSysbrazoIdentificationIntentModel.intentVersion,
+                input.intentVersion,
+              ),
+            ),
+          )
+        return await this.activateContext({ ...input, tx })
+      })
+      if (context) {
+        await this.invalidateCacheTags(this.contextCacheTags(input))
+      }
+      return context
+    })
+  }
+
   async activateContext(input: {
     conversationId: string
     documentId: string
@@ -68,6 +220,21 @@ class SysbrazoClientMultimediaService extends BaseService {
   }) {
     const { tx = db, now = new Date() } = input
     const expiresAt = new Date(now.getTime() + CONTEXT_DURATION_MS)
+    const identityVersion = randomUUID()
+    const snapshot = input.ticketSnapshot
+    const sameClient = sql`${conversationSysbrazoClientContextModel.sysbrazoClientId} = ${input.sysbrazoClientId}`
+    // In the conflict update these CASE expressions see the existing row,
+    // so a concurrent activation cannot copy another client's snapshot.
+    const snapshotUpdate = snapshot?.ticketStatusVerified
+      ? snapshot
+      : {
+          hasOpenTicket: sql`case when ${sameClient} then ${snapshot ? sql`excluded."hasOpenTicket"` : sql`${conversationSysbrazoClientContextModel.hasOpenTicket}`} else false end`,
+          hasMassiveIncident: sql`case when ${sameClient} then ${snapshot ? sql`excluded."hasMassiveIncident"` : sql`${conversationSysbrazoClientContextModel.hasMassiveIncident}`} else false end`,
+          openTicketCount: sql`case when ${sameClient} then ${snapshot ? sql`excluded."openTicketCount"` : sql`${conversationSysbrazoClientContextModel.openTicketCount}`} else 0 end`,
+          openTicketDisplayIds: sql`case when ${sameClient} then ${snapshot ? sql`excluded."openTicketDisplayIds"` : sql`${conversationSysbrazoClientContextModel.openTicketDisplayIds}`} else ARRAY[]::text[] end`,
+          ticketStatusVerified: sql`case when ${sameClient} then ${snapshot ? sql`excluded."ticketStatusVerified"` : sql`${conversationSysbrazoClientContextModel.ticketStatusVerified}`} else false end`,
+          ticketStatusCheckedAt: sql`case when ${sameClient} then ${snapshot ? sql`excluded."ticketStatusCheckedAt"` : sql`${conversationSysbrazoClientContextModel.ticketStatusCheckedAt}`} else null end`,
+        }
 
     const [context] = await tx
       .insert(conversationSysbrazoClientContextModel)
@@ -76,6 +243,7 @@ class SysbrazoClientMultimediaService extends BaseService {
         conversationId: input.conversationId,
         sysbrazoClientId: input.sysbrazoClientId,
         documentId: input.documentId,
+        identityVersion,
         activatedAt: now,
         expiresAt,
         ...(input.ticketSnapshot ?? {}),
@@ -88,9 +256,10 @@ class SysbrazoClientMultimediaService extends BaseService {
         set: {
           sysbrazoClientId: input.sysbrazoClientId,
           documentId: input.documentId,
+          identityVersion,
           activatedAt: now,
           expiresAt,
-          ...(input.ticketSnapshot ?? {}),
+          ...snapshotUpdate,
           updatedAt: now,
         },
       })
@@ -133,6 +302,7 @@ class SysbrazoClientMultimediaService extends BaseService {
             conversationSysbrazoClientContextModel.conversationId,
             input.conversationId,
           ),
+          gt(conversationSysbrazoClientContextModel.expiresAt, now),
         ),
       )
       .returning()
@@ -160,6 +330,100 @@ class SysbrazoClientMultimediaService extends BaseService {
         ),
       )
     await this.invalidateCacheTags(this.contextCacheTags(input))
+  }
+
+  /**
+   * Active contexts for the given Sysbrazo clients, with everything needed to
+   * refresh their ticket snapshot from the conversation they belong to.
+   */
+  async listActiveContextsByClientIds(input: {
+    at?: Date
+    limit?: number
+    sysbrazoClientIds: string[]
+  }) {
+    if (input.sysbrazoClientIds.length === 0) {
+      return []
+    }
+    const { at = new Date() } = input
+    const query = db
+      .select({
+        id: conversationSysbrazoClientContextModel.id,
+        workspaceId: conversationSysbrazoClientContextModel.workspaceId,
+        conversationId: conversationSysbrazoClientContextModel.conversationId,
+        contactId: conversationModel.contactId,
+        sysbrazoClientId:
+          conversationSysbrazoClientContextModel.sysbrazoClientId,
+        documentId: conversationSysbrazoClientContextModel.documentId,
+        identityVersion: conversationSysbrazoClientContextModel.identityVersion,
+      })
+      .from(conversationSysbrazoClientContextModel)
+      .innerJoin(
+        conversationModel,
+        eq(
+          conversationModel.id,
+          conversationSysbrazoClientContextModel.conversationId,
+        ),
+      )
+      .where(
+        and(
+          eq(
+            conversationModel.workspaceId,
+            conversationSysbrazoClientContextModel.workspaceId,
+          ),
+          inArray(
+            conversationSysbrazoClientContextModel.sysbrazoClientId,
+            input.sysbrazoClientIds,
+          ),
+          gt(conversationSysbrazoClientContextModel.expiresAt, at),
+        ),
+      )
+      .limit(input.limit ?? 500)
+
+    return await query
+  }
+
+  /**
+   * Writes a refreshed snapshot only if the conversation still shows the same
+   * identity. A replaced or expired context is left untouched.
+   */
+  async applyTicketSnapshot(input: {
+    conversationId: string
+    identityVersion: string
+    now?: Date
+    snapshot: SysbrazoTicketSnapshot
+    workspaceId: string
+  }): Promise<boolean> {
+    const { now = new Date() } = input
+    const [updated] = await db
+      .update(conversationSysbrazoClientContextModel)
+      .set({
+        ...input.snapshot,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(
+            conversationSysbrazoClientContextModel.workspaceId,
+            input.workspaceId,
+          ),
+          eq(
+            conversationSysbrazoClientContextModel.conversationId,
+            input.conversationId,
+          ),
+          eq(
+            conversationSysbrazoClientContextModel.identityVersion,
+            input.identityVersion,
+          ),
+          gt(conversationSysbrazoClientContextModel.expiresAt, now),
+        ),
+      )
+      .returning({ id: conversationSysbrazoClientContextModel.id })
+
+    if (updated) {
+      await this.invalidateCacheTags(this.contextCacheTags(input))
+    }
+
+    return Boolean(updated)
   }
 
   async findActiveContext(input: {
@@ -232,19 +496,27 @@ class SysbrazoClientMultimediaService extends BaseService {
     sourceContactId: string
     workspaceId: string
   }) {
-    return await Promise.all(
-      input.attachments
-        .filter((attachment) => isSupportedSysbrazoClientMultimedia(attachment))
-        .map((attachment) =>
-          this.associateAttachment({
-            workspaceId: input.workspaceId,
-            conversationId: input.conversationId,
-            messageId: input.messageId,
-            messageCreatedAt: input.messageCreatedAt,
-            sourceContactId: input.sourceContactId,
-            attachmentId: attachment.id,
-            attachmentCreatedAt: attachment.createdAt,
-          }),
+    // Hold the identity lock so a concurrent reservation cannot replace the
+    // context between the active read and the association insert.
+    return await this.withIdentityLock(
+      input,
+      async () =>
+        await Promise.all(
+          input.attachments
+            .filter((attachment) =>
+              isSupportedSysbrazoClientMultimedia(attachment),
+            )
+            .map((attachment) =>
+              this.associateAttachment({
+                workspaceId: input.workspaceId,
+                conversationId: input.conversationId,
+                messageId: input.messageId,
+                messageCreatedAt: input.messageCreatedAt,
+                sourceContactId: input.sourceContactId,
+                attachmentId: attachment.id,
+                attachmentCreatedAt: attachment.createdAt,
+              }),
+            ),
         ),
     )
   }
@@ -259,29 +531,80 @@ class SysbrazoClientMultimediaService extends BaseService {
     attachmentIds: string[]
     contextId: string
     conversationId: string
+    expectedIdentityVersion: string
     now?: Date
     tx?: DatabaseClient
     workspaceId: string
   }): Promise<number> {
-    const { tx = db, now = new Date() } = input
-    const context = await this.findActiveContext({
-      tx,
-      workspaceId: input.workspaceId,
-      conversationId: input.conversationId,
-      at: now,
-    })
-    if (!context || context.id !== input.contextId) {
+    if (!input.tx || input.tx === db) {
+      return await this.withIdentityLock(
+        input,
+        async () =>
+          await db.transaction((tx) =>
+            this.associateRecentAttachmentsForConfirmedContext({
+              ...input,
+              tx,
+            }),
+          ),
+      )
+    }
+    const { tx, now = new Date() } = input
+    // Match reservation/completion order: conversation, intent, then context.
+    // An older context can predate the intent table; its row lock still blocks
+    // the deletion by a concurrent first reservation until backfill commits.
+    const [conversation] = await tx
+      .select({ contactId: conversationModel.contactId })
+      .from(conversationModel)
+      .where(
+        and(
+          eq(conversationModel.id, input.conversationId),
+          eq(conversationModel.workspaceId, input.workspaceId),
+        ),
+      )
+      .for("no key update")
+    if (!conversation) {
       return 0
     }
-
-    const conversation = await tx.query.conversationModel.findFirst({
-      where: {
-        id: input.conversationId,
-        workspaceId: input.workspaceId,
-      },
-      columns: { contactId: true },
-    })
-    if (!conversation) {
+    await tx
+      .select({ id: conversationSysbrazoIdentificationIntentModel.id })
+      .from(conversationSysbrazoIdentificationIntentModel)
+      .where(
+        and(
+          eq(
+            conversationSysbrazoIdentificationIntentModel.workspaceId,
+            input.workspaceId,
+          ),
+          eq(
+            conversationSysbrazoIdentificationIntentModel.conversationId,
+            input.conversationId,
+          ),
+        ),
+      )
+      .for("update")
+    const [context] = await tx
+      .select()
+      .from(conversationSysbrazoClientContextModel)
+      .where(
+        and(
+          eq(
+            conversationSysbrazoClientContextModel.workspaceId,
+            input.workspaceId,
+          ),
+          eq(
+            conversationSysbrazoClientContextModel.conversationId,
+            input.conversationId,
+          ),
+          eq(conversationSysbrazoClientContextModel.id, input.contextId),
+          eq(
+            conversationSysbrazoClientContextModel.identityVersion,
+            input.expectedIdentityVersion,
+          ),
+          lte(conversationSysbrazoClientContextModel.activatedAt, now),
+          gt(conversationSysbrazoClientContextModel.expiresAt, now),
+        ),
+      )
+      .for("update")
+    if (!context) {
       return 0
     }
 

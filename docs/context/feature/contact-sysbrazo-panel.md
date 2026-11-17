@@ -30,15 +30,34 @@ conversación**, con `documentId`, `sysbrazoClientId`, `activatedAt` y
   resuelve identidad ni servicios. Si el flujo guarda el campo mientras el chat
   está abierto, `contactCustomFieldChanged` actualiza la UI sin recargar la
   página.
-- Los bloques históricos de soporte (Tickets, Notas y Autodiagnóstico) todavía
-  reciben `contactId` y resuelven el `document_id` del contacto por su API
-  propia. No usar ese camino para concluir que el contexto de conversación siga
-  activo; el inbox usa solamente el contexto confirmado.
+- Los bloques de soporte (Tickets, Notas, Autodiagnóstico, Multimedia y reenvío
+  de validación) resuelven el cliente desde el **contexto confirmado de la
+  conversación**, no desde el `document_id` del contacto. Cada llamada envía
+  `expectedIdentityVersion`; si el contexto cambió o venció responde conflicto
+  y la UI descarta el resultado.
+- Si una identificación nueva no encuentra al cliente, el contexto anterior se
+  retira: el panel deja de mostrar al cliente previo.
 
-Implementación: `ConversationSysbrazoClientContext` en
-`packages/database/src/schema/sysbrazo-client-multimedia.ts`, activación en
-`sysbrazoClientMultimediaService.activateContext`, renovación en
-`refreshContext` desde `received-message.ts`, y lectura del panel en
+## Identidad, versión y concurrencia
+
+- `identityVersion` (UUID) se renueva en cada activación confirmada y **no**
+  cambia con la renovación de 24 h. Permite distinguir A→B→A y descartar
+  respuestas tardías de un cliente reemplazado.
+- `ConversationSysbrazoIdentificationIntent` guarda una intención durable por
+  conversación. `reserveIdentification` rota el token y borra el contexto
+  anterior en la misma transacción; `completeIdentification` solo activa si el
+  token sigue vigente y lo consume al completar.
+- `withIdentityLock` (Redis, clave por workspace/conversación) serializa
+  reservas, confirmaciones y escrituras del panel. No se mantiene durante HTTP
+  externo: el efecto remoto no es atómico con la base.
+- La renovación por mensaje ocurre solo para un mensaje entrante **nuevo** del
+  contacto; salientes, duplicados e históricos no la extienden.
+
+Implementación: `ConversationSysbrazoClientContext` y
+`ConversationSysbrazoIdentificationIntent` en
+`packages/database/src/schema/sysbrazo-client-multimedia.ts`, activación y
+reservas en `sysbrazoClientMultimediaService`, renovación en `refreshContext`
+desde `received-message.ts`, y lectura del panel en
 `getSysbrazoClientForConversation`.
 
 ## Origen de datos y credenciales

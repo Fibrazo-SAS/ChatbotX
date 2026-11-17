@@ -107,6 +107,11 @@ export type ChatActions = {
   setAssignee: (value: string | null) => void
   setFilters: (filters: ConversationFilters) => void
   refreshConversationSummary: (workspaceId: string) => void
+  refreshSysbrazoTicketStatuses: (
+    workspaceId: string,
+    conversationIds: string[],
+  ) => Promise<void>
+  reconcileConversations: (workspaceId: string) => Promise<void>
 
   // Message actions
   appendMessage: (message: MessageResourceWithRelations) => void
@@ -183,6 +188,7 @@ export const createChatStore = () => {
   // Realtime bursts (several messages in a row) collapse into one summary
   // request. Scoped per store instance, so a remounted inbox gets a clean timer.
   let summaryRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 
   return createStore<ChatStore>((set, get, store) => ({
     // default conversation state
@@ -471,6 +477,140 @@ export const createChatStore = () => {
           })
           .catch(() => undefined)
       }, 1500)
+    },
+
+    refreshSysbrazoTicketStatuses: async (
+      workspaceId: string,
+      conversationIds: string[],
+    ) => {
+      const loaded = new Set(get().conversations.map((c) => c.id))
+      const targets = conversationIds.filter((id) => loaded.has(id))
+      if (targets.length === 0) {
+        return
+      }
+
+      const results = await Promise.all(
+        targets.map(async (conversationId) => {
+          try {
+            const response =
+              await client.conversationsAPI.findConversationAuthenticatedAPI({
+                workspaceId,
+                id: conversationId,
+              })
+            return [conversationId, response.data.sysbrazoTicketStatus] as const
+          } catch {
+            return null
+          }
+        }),
+      )
+      const statusById = new Map(results.filter((entry) => entry !== null))
+
+      if (statusById.size > 0) {
+        set({
+          conversations: get().conversations.map((conversation) => {
+            if (!statusById.has(conversation.id)) {
+              return conversation
+            }
+            return {
+              ...conversation,
+              sysbrazoTicketStatus: statusById.get(conversation.id) ?? null,
+            }
+          }),
+        })
+      }
+
+      get().refreshConversationSummary(workspaceId)
+
+      // Rows already on screen must respect the ticket filters they are under:
+      // a ticket-close webhook cannot leave a row visible under "con ticket
+      // abierto". Rows that start matching are picked up on the next page load.
+      const { filters } = get()
+      const requiresOpenTicket = Boolean(filters.hasOpenSysbrazoTicket)
+      const requiresMassive = Boolean(filters.hasMassiveSysbrazoIncident)
+      if (!(requiresOpenTicket || requiresMassive)) {
+        return
+      }
+
+      const current = get()
+      const kept = current.conversations.filter((conversation) => {
+        const status = conversation.sysbrazoTicketStatus
+        if (requiresOpenTicket && !status?.hasOpenTicket) {
+          return false
+        }
+        if (requiresMassive && !status?.hasMassiveIncident) {
+          return false
+        }
+        return true
+      })
+      if (kept.length === current.conversations.length) {
+        return
+      }
+
+      // Under a ticket filter the first page may now include rows that were
+      // not loaded. Re-run the head of the list after the burst settles
+      // instead of refetching once per webhook.
+      if (reconcileTimer) {
+        clearTimeout(reconcileTimer)
+      }
+      reconcileTimer = setTimeout(() => {
+        reconcileTimer = null
+        get()
+          .reconcileConversations(workspaceId)
+          .catch(() => undefined)
+      }, 2000)
+
+      set({
+        conversations: kept,
+        activeConversationId:
+          current.activeConversationId &&
+          !kept.some(
+            (conversation) => conversation.id === current.activeConversationId,
+          )
+            ? null
+            : current.activeConversationId,
+      })
+    },
+
+    reconcileConversations: async (workspaceId: string) => {
+      const { filters, isLoadingConversation } = get()
+      if (isLoadingConversation) {
+        return
+      }
+
+      try {
+        const { data: fresh, nextCursor } = await ky
+          .post<ListConversationsResponse>(
+            `/api/workspaces/${workspaceId}/conversations/list`,
+            {
+              json: {
+                perPage: "20",
+                cursor: "",
+                ...filters,
+              },
+              timeout: 30_000,
+            },
+          )
+          .json()
+
+        set((state) => {
+          const freshIds = new Set(fresh.map((conversation) => conversation.id))
+          return {
+            conversations: [
+              ...fresh,
+              ...state.conversations.filter(
+                (conversation) => !freshIds.has(conversation.id),
+              ),
+            ],
+            nextCursorConversation: state.nextCursorConversation ?? nextCursor,
+          }
+        })
+      } catch {
+        // A reconnect that cannot reach the API keeps the previous list; the
+        // next event or manual reload will reconcile it.
+        return
+      }
+
+      get().refreshConversationSummary(workspaceId)
     },
 
     setAssignee: (value: string | null) => {

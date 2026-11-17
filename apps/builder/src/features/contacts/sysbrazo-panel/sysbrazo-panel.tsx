@@ -1,29 +1,45 @@
 "use client"
 
-import { Loader2Icon, UserRoundXIcon } from "lucide-react"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  Loader2Icon,
+  SearchIcon,
+  UserRoundXIcon,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import { useCopyToClipboard } from "usehooks-ts"
 import { client } from "@/lib/orpc/orpc"
 import type {
+  SysbrazoClient,
   SysbrazoConversationLookupResponse,
+  SysbrazoLookupResponse,
   SysbrazoOnuStatus,
 } from "../schema/sysbrazo-client"
 import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
 import { AutodiagnosticBlock } from "./autodiagnostic-block"
 import { ContactBlock } from "./contact-block"
-import { IdentityBlock } from "./identity-block"
+import {
+  formatDocumentWithThousands,
+  formatLastSession,
+  shortenDocumentType,
+} from "./format"
 import { MultimediaBlock } from "./multimedia-block"
 import { NotesBlock } from "./notes-block"
 import { OnuBlock } from "./onu-block"
 import { ServicesBlock } from "./services-block"
 import { TicketsBlock } from "./tickets-block"
 
+type DocumentType = "nationalId" | "foreignId" | "taxId" | "passport"
+
 /** Card "no registra como cliente": skeleton de la card principal en grande. */
 const NotRegisteredCard = () => {
   const t = useTranslations("sysbrazoPanel")
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-black/5 shadow-sm">
+    <div className="mx-4 my-3 rounded-[10px] border border-border bg-muted/40">
       <div className="flex flex-col items-center gap-3 px-6 py-10">
         <div className="flex size-14 items-center justify-center rounded-full bg-muted ring-8 ring-muted">
           <UserRoundXIcon
@@ -46,7 +62,7 @@ const InactiveContextCard = () => {
   const t = useTranslations("sysbrazoPanel")
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-black/5 shadow-sm">
+    <div className="mx-4 my-3 rounded-[10px] border border-border bg-muted/40">
       <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
         <UserRoundXIcon
           aria-hidden="true"
@@ -73,6 +89,112 @@ const normalizeInteractionDate = (
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+const SysbrazoClientHeader = ({
+  client,
+  lastInteractionAt,
+}: {
+  client: SysbrazoClient
+  lastInteractionAt?: Date | string | null
+}) => {
+  const t = useTranslations("sysbrazoPanel")
+  const [, copy] = useCopyToClipboard()
+  const [copiedDocument, setCopiedDocument] = useState(false)
+  const copiedDocumentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  )
+  const documentId = client.document_id
+    ? formatDocumentWithThousands(client.document_id)
+    : null
+  const documentType = shortenDocumentType(client.document_type)
+  const lastSession = formatLastSession(
+    lastInteractionAt ? new Date(lastInteractionAt) : null,
+  )
+
+  useEffect(
+    () => () => {
+      if (copiedDocumentTimeoutRef.current) {
+        clearTimeout(copiedDocumentTimeoutRef.current)
+      }
+    },
+    [],
+  )
+
+  const handleCopyDocument = () => {
+    if (!documentId) {
+      return
+    }
+    copy(String(client.document_id)).then((copied) => {
+      if (!copied) {
+        return
+      }
+      if (copiedDocumentTimeoutRef.current) {
+        clearTimeout(copiedDocumentTimeoutRef.current)
+      }
+      setCopiedDocument(true)
+      copiedDocumentTimeoutRef.current = setTimeout(() => {
+        setCopiedDocument(false)
+      }, 1600)
+    })
+  }
+
+  return (
+    <header className="flex flex-col items-center border-border border-b px-5 pt-5 pb-4 text-center">
+      <h1 className="max-w-full font-semibold text-[20px] text-card-foreground leading-snug tracking-tight">
+        {client.full_name?.trim() || t("identify.unidentified")}
+      </h1>
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+        {documentId ? (
+          <button
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 font-medium text-[13px] text-card-foreground transition-colors hover:bg-muted"
+            onClick={handleCopyDocument}
+            title={t("identity.copyDocument")}
+            type="button"
+          >
+            <span className="tabular-nums">
+              {[documentType, documentId].filter(Boolean).join(" ")}
+            </span>
+            {copiedDocument ? (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-[11px] text-primary">
+                <CheckIcon
+                  aria-hidden="true"
+                  className="size-3.5 stroke-[2.4]"
+                />
+                {t("copied")}
+              </span>
+            ) : (
+              <CopyIcon
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+                strokeWidth={1.8}
+              />
+            )}
+            <span className="sr-only" role="status">
+              {copiedDocument ? t("documentCopied") : ""}
+            </span>
+          </button>
+        ) : null}
+        {client.city?.trim() ? (
+          <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-3 py-1 font-medium text-[13px] text-card-foreground">
+            {client.city}
+          </span>
+        ) : null}
+      </div>
+      {lastSession ? (
+        <div className="mt-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3.5 py-1 text-[12.5px]">
+            <span className="text-muted-foreground">
+              {t("lastSessionLabel")}
+            </span>
+            <span className="font-medium text-card-foreground tabular-nums">
+              {lastSession}
+            </span>
+          </span>
+        </div>
+      ) : null}
+    </header>
+  )
+}
+
 /**
  * Panel de Sysbrazo (identidad + contacto + servicios + estado ONU) del inbox.
  *
@@ -80,25 +202,40 @@ const normalizeInteractionDate = (
  * Sysbrazo y muestra "no registra como cliente". Con `document_id`, hace el
  * lookup on-demand vía `getSysbrazoClientAuthenticatedAPI`.
  *
- * Estética: una sola card redondeada con header de identidad centrado y
- * secciones colapsables, según el mockup de referencia del ticket.
+ * Estética: una sola columna continua (mockup CRM Fibrazo) con barra de
+ * identidad arriba y secciones colapsables separadas por divisores, sin cards
+ * flotantes por bloque.
  */
-export const SysbrazoPanel = ({
-  workspaceId,
-  contactId,
-  conversationId,
-  contextRefreshSignal,
-  lastInteractionAt,
-}: {
+type SysbrazoPanelProps = {
   workspaceId: string
   contactId: string
   conversationId: string
+  contactName?: string | null
   contextRefreshSignal?: unknown
   lastInteractionAt?: Date | string | null
-}) => {
-  const normalizedLastInteractionAt =
-    normalizeInteractionDate(lastInteractionAt)
-  const lastInteractionAtMs = normalizedLastInteractionAt?.getTime() ?? null
+}
+
+export const SysbrazoPanel = (props: SysbrazoPanelProps) => (
+  <SysbrazoPanelContent
+    key={JSON.stringify([
+      props.workspaceId,
+      props.contactId,
+      props.conversationId,
+    ])}
+    {...props}
+  />
+)
+
+const SysbrazoPanelContent = ({
+  workspaceId,
+  contactId,
+  conversationId,
+  contactName,
+  contextRefreshSignal,
+  lastInteractionAt,
+}: SysbrazoPanelProps) => {
+  const lastInteractionAtMs =
+    normalizeInteractionDate(lastInteractionAt)?.getTime() ?? null
   const t = useTranslations("sysbrazoPanel")
   const [data, setData] = useState<SysbrazoConversationLookupResponse | null>(
     null,
@@ -109,16 +246,25 @@ export const SysbrazoPanel = ({
   const [loading, setLoading] = useState(false)
   const [refreshingOnu, setRefreshingOnu] = useState(false)
   const [error, setError] = useState(false)
+  const [documentType, setDocumentType] = useState<DocumentType | "">("")
+  const [documentNumber, setDocumentNumber] = useState("")
+  const [gaiiaId, setGaiiaId] = useState("")
+  const [identificationOpen, setIdentificationOpen] = useState(true)
+  const [manualLookup, setManualLookup] =
+    useState<SysbrazoLookupResponse | null>(null)
+  const [manualLookupLoading, setManualLookupLoading] = useState(false)
+  const [manualLookupError, setManualLookupError] = useState(false)
 
   // Guard contra resoluciones fuera de orden: al cambiar de contacto/
   // documento, la última petición emitida gana (una respuesta vieja y lenta
   // no debe pisar los datos del cliente que se está viendo ahora).
   const requestSeqRef = useRef(0)
   const onuSeqRef = useRef(0)
+  const manualLookupSeqRef = useRef(0)
   const previousLastInteractionAtRef = useRef(lastInteractionAtMs)
 
   const loadOnu = useCallback(
-    async (force: boolean) => {
+    async (force: boolean, expectedIdentityVersion: string) => {
       const seq = ++onuSeqRef.current
 
       try {
@@ -126,6 +272,7 @@ export const SysbrazoPanel = ({
           workspaceId,
           contactId,
           conversationId,
+          expectedIdentityVersion,
           forceOnu: force,
         })
         if (onuSeqRef.current === seq) {
@@ -142,6 +289,13 @@ export const SysbrazoPanel = ({
 
   const load = useCallback(async () => {
     const seq = ++requestSeqRef.current
+    manualLookupSeqRef.current += 1
+    onuSeqRef.current += 1
+    setRefreshingOnu(false)
+    setManualLookup(null)
+    setManualLookupLoading(false)
+    setOnu(undefined)
+    setData(null)
     setLoading(true)
     setError(false)
 
@@ -153,11 +307,20 @@ export const SysbrazoPanel = ({
           conversationId,
         })
       if (requestSeqRef.current === seq) {
+        if (result.contextStatus === "active") {
+          manualLookupSeqRef.current += 1
+          setManualLookup(null)
+          setManualLookupLoading(false)
+        }
         setData(result)
         // La ONU se consulta aparte y asíncrona (endpoint Krill dedicado)
         // para no bloquear la card principal con el snapshot del equipo.
-        if (result.contextStatus === "active" && result.lookup.found) {
-          loadOnu(false).catch(() => undefined)
+        if (
+          result.contextStatus === "active" &&
+          typeof result.identityVersion === "string" &&
+          result.lookup.found
+        ) {
+          loadOnu(false, result.identityVersion).catch(() => undefined)
         } else {
           setOnu(null)
         }
@@ -178,16 +341,25 @@ export const SysbrazoPanel = ({
   // reflejen el estado nuevo.
   const handleResendContactValidation = useCallback(
     async (field: SysbrazoContactValidationField) => {
+      if (
+        data?.contextStatus !== "active" ||
+        typeof data.identityVersion !== "string"
+      ) {
+        return false
+      }
+      const seq = requestSeqRef.current
       try {
         const result =
           await client.contactsAPIs.resendSysbrazoContactValidationAuthenticatedAPI(
             {
               workspaceId,
               contactId,
+              conversationId,
+              expectedIdentityVersion: data.identityVersion,
               field,
             },
           )
-        if (result?.status !== "sent") {
+        if (requestSeqRef.current !== seq || result?.status !== "sent") {
           return false
         }
         await load()
@@ -196,7 +368,7 @@ export const SysbrazoPanel = ({
         return false
       }
     },
-    [workspaceId, contactId, load],
+    [workspaceId, contactId, conversationId, data, load],
   )
 
   useEffect(() => {
@@ -205,13 +377,25 @@ export const SysbrazoPanel = ({
     // consulta del nuevo cliente está en vuelo. También invalida cualquier
     // respuesta de ONU pendiente del contacto anterior.
     onuSeqRef.current += 1
+    manualLookupSeqRef.current += 1
     setOnu(undefined)
     setData(null)
     setError(false)
+    setDocumentType("")
+    setDocumentNumber("")
+    setGaiiaId("")
+    setManualLookup(null)
+    setManualLookupLoading(false)
+    setManualLookupError(false)
     load().catch(() => {
       // `load` ya maneja el error internamente seteando `error`; este catch
       // solo evita una promesa rechazada sin manejador.
     })
+    return () => {
+      requestSeqRef.current += 1
+      onuSeqRef.current += 1
+      manualLookupSeqRef.current += 1
+    }
   }, [load])
 
   useEffect(() => {
@@ -228,85 +412,315 @@ export const SysbrazoPanel = ({
     load().catch(() => undefined)
   }, [lastInteractionAtMs, load])
 
+  useEffect(() => {
+    if (data?.contextStatus !== "active") {
+      return
+    }
+    const version = data.identityVersion
+    const remaining = Math.max(0, data.expiresAt.getTime() - Date.now())
+    const timeout = setTimeout(() => {
+      onuSeqRef.current += 1
+      manualLookupSeqRef.current += 1
+      setOnu(null)
+      setManualLookup(null)
+      setData((current) =>
+        current?.contextStatus === "active" &&
+        current.identityVersion === version
+          ? { contextStatus: "expired" }
+          : current,
+      )
+    }, remaining)
+    return () => clearTimeout(timeout)
+  }, [data])
+
   const handleRefreshOnu = async () => {
-    if (data?.contextStatus !== "active" || !data.lookup.found) {
+    if (
+      data?.contextStatus !== "active" ||
+      typeof data.identityVersion !== "string" ||
+      !data.lookup.found
+    ) {
       return
     }
     setRefreshingOnu(true)
+    const seq = requestSeqRef.current
     try {
-      await loadOnu(true)
+      await loadOnu(true, data.identityVersion)
     } finally {
-      setRefreshingOnu(false)
+      if (requestSeqRef.current === seq) {
+        setRefreshingOnu(false)
+      }
     }
   }
 
-  if (loading && !data) {
-    return (
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-black/5 shadow-sm">
-        {/* Skeleton chico del header del panel */}
-        <div className="flex animate-pulse flex-col items-center gap-2 px-6 pt-6 pb-4">
-          <div className="size-14 rounded-full bg-muted ring-4 ring-muted" />
-          <div className="h-3.5 w-32 rounded bg-muted" />
-          <div className="h-3 w-20 rounded bg-muted" />
-        </div>
-        <div className="flex items-center justify-center gap-2 px-6 py-3">
-          <Loader2Icon
-            aria-hidden="true"
-            className="size-4 animate-spin text-primary"
-          />
-          <span className="text-center font-medium text-muted-foreground text-xs">
-            {t("loading")}
-          </span>
-        </div>
-      </div>
-    )
+  const handleManualLookup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!documentType) {
+      return
+    }
+    const seq = ++manualLookupSeqRef.current
+    setManualLookupLoading(true)
+    setManualLookupError(false)
+    setManualLookup(null)
+    try {
+      const result =
+        await client.contactsAPIs.confirmSysbrazoClientByDocumentAuthenticatedAPI(
+          {
+            workspaceId,
+            contactId,
+            conversationId,
+            documentType,
+            documentId: documentNumber,
+            ...(gaiiaId ? { gaiiaId } : {}),
+          },
+        )
+      if (manualLookupSeqRef.current !== seq) {
+        return
+      }
+      if (result.found) {
+        setManualLookup(null)
+        await load()
+      } else {
+        setManualLookup(result)
+      }
+    } catch {
+      if (manualLookupSeqRef.current === seq) {
+        setManualLookupError(true)
+      }
+    } finally {
+      if (manualLookupSeqRef.current === seq) {
+        setManualLookupLoading(false)
+      }
+    }
   }
 
-  if (error && !data) {
-    return (
-      <div className="rounded-md border p-3 text-muted-foreground text-sm">
-        {t("error")}
-      </div>
-    )
-  }
-
-  if (!data) {
-    return <NotRegisteredCard />
-  }
-  if (data.contextStatus !== "active") {
-    return <InactiveContextCard />
-  }
-  if (!data.lookup.found) {
-    return <NotRegisteredCard />
-  }
-
-  const { client: sysbrazoClient } = data.lookup
+  const contextLookup =
+    data?.contextStatus === "active" && data.lookup.found ? data.lookup : null
+  const shownLookup = manualLookup ?? contextLookup
+  const sysbrazoClient = shownLookup?.found ? shownLookup.client : null
+  const canShowConversationData = Boolean(
+    data?.contextStatus === "active" &&
+      typeof data.identityVersion === "string" &&
+      data.lookup.found &&
+      sysbrazoClient &&
+      String(data.lookup.client.id) === String(sysbrazoClient.id),
+  )
 
   return (
-    <div className="sysbrazo-panel overflow-hidden rounded-2xl border border-border bg-background shadow-black/5 shadow-sm">
-      <IdentityBlock
-        client={sysbrazoClient}
-        lastInteractionAt={normalizedLastInteractionAt}
-      />
-      <ContactBlock
-        client={sysbrazoClient}
-        onResend={handleResendContactValidation}
-      />
-      <ServicesBlock baseUrl={data.lookup.baseUrl} client={sysbrazoClient} />
-      <OnuBlock
-        onRefresh={handleRefreshOnu}
-        onu={onu}
-        refreshing={refreshingOnu}
-      />
-      {/* #15466: autodiagnósticos y tickets cargan aparte y asíncronos. */}
-      <AutodiagnosticBlock contactId={contactId} workspaceId={workspaceId} />
-      <TicketsBlock contactId={contactId} workspaceId={workspaceId} />
-      <NotesBlock contactId={contactId} workspaceId={workspaceId} />
-      <MultimediaBlock
-        contactId={contactId}
-        conversationId={conversationId}
-        workspaceId={workspaceId}
-      />
+    <div className="sysbrazo-panel overflow-hidden border-border border-b bg-background">
+      <section className="flex items-center justify-between gap-2 border-border border-b bg-muted/20 px-4 py-2">
+        <span className="text-[11px] text-muted-foreground">
+          {t("identity.conversationContact")}
+        </span>
+        <span className="max-w-[60%] truncate font-medium text-[11px] text-card-foreground">
+          {contactName?.trim() || t("identity.unnamedConversationContact")}
+        </span>
+      </section>
+      {contextLookup ? null : (
+        <section className="border-border border-b">
+          <button
+            aria-expanded={identificationOpen}
+            className="flex w-full items-center justify-between px-4 py-3.5 text-start transition-colors hover:bg-muted/40"
+            onClick={() => setIdentificationOpen((open) => !open)}
+            type="button"
+          >
+            <span className="font-semibold text-[15.5px] text-card-foreground">
+              {t("identify.title")}
+            </span>
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={`size-4 text-muted-foreground transition-transform ${identificationOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+          {identificationOpen ? (
+            <form className="space-y-3 px-4 pb-4" onSubmit={handleManualLookup}>
+              <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+                {t("identify.description")}
+              </p>
+              {manualLookup?.found === false ? (
+                <div
+                  className="rounded-[8px] border border-destructive/30 bg-destructive/5 p-2.5 text-[11.5px] text-destructive"
+                  role="alert"
+                >
+                  <p className="font-semibold">{t("identify.notFoundTitle")}</p>
+                  <p className="mt-1">{t("identify.notFoundDescription")}</p>
+                </div>
+              ) : null}
+              <label className="block space-y-1">
+                <span className="font-semibold text-[11.5px] text-card-foreground">
+                  {t("identify.documentType")}
+                </span>
+                <span className="relative block">
+                  <select
+                    className="h-9 w-full appearance-none rounded-lg border border-border bg-card px-3 pe-8 text-[12.5px] text-card-foreground outline-none transition-colors focus:border-primary"
+                    disabled={manualLookupLoading || loading}
+                    onChange={(event) => {
+                      setDocumentType(event.target.value as DocumentType | "")
+                      setManualLookup(null)
+                    }}
+                    required
+                    value={documentType}
+                  >
+                    <option value="">{t("identify.selectDocumentType")}</option>
+                    <option value="nationalId">
+                      {t("identify.documentTypes.nationalId")}
+                    </option>
+                    <option value="foreignId">
+                      {t("identify.documentTypes.foreignId")}
+                    </option>
+                    <option value="taxId">
+                      {t("identify.documentTypes.taxId")}
+                    </option>
+                    <option value="passport">
+                      {t("identify.documentTypes.passport")}
+                    </option>
+                  </select>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  />
+                </span>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold text-[11.5px] text-card-foreground">
+                  {t("identify.documentNumber")}
+                </span>
+                <input
+                  autoComplete="off"
+                  className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  disabled={manualLookupLoading || loading}
+                  onChange={(event) => {
+                    setDocumentNumber(event.target.value)
+                    setManualLookup(null)
+                  }}
+                  placeholder={t("identify.documentNumberPlaceholder")}
+                  required
+                  value={documentNumber}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold text-[11.5px] text-card-foreground">
+                  {t("identify.gaiiaIdOptional")}
+                </span>
+                <input
+                  autoComplete="off"
+                  className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                  disabled={manualLookupLoading || loading}
+                  inputMode="numeric"
+                  onChange={(event) =>
+                    setGaiiaId(event.target.value.replace(/\D/g, ""))
+                  }
+                  placeholder={t("identify.gaiiaIdPlaceholder")}
+                  value={gaiiaId}
+                />
+                <span className="block text-[11px] text-muted-foreground">
+                  {t("identify.gaiiaIdHint")}
+                </span>
+              </label>
+              <button
+                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 font-medium text-[12.5px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-60"
+                disabled={manualLookupLoading || loading}
+                type="submit"
+              >
+                {manualLookupLoading ? (
+                  <Loader2Icon
+                    aria-hidden="true"
+                    className="size-4 animate-spin"
+                  />
+                ) : (
+                  <SearchIcon aria-hidden="true" className="size-4" />
+                )}
+                {manualLookupLoading
+                  ? t("identify.lookingUp")
+                  : t("identify.lookup")}
+              </button>
+              {manualLookupError ? (
+                <p className="text-destructive text-xs" role="alert">
+                  {t("identify.lookupError")}
+                </p>
+              ) : null}
+            </form>
+          ) : null}
+        </section>
+      )}
+
+      {loading && !data && !manualLookup ? (
+        <div className="flex items-center justify-center gap-2 px-4 py-5 text-muted-foreground text-xs">
+          <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+          {t("loading")}
+        </div>
+      ) : null}
+      {error && !data && !manualLookup ? (
+        <p className="px-4 py-4 text-destructive text-xs" role="alert">
+          {t("error")}
+        </p>
+      ) : null}
+      {!manualLookup && data?.contextStatus === "expired" ? (
+        <InactiveContextCard />
+      ) : null}
+      {!manualLookup &&
+      data?.contextStatus === "active" &&
+      !data.lookup.found ? (
+        <NotRegisteredCard />
+      ) : null}
+
+      {sysbrazoClient && shownLookup?.found ? (
+        <>
+          <SysbrazoClientHeader
+            client={sysbrazoClient}
+            lastInteractionAt={lastInteractionAt}
+          />
+          <ContactBlock
+            allowResend={canShowConversationData}
+            client={sysbrazoClient}
+            key={
+              data?.contextStatus === "active" ? data.identityVersion : "manual"
+            }
+            onResend={handleResendContactValidation}
+          />
+          <ServicesBlock
+            baseUrl={shownLookup.baseUrl}
+            client={sysbrazoClient}
+          />
+          {canShowConversationData && data?.contextStatus === "active" ? (
+            <>
+              <OnuBlock
+                onRefresh={handleRefreshOnu}
+                onu={onu}
+                refreshing={refreshingOnu}
+              />
+              {/* #15466: autodiagnósticos y tickets cargan aparte y asíncronos. */}
+              <AutodiagnosticBlock
+                contactId={contactId}
+                conversationId={conversationId}
+                expectedIdentityVersion={data.identityVersion}
+                key={data.identityVersion}
+                workspaceId={workspaceId}
+              />
+              <TicketsBlock
+                contactId={contactId}
+                conversationId={conversationId}
+                expectedIdentityVersion={data.identityVersion}
+                key={data.identityVersion}
+                workspaceId={workspaceId}
+              />
+              <NotesBlock
+                contactId={contactId}
+                conversationId={conversationId}
+                expectedIdentityVersion={data.identityVersion}
+                key={data.identityVersion}
+                workspaceId={workspaceId}
+              />
+              <MultimediaBlock
+                contactId={contactId}
+                conversationId={conversationId}
+                expectedIdentityVersion={data.identityVersion}
+                key={data.identityVersion}
+                workspaceId={workspaceId}
+              />
+            </>
+          ) : null}
+        </>
+      ) : null}
     </div>
   )
 }

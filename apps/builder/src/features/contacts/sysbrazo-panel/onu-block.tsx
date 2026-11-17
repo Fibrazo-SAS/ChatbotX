@@ -1,22 +1,13 @@
 "use client"
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@chatbotx.io/ui/components/ui/collapsible"
-import {
-  ChevronDownIcon,
-  RefreshCwIcon,
-  WifiIcon,
-  WifiOffIcon,
-} from "lucide-react"
+import { RefreshCwIcon, WifiIcon, WifiOffIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type {
   SysbrazoOnuPower,
   SysbrazoOnuStatus,
 } from "../schema/sysbrazo-client"
 import { formatIsoDisplay } from "./format"
+import { PanelSection } from "./panel-section"
 
 /**
  * Bloque "Estado de la ONU" (ticket #15467). Se carga aparte y asíncrono del
@@ -92,12 +83,12 @@ const MetricCell = ({
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-card px-2 py-3 text-center shadow-sm ring-1 ring-border dark:bg-card dark:ring-border">
-      <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wider dark:text-muted-foreground">
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2.5 text-center">
+      <span className="font-semibold text-[10.5px] text-muted-foreground uppercase tracking-wider">
         {label}
       </span>
       <div className="flex items-center justify-center gap-1.5">
-        <span className="truncate font-bold text-foreground text-sm dark:text-foreground">
+        <span className="truncate font-medium text-[13px] text-card-foreground tabular-nums">
           {value}
         </span>
         {tone && tone in powerLabelKey ? (
@@ -140,22 +131,17 @@ export const OnuBlock = ({
   const registrationStates = onu?.registrationStates ?? []
 
   return (
-    <Collapsible className="mx-4 mb-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-border dark:bg-card">
-      <div className="flex items-center justify-between gap-2 border-border border-b bg-card px-4 py-3 dark:border-border dark:bg-card">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="font-bold text-foreground text-sm tracking-wide dark:text-foreground">
-            {t("onu.title")}
-          </span>
+    <PanelSection
+      actions={
+        <>
           {!isLoading && onu ? (
             <span
               aria-hidden="true"
               className={`inline-block size-2 rounded-full ${isOnline ? "bg-primary/80" : "bg-destructive"}`}
             />
           ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
           <button
-            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground text-xs transition-colors hover:bg-primary/90 disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-primary px-2.5 font-medium text-[11.5px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
             disabled={refreshing || isLoading}
             onClick={onRefresh}
             type="button"
@@ -166,134 +152,126 @@ export const OnuBlock = ({
             />
             {t("onu.refresh")}
           </button>
-          <CollapsibleTrigger className="group text-muted-foreground transition-colors hover:text-muted-foreground dark:text-muted-foreground dark:hover:text-foreground">
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="size-4 transition-transform group-data-[panel-open]:rotate-180"
-            />
-          </CollapsibleTrigger>
-        </div>
-      </div>
-      <CollapsibleContent>
-        <div className="space-y-3 px-4 py-4">
-          {isLoading ? (
-            <div className="space-y-2">
-              <p className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground text-xs dark:text-muted-foreground">
-                <RefreshCwIcon
-                  aria-hidden="true"
-                  className="size-3.5 animate-spin"
-                />
-                {t("onu.loading")}
-              </p>
-              <div className="grid grid-cols-2 gap-2 max-[299px]:grid-cols-1">
-                <MetricSkeleton />
-                <MetricSkeleton />
-                <MetricSkeleton />
-                <MetricSkeleton />
-              </div>
+        </>
+      }
+      title={t("onu.title")}
+    >
+      <div className="space-y-3">
+        {isLoading ? (
+          <div className="space-y-2">
+            <p className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground text-xs dark:text-muted-foreground">
+              <RefreshCwIcon
+                aria-hidden="true"
+                className="size-3.5 animate-spin"
+              />
+              {t("onu.loading")}
+            </p>
+            <div className="grid grid-cols-2 gap-2 max-[299px]:grid-cols-1">
+              <MetricSkeleton />
+              <MetricSkeleton />
+              <MetricSkeleton />
+              <MetricSkeleton />
             </div>
-          ) : null}
-          {!isLoading && onu ? (
-            <div className="space-y-3">
-              {/* Estado principal centrado y destacado */}
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-card px-3 py-4 text-center shadow-sm ring-1 ring-border dark:bg-card dark:ring-border">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold text-xs tracking-wide ${statePillClass[state]}`}
-                >
-                  {isOnline ? (
-                    <WifiIcon aria-hidden="true" className="size-3.5" />
-                  ) : (
-                    <WifiOffIcon aria-hidden="true" className="size-3.5" />
-                  )}
-                  {t(stateLabelKey[state])}
-                </span>
-                {!isOnline && registrationStates.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-center gap-1">
-                    {registrationStates.map((s) => (
-                      <span
-                        className="rounded-full bg-destructive/10 px-2 py-0.5 font-bold text-[10px] text-destructive uppercase tracking-wide dark:bg-destructive/12 dark:text-destructive"
-                        key={s}
-                      >
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+          </div>
+        ) : null}
+        {!isLoading && onu ? (
+          <div className="space-y-3">
+            {/* Estado principal centrado y destacado */}
+            <div className="flex flex-col items-center justify-center gap-2 rounded-[10px] border border-border bg-muted/40 px-3 py-4 text-center">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold text-xs tracking-wide ${statePillClass[state]}`}
+              >
+                {isOnline ? (
+                  <WifiIcon aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <WifiOffIcon aria-hidden="true" className="size-3.5" />
+                )}
+                {t(stateLabelKey[state])}
+              </span>
+              {!isOnline && registrationStates.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {registrationStates.map((s) => (
+                    <span
+                      className="rounded-full bg-destructive/10 px-2 py-0.5 font-bold text-[10px] text-destructive uppercase tracking-wide dark:bg-destructive/12 dark:text-destructive"
+                      key={s}
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
-              {isOnline ? (
-                <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
-                  <MetricCell
-                    label={t("onu.rxDown")}
-                    tone={onu.rxPower?.status}
-                    value={powerValue(onu.rxPower)}
-                  />
-                  <MetricCell
-                    label={t("onu.rxUp")}
-                    tone={onu.upstreamPower?.status}
-                    value={powerValue(onu.upstreamPower)}
-                  />
-                  <MetricCell
-                    label={t("onu.txUp")}
-                    tone={onu.txPower?.status}
-                    value={powerValue(onu.txPower)}
-                  />
-                  <MetricCell
-                    label={t("onu.uptimeLabel")}
-                    value={onu.uptime?.trim() || null}
-                  />
-                  <MetricCell
-                    label={t("onu.oltLabel")}
-                    value={onu.olt?.trim() || null}
-                  />
-                  <MetricCell
-                    label={t("onu.portLabel")}
-                    value={onu.port == null ? null : String(onu.port)}
-                  />
-                  <MetricCell
-                    label={t("onu.boardLabel")}
-                    value={onu.board == null ? null : String(onu.board)}
-                  />
-                  <MetricCell
-                    label={t("onu.connectedDevicesLabel")}
-                    value={
-                      onu.connectedDevices == null
-                        ? null
-                        : String(onu.connectedDevices)
-                    }
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
-                  <MetricCell
-                    label={t("onu.oltLabel")}
-                    value={onu.olt?.trim() || null}
-                  />
-                  <MetricCell
-                    label={t("onu.portLabel")}
-                    value={onu.port == null ? null : String(onu.port)}
-                  />
-                  <MetricCell
-                    label={t("onu.boardLabel")}
-                    value={onu.board == null ? null : String(onu.board)}
-                  />
-                  <MetricCell
-                    label={t("onu.lastDownLabel")}
-                    value={
-                      onu.lastDownTime
-                        ? formatIsoDisplay(onu.lastDownTime)
-                        : null
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          ) : null}
-          {isLoading || onu ? null : (
-            <p className="text-muted-foreground text-xs">{t("onu.noData")}</p>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+            {isOnline ? (
+              <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
+                <MetricCell
+                  label={t("onu.rxDown")}
+                  tone={onu.rxPower?.status}
+                  value={powerValue(onu.rxPower)}
+                />
+                <MetricCell
+                  label={t("onu.rxUp")}
+                  tone={onu.upstreamPower?.status}
+                  value={powerValue(onu.upstreamPower)}
+                />
+                <MetricCell
+                  label={t("onu.txUp")}
+                  tone={onu.txPower?.status}
+                  value={powerValue(onu.txPower)}
+                />
+                <MetricCell
+                  label={t("onu.uptimeLabel")}
+                  value={onu.uptime?.trim() || null}
+                />
+                <MetricCell
+                  label={t("onu.oltLabel")}
+                  value={onu.olt?.trim() || null}
+                />
+                <MetricCell
+                  label={t("onu.portLabel")}
+                  value={onu.port == null ? null : String(onu.port)}
+                />
+                <MetricCell
+                  label={t("onu.boardLabel")}
+                  value={onu.board == null ? null : String(onu.board)}
+                />
+                <MetricCell
+                  label={t("onu.connectedDevicesLabel")}
+                  value={
+                    onu.connectedDevices == null
+                      ? null
+                      : String(onu.connectedDevices)
+                  }
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
+                <MetricCell
+                  label={t("onu.oltLabel")}
+                  value={onu.olt?.trim() || null}
+                />
+                <MetricCell
+                  label={t("onu.portLabel")}
+                  value={onu.port == null ? null : String(onu.port)}
+                />
+                <MetricCell
+                  label={t("onu.boardLabel")}
+                  value={onu.board == null ? null : String(onu.board)}
+                />
+                <MetricCell
+                  label={t("onu.lastDownLabel")}
+                  value={
+                    onu.lastDownTime ? formatIsoDisplay(onu.lastDownTime) : null
+                  }
+                />
+              </div>
+            )}
+          </div>
+        ) : null}
+        {isLoading || onu ? null : (
+          <p className="text-muted-foreground text-xs">{t("onu.noData")}</p>
+        )}
+      </div>
+    </PanelSection>
   )
 }

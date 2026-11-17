@@ -6119,6 +6119,30 @@
   },
   "sysbrazoPanel": {
     "notRegistered": "Não registrado como cliente",
+    "identify": {
+      "title": "Identificar cliente",
+      "gaiiaClient": "Cliente Gaiia · ID {id}",
+      "notFoundTitle": "Cliente não encontrado",
+      "notFoundDescription": "Não foi encontrado um cliente com este documento. Verifique os dados.",
+      "gaiiaIdOptional": "ID Gaiia (opcional)",
+      "gaiiaIdPlaceholder": "Apenas números",
+      "gaiiaIdHint": "Apenas números. É o ID do cliente no Gaiia.",
+      "unidentified": "Cliente não identificado",
+      "description": "Introduza o tipo e o número do documento fornecido pelo cliente para o consultar no Sysbrazo.",
+      "documentType": "Tipo de documento",
+      "selectDocumentType": "Selecione o tipo",
+      "documentTypes": {
+        "nationalId": "Documento de identificação",
+        "foreignId": "Título de residência",
+        "taxId": "NIF",
+        "passport": "Passaporte"
+      },
+      "documentNumber": "Número do documento",
+      "documentNumberPlaceholder": "Ex.: 1098765432",
+      "lookup": "Consultar cliente",
+      "lookingUp": "A consultar no Sysbrazo…",
+      "lookupError": "Não foi possível consultar este documento. Verifique os dados e tente novamente."
+    },
     "inactive": {
       "title": "Chat inativo",
       "hint": "Para voltar a consultar os dados do cliente, peça novamente o documento."
@@ -6146,7 +6170,8 @@
       "readOnly": "Só leitura",
       "editClosed": "Edição encerrada (mais de 10 minutos)",
       "saveError": "Não foi possível guardar a nota",
-      "updateError": "Não foi possível atualizar a nota"
+      "updateError": "Não foi possível atualizar a nota",
+      "emptyHint": "Adicione a primeira com “Nova nota”."
     },
     "multimedia": {
       "title": "Multimédia e documentos",
@@ -6190,7 +6215,8 @@
         "advisor": "Consultor",
         "bot": "Bot",
         "team": "Equipa"
-      }
+      },
+      "emptyHint": "As imagens e documentos da conversa aparecerão aqui."
     },
     "loading": "A consultar dados do cliente no Sysbrazo…",
     "error": "Não foi possível carregar as informações do cliente",
@@ -6200,6 +6226,14 @@
     "serialCopied": "Serial copiado",
     "lastSessionLabel": "Última sessão",
     "noData": "Sem dados",
+    "identity": {
+      "conversationContact": "Contacto da conversa",
+      "unnamedConversationContact": "Contacto sem nome",
+      "sysbrazoClient": "Cliente consultado no Sysbrazo",
+      "gaiiaId": "ID Gaiia {id}",
+      "lastActivity": "Última atividade",
+      "copyDocument": "Copiar documento"
+    },
     "validation": {
       "validated": "VALIDADO",
       "pending": "PENDENTE",
@@ -6211,7 +6245,10 @@
       "resendError": "Não foi possível reenviar a ligação de validação."
     },
     "contact": {
-      "title": "Contato",
+      "title": "Dados de contacto no Sysbrazo",
+      "document": "Documento",
+      "city": "Cidade",
+      "lastActivity": "Última atividade",
       "primary": "Principal",
       "alternate": "Alternativo",
       "email": "E-mail"
@@ -6366,7 +6403,8 @@
       "loading": "A consultar tickets…",
       "error": "Não foi possível carregar os tickets"
     },
-    "notRegisteredHint": "Ainda não foi consultado no Sysbrazo"
+    "notRegisteredHint": "Ainda não foi consultado no Sysbrazo",
+    "copied": "Copiado"
   },
   "quickReplies": {
     "title": "Respostas rápidas",

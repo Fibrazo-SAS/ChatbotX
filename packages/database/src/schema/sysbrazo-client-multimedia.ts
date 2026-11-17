@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core"
 import {
   bigintAsString,
@@ -17,6 +18,32 @@ import { userModel } from "./auth-user"
 import { contactModel } from "./contact"
 import { conversationModel } from "./conversation"
 import { workspaceModel } from "./workspace"
+
+export const conversationSysbrazoIdentificationIntentModel = pgTable(
+  "ConversationSysbrazoIdentificationIntent",
+  {
+    ...sharedColumns,
+    workspaceId: bigintAsString()
+      .notNull()
+      .references(() => workspaceModel.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    conversationId: bigintAsString()
+      .notNull()
+      .references(() => conversationModel.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    intentVersion: uuid().notNull(),
+  },
+  (table) => [
+    uniqueIndex("ConversationSysbrazoIntent_workspace_conversation_key").on(
+      table.workspaceId,
+      table.conversationId,
+    ),
+  ],
+)
 
 export const conversationSysbrazoClientContextModel = pgTable(
   "ConversationSysbrazoClientContext",
@@ -36,6 +63,7 @@ export const conversationSysbrazoClientContextModel = pgTable(
       }),
     sysbrazoClientId: text().notNull(),
     documentId: text().notNull(),
+    identityVersion: uuid().notNull().defaultRandom(),
     activatedAt: timestamp(timestampConfig).notNull(),
     expiresAt: timestamp(timestampConfig).notNull(),
     // Snapshot captured when the document is confirmed. It belongs to the
@@ -58,6 +86,13 @@ export const conversationSysbrazoClientContextModel = pgTable(
     index(
       "ConversationSysbrazoClientContext_workspace_conversation_expires_idx",
     ).on(table.workspaceId, table.conversationId, table.expiresAt),
+    // Incident webhooks resolve every active conversation of a Sysbrazo client
+    // across the workspace, so this lookup needs its own index instead of a
+    // sequential scan over all contexts.
+    index("ConversationSysbrazoClientContext_client_expires_idx").on(
+      table.sysbrazoClientId,
+      table.expiresAt,
+    ),
   ],
 )
 

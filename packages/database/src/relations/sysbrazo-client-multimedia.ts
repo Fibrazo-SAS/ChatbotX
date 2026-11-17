@@ -5,6 +5,18 @@ import * as schema from "../schema"
 export const sysbrazoClientMultimediaRelations = defineRelationsPart(
   schema,
   (r) => ({
+    conversationSysbrazoIdentificationIntentModel: {
+      conversation: r.one.conversationModel({
+        from: r.conversationSysbrazoIdentificationIntentModel.conversationId,
+        to: r.conversationModel.id,
+        optional: false,
+      }),
+      workspace: r.one.workspaceModel({
+        from: r.conversationSysbrazoIdentificationIntentModel.workspaceId,
+        to: r.workspaceModel.id,
+        optional: false,
+      }),
+    },
     conversationSysbrazoClientContextModel: {
       conversation: r.one.conversationModel({
         from: r.conversationSysbrazoClientContextModel.conversationId,
