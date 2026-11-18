@@ -6131,12 +6131,13 @@
       "title": "Identify client",
       "gaiiaClient": "Gaiia client · ID {id}",
       "notFoundTitle": "Client not found",
-      "notFoundDescription": "No client was found with this document. Check the details.",
-      "gaiiaIdOptional": "Gaiia ID (optional)",
+      "notFoundDescription": "No client was found with these details. Check them and try again.",
+      "gaiiaId": "Gaiia ID",
       "gaiiaIdPlaceholder": "Numbers only",
       "gaiiaIdHint": "Numbers only. This is the client's Gaiia ID.",
       "unidentified": "Unidentified client",
-      "description": "Enter the document type and number shared by the client to look them up in Sysbrazo.",
+      "description": "Enter a Gaiia ID or both the document type and number. If you provide both, they must identify the same client.",
+      "validationError": "Enter a Gaiia ID or both the document type and number. Do not leave either document field incomplete.",
       "documentType": "Document type",
       "selectDocumentType": "Select a document type",
       "documentTypes": {
@@ -6149,7 +6150,7 @@
       "documentNumberPlaceholder": "e.g. 1098765432",
       "lookup": "Look up client",
       "lookingUp": "Looking up in Sysbrazo…",
-      "lookupError": "Could not look up this document. Check the details and try again."
+      "lookupError": "Could not look up this client. Check the details and try again."
     },
     "inactive": {
       "title": "Inactive chat",

@@ -9,7 +9,14 @@ import {
   UserRoundXIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { useCopyToClipboard } from "usehooks-ts"
 import { client } from "@/lib/orpc/orpc"
 import type {
@@ -253,6 +260,9 @@ const SysbrazoPanelContent = ({
     useState<SysbrazoLookupResponse | null>(null)
   const [manualLookupLoading, setManualLookupLoading] = useState(false)
   const [manualLookupError, setManualLookupError] = useState(false)
+  const [identificationError, setIdentificationError] = useState(false)
+  const identificationErrorId = useId()
+  const gaiiaHintId = useId()
 
   // Guard contra resoluciones fuera de orden: al cambiar de contacto/
   // documento, la última petición emitida gana (una respuesta vieja y lenta
@@ -386,6 +396,7 @@ const SysbrazoPanelContent = ({
     setManualLookup(null)
     setManualLookupLoading(false)
     setManualLookupError(false)
+    setIdentificationError(false)
     load().catch(() => {
       // `load` ya maneja el error internamente seteando `error`; este catch
       // solo evita una promesa rechazada sin manejador.
@@ -453,9 +464,16 @@ const SysbrazoPanelContent = ({
 
   const handleManualLookup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!documentType) {
+    const documentId = documentNumber.trim()
+    const hasDocument = Boolean(documentType && documentId)
+    if (
+      Boolean(documentType) !== Boolean(documentId) ||
+      !(hasDocument || gaiiaId)
+    ) {
+      setIdentificationError(true)
       return
     }
+    setIdentificationError(false)
     const seq = ++manualLookupSeqRef.current
     setManualLookupLoading(true)
     setManualLookupError(false)
@@ -467,8 +485,7 @@ const SysbrazoPanelContent = ({
             workspaceId,
             contactId,
             conversationId,
-            documentType,
-            documentId: documentNumber,
+            ...(documentType && documentId ? { documentType, documentId } : {}),
             ...(gaiiaId ? { gaiiaId } : {}),
           },
         )
@@ -527,6 +544,15 @@ const SysbrazoPanelContent = ({
               <p className="text-[12.5px] text-muted-foreground leading-relaxed">
                 {t("identify.description")}
               </p>
+              {identificationError ? (
+                <p
+                  className="text-destructive text-xs"
+                  id={identificationErrorId}
+                  role="alert"
+                >
+                  {t("identify.validationError")}
+                </p>
+              ) : null}
               {manualLookup?.found === false ? (
                 <div
                   className="rounded-[8px] border border-destructive/30 bg-destructive/5 p-2.5 text-[11.5px] text-destructive"
@@ -542,13 +568,18 @@ const SysbrazoPanelContent = ({
                 </span>
                 <span className="relative block">
                   <select
+                    aria-describedby={
+                      identificationError ? identificationErrorId : undefined
+                    }
+                    aria-invalid={identificationError}
                     className="h-9 w-full appearance-none rounded-lg border border-border bg-card px-3 pe-8 text-[12.5px] text-card-foreground outline-none transition-colors focus:border-primary"
                     disabled={manualLookupLoading || loading}
                     onChange={(event) => {
                       setDocumentType(event.target.value as DocumentType | "")
                       setManualLookup(null)
+                      setManualLookupError(false)
+                      setIdentificationError(false)
                     }}
-                    required
                     value={documentType}
                   >
                     <option value="">{t("identify.selectDocumentType")}</option>
@@ -576,34 +607,46 @@ const SysbrazoPanelContent = ({
                   {t("identify.documentNumber")}
                 </span>
                 <input
+                  aria-describedby={
+                    identificationError ? identificationErrorId : undefined
+                  }
+                  aria-invalid={identificationError}
                   autoComplete="off"
                   className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                   disabled={manualLookupLoading || loading}
                   onChange={(event) => {
                     setDocumentNumber(event.target.value)
                     setManualLookup(null)
+                    setManualLookupError(false)
+                    setIdentificationError(false)
                   }}
                   placeholder={t("identify.documentNumberPlaceholder")}
-                  required
                   value={documentNumber}
                 />
               </label>
               <label className="block space-y-1">
                 <span className="font-semibold text-[11.5px] text-card-foreground">
-                  {t("identify.gaiiaIdOptional")}
+                  {t("identify.gaiiaId")}
                 </span>
                 <input
+                  aria-describedby={gaiiaHintId}
                   autoComplete="off"
                   className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
                   disabled={manualLookupLoading || loading}
                   inputMode="numeric"
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setGaiiaId(event.target.value.replace(/\D/g, ""))
-                  }
+                    setManualLookup(null)
+                    setManualLookupError(false)
+                    setIdentificationError(false)
+                  }}
                   placeholder={t("identify.gaiiaIdPlaceholder")}
                   value={gaiiaId}
                 />
-                <span className="block text-[11px] text-muted-foreground">
+                <span
+                  className="block text-[11px] text-muted-foreground"
+                  id={gaiiaHintId}
+                >
                   {t("identify.gaiiaIdHint")}
                 </span>
               </label>

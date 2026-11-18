@@ -112,6 +112,38 @@ describe("chat store conversation updates", () => {
     setConversationUrl(null)
   })
 
+  test("updates assignment IDs for local and realtime changes", () => {
+    const store = createChatStore()
+    const conversation = {
+      ...makeConversation("1", new Date()),
+      assignedUserId: null,
+      assignedInboxTeamId: null,
+      assignedUser: null,
+      assignedInboxTeam: null,
+    }
+    store.setState({
+      conversations: [conversation] as never,
+      activeConversationId: "1",
+    })
+
+    store.getState().setAssignee("u_4")
+    expect(store.getState().conversations[0]?.assignedUserId).toBe("4")
+
+    store.getState().updateConversations(["1"], {
+      assignedUserId: "6",
+      assignedInboxTeamId: null,
+    })
+    expect(store.getState().conversations[0]?.assignedUserId).toBe("6")
+
+    store.getState().setAssignee("t_5")
+    expect(store.getState().conversations[0]?.assignedInboxTeamId).toBe("5")
+    expect(store.getState().conversations[0]?.assignedUserId).toBeNull()
+
+    store.getState().setAssignee(null)
+    expect(store.getState().conversations[0]?.assignedUserId).toBeNull()
+    expect(store.getState().conversations[0]?.assignedInboxTeamId).toBeNull()
+  })
+
   test("reconcileConversations replaces the head of the list and keeps older rows", async () => {
     const store = createChatStore()
     const oldHead = makeConversation(

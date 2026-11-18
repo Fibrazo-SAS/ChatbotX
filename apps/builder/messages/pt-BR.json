@@ -6139,12 +6139,13 @@
       "title": "Identificar cliente",
       "gaiiaClient": "Cliente Gaiia · ID {id}",
       "notFoundTitle": "Cliente não encontrado",
-      "notFoundDescription": "Não encontramos um cliente com este documento. Confira os dados.",
-      "gaiiaIdOptional": "ID Gaiia (opcional)",
+      "notFoundDescription": "Não encontramos um cliente com estes dados. Confira-os e tente novamente.",
+      "gaiiaId": "ID Gaiia",
       "gaiiaIdPlaceholder": "Somente números",
       "gaiiaIdHint": "Somente números. É o ID do cliente no Gaiia.",
       "unidentified": "Cliente não identificado",
-      "description": "Informe o tipo e o número do documento fornecido pelo cliente para consultá-lo no Sysbrazo.",
+      "description": "Informe o ID Gaiia ou o tipo e o número do documento. Se informar ambos, eles devem corresponder ao mesmo cliente.",
+      "validationError": "Informe o ID Gaiia ou o tipo e o número do documento. Não deixe nenhum campo do documento incompleto.",
       "documentType": "Tipo de documento",
       "selectDocumentType": "Selecione o tipo",
       "documentTypes": {
@@ -6157,7 +6158,7 @@
       "documentNumberPlaceholder": "Ex.: 1098765432",
       "lookup": "Consultar cliente",
       "lookingUp": "Consultando no Sysbrazo…",
-      "lookupError": "Não foi possível consultar este documento. Confira os dados e tente novamente."
+      "lookupError": "Não foi possível consultar este cliente. Confira os dados e tente novamente."
     },
     "inactive": {
       "title": "Chat inativo",
