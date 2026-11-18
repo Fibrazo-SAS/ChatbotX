@@ -197,11 +197,12 @@ export default function ConversationItem({
     ) ?? conversation.contactInboxes[0]
   const channel = conversationInbox?.channel as ChannelType | undefined
   const flag = flagEmoji(conversation.countryCode)
-  const assigneeId = conversation.assignedUserId
-    ? `u_${conversation.assignedUserId}`
-    : conversation.assignedInboxTeamId
-      ? `t_${conversation.assignedInboxTeamId}`
-      : null
+  let assigneeId: string | null = null
+  if (conversation.assignedUserId) {
+    assigneeId = `u_${conversation.assignedUserId}`
+  } else if (conversation.assignedInboxTeamId) {
+    assigneeId = `t_${conversation.assignedInboxTeamId}`
+  }
   const assigneeOption = assigneeOptions.find(
     (option) => option.value === assigneeId,
   )
@@ -213,18 +214,18 @@ export default function ConversationItem({
     conversation.assignedInboxTeam?.id === conversation.assignedInboxTeamId
       ? conversation.assignedInboxTeam
       : null
-  const assigneeName = conversation.assignedUserId
-    ? shortAgentName(
-        assigneeOption?.label ||
-          assignedUser?.name ||
-          assignedUser?.email ||
-          t("assignAdmin.user"),
-      )
-    : conversation.assignedInboxTeamId
-      ? assigneeOption?.label ||
-        assignedTeam?.name ||
-        t("fields.inboxTeam.label")
-      : NO_DATA
+  let assigneeName = NO_DATA
+  if (conversation.assignedUserId) {
+    assigneeName = shortAgentName(
+      assigneeOption?.label ||
+        assignedUser?.name ||
+        assignedUser?.email ||
+        t("assignAdmin.user"),
+    )
+  } else if (conversation.assignedInboxTeamId) {
+    assigneeName =
+      assigneeOption?.label || assignedTeam?.name || t("fields.inboxTeam.label")
+  }
   // Show one "Ads" badge if ANY of this conversation's contactInboxes came
   // from a Meta ad (WhatsApp CTWA or Messenger/Instagram CTM/CTID) — mirrors
   // WATI's "CTWA" tag. `adReferral` is computed server-side per contactInbox

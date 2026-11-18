@@ -226,12 +226,12 @@ describe("Sysbrazo identification panel", () => {
     expect(mocks.confirmClient).not.toHaveBeenCalled()
     const alert = container.querySelector('[role="alert"]')
     expect(alert?.textContent).toBe("identify.validationError")
-    expect(container.querySelector("select")?.getAttribute("aria-describedby")).toBe(
-      alert?.id,
-    )
-    expect(container.querySelector("select")?.getAttribute("aria-invalid")).toBe(
-      "true",
-    )
+    expect(
+      container.querySelector("select")?.getAttribute("aria-describedby"),
+    ).toBe(alert?.id)
+    expect(
+      container.querySelector("select")?.getAttribute("aria-invalid"),
+    ).toBe("true")
     await fillIdentification({ gaiia: "123" })
     expect(container.textContent).not.toContain("identify.validationError")
   })

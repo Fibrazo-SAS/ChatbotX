@@ -140,19 +140,25 @@ describe("getSysbrazoClientForConversation", () => {
     executeMock
       .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "1" }] })))
       .mockResolvedValueOnce(
-        okResult(JSON.stringify({
-          data: [{ id: "1", installations: [{ id: "2", gaiia_id: "300487" }] }],
-        })),
+        okResult(
+          JSON.stringify({
+            data: [
+              { id: "1", installations: [{ id: "2", gaiia_id: "300487" }] },
+            ],
+          }),
+        ),
       )
       .mockResolvedValueOnce(
         okResult(
           JSON.stringify({
-            data: [{
-              id: "2",
-              gaiia_id: "300487",
-              identity_document_id: "1045123456",
-              primary_client_id: "1",
-            }],
+            data: [
+              {
+                id: "2",
+                gaiia_id: "300487",
+                identity_document_id: "1045123456",
+                primary_client_id: "1",
+              },
+            ],
           }),
         ),
       )
@@ -185,19 +191,25 @@ describe("getSysbrazoClientForConversation", () => {
     executeMock
       .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "3" }] })))
       .mockResolvedValueOnce(
-        okResult(JSON.stringify({
-          data: [{ id: "3", installations: [{ id: "2", gaiia_id: "300487" }] }],
-        })),
+        okResult(
+          JSON.stringify({
+            data: [
+              { id: "3", installations: [{ id: "2", gaiia_id: "300487" }] },
+            ],
+          }),
+        ),
       )
       .mockResolvedValueOnce(
         okResult(
           JSON.stringify({
-            data: [{
-              id: "2",
-              gaiia_id: "300487",
-              identity_document_id: "1045123456",
-              primary_client_id: "1",
-            }],
+            data: [
+              {
+                id: "2",
+                gaiia_id: "300487",
+                identity_document_id: "1045123456",
+                primary_client_id: "1",
+              },
+            ],
           }),
         ),
       )
@@ -256,9 +268,13 @@ describe("getSysbrazoClientForConversation", () => {
     executeMock
       .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "1" }] })))
       .mockResolvedValueOnce(
-        okResult(JSON.stringify({
-          data: [{ id: "1", installations: [{ id: "2", gaiia_id: "300487" }] }],
-        })),
+        okResult(
+          JSON.stringify({
+            data: [
+              { id: "1", installations: [{ id: "2", gaiia_id: "300487" }] },
+            ],
+          }),
+        ),
       )
       .mockResolvedValueOnce(
         okResult(
@@ -298,12 +314,14 @@ describe("getSysbrazoClientByGaiiaId", () => {
     executeMock.mockResolvedValueOnce(
       okResult(
         JSON.stringify({
-          data: [{
-            id: "2",
-            gaiia_id: "300487",
-            identity_document_id: "1045123456",
-            primary_client_id: "1",
-          }],
+          data: [
+            {
+              id: "2",
+              gaiia_id: "300487",
+              identity_document_id: "1045123456",
+              primary_client_id: "1",
+            },
+          ],
         }),
       ),
     )
