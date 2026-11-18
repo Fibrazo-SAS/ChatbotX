@@ -225,7 +225,7 @@ export function DirectUploadOrInsertLink({
           maxSize={10_485_760} // 10MB
           multiple={false}
           onUploadError={(error, file) => {
-            toast.error(`Failed to upload ${file.name}`, {
+            toast.error(t("upload.uploadFailed", { name: file.name }), {
               description: error.message,
             })
           }}
@@ -238,6 +238,13 @@ export function DirectUploadOrInsertLink({
               shouldValidate: true,
               shouldDirty: true,
             })
+          }}
+          rejectionDescription={(file) =>
+            t("upload.rejectedDescription", { name: file.name })
+          }
+          rejectionMessages={{
+            fileType: t("upload.fileTypeNotAccepted"),
+            fileSize: t("upload.fileTooLarge"),
           }}
           triggerRef={triggerRef}
           uploadPath={uploadPath}
@@ -259,7 +266,7 @@ export function DirectUploadOrInsertLink({
               maxSize={10_485_760} // 10MB
               multiple={false}
               onUploadError={(error, file) => {
-                toast.error(`Failed to upload ${file.name}`, {
+                toast.error(t("upload.uploadFailed", { name: file.name }), {
                   description: error.message,
                 })
               }}
@@ -272,6 +279,13 @@ export function DirectUploadOrInsertLink({
                     shouldDirty: true,
                   })
                 }
+              }}
+              rejectionDescription={(file) =>
+                t("upload.rejectedDescription", { name: file.name })
+              }
+              rejectionMessages={{
+                fileType: t("upload.fileTypeNotAccepted"),
+                fileSize: t("upload.fileTooLarge"),
               }}
               triggerRef={triggerRef}
               uploadPath={uploadPath}

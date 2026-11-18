@@ -117,4 +117,52 @@ describe("admin user workspace permissions", () => {
     expect(firstControl?.checked).toBe(false)
     expect(secondControl?.checked).toBe(true)
   })
+
+  test("enabling super admin in both workspaces keeps the first one enabled", () => {
+    const cards = container.querySelectorAll("section")
+    const superAdminLabel = (index: number) =>
+      Array.from(cards[index].querySelectorAll("label")).find(
+        (label) =>
+          label.textContent ===
+          "platformAdmin.users.detail.workspaceSuperAdmin",
+      )
+    const firstControl = superAdminLabel(0)?.control as HTMLInputElement | null
+    const secondControl = superAdminLabel(1)?.control as HTMLInputElement | null
+
+    act(() => superAdminLabel(0)?.click())
+    expect(execute).toHaveBeenLastCalledWith({
+      userId: "user",
+      workspaceId: "one",
+      role: "agent",
+      permissions: { ...permissions, superAdmin: true },
+    })
+
+    act(() => superAdminLabel(1)?.click())
+    expect(execute).toHaveBeenLastCalledWith({
+      userId: "user",
+      workspaceId: "two",
+      role: "agent",
+      permissions: { ...permissions, superAdmin: true },
+    })
+
+    expect(firstControl?.checked).toBe(true)
+    expect(secondControl?.checked).toBe(true)
+  })
+
+  test("enabling a Sysbrazo panel permission only saves that workspace", () => {
+    const cards = container.querySelectorAll("section")
+    const panelLabel = Array.from(cards[1].querySelectorAll("label")).find(
+      (label) => label.textContent === "fields.permissions.runAutodiagnostic",
+    )
+
+    act(() => panelLabel?.click())
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(execute).toHaveBeenCalledWith({
+      userId: "user",
+      workspaceId: "two",
+      role: "agent",
+      permissions: { ...permissions, runAutodiagnostic: true },
+    })
+  })
 })

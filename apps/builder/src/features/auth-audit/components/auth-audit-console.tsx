@@ -112,6 +112,17 @@ export function AuthAuditConsole({
     ipAddress: t("columns.ipAddress"),
     device: t("columns.device"),
   }
+  /**
+   * El servicio guarda códigos estables en inglés (#15419). Se traducen para
+   * leer el registro; un código nuevo o histórico cae al valor crudo.
+   */
+  const reasonLabels: Partial<Record<string, string>> = {
+    invalid_credentials: t("reasons.invalid_credentials"),
+    email_not_verified: t("reasons.email_not_verified"),
+    invalid_or_expired_link: t("reasons.invalid_or_expired_link"),
+    account_restricted: t("reasons.account_restricted"),
+    authentication_rejected: t("reasons.authentication_rejected"),
+  }
   const labels = {
     countries: {
       co: t("countries.co"),
@@ -132,6 +143,7 @@ export function AuthAuditConsole({
       phone: t("channels.phone"),
       whatsapp: t("channels.whatsapp"),
     } satisfies Record<(typeof authAuditChannelValues)[number], string>,
+    reasons: reasonLabels,
     events: {
       sign_in_success: t("events.sign_in_success"),
       sign_in_rejected: t("events.sign_in_rejected"),
@@ -425,7 +437,11 @@ export function AuthAuditConsole({
                     {labels.results[row.result]}
                   </span>
                 </td>
-                <td className="px-4 py-3">{row.reason || "—"}</td>
+                <td className="px-4 py-3">
+                  {row.reason
+                    ? (labels.reasons[row.reason] ?? row.reason)
+                    : "—"}
+                </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {row.ipAddress || "—"}
                 </td>

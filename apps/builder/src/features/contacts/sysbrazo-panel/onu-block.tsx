@@ -1,6 +1,6 @@
 "use client"
 
-import { RefreshCwIcon, WifiIcon, WifiOffIcon } from "lucide-react"
+import { RefreshCwIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type {
   SysbrazoOnuPower,
@@ -10,19 +10,18 @@ import { formatIsoDisplay } from "./format"
 import { PanelSection } from "./panel-section"
 
 /**
- * Bloque "Estado de la ONU" (ticket #15467). Se carga aparte y asíncrono del
- * resto del panel (`include_onu`): mientras llega muestra un skeleton dentro
- * de una card propia, acoplada a la card principal y colapsable. Espeja el
- * `CpeTechnicalStatus` de Sysbrazo (guía del equipo): píldora UP/DOWN/LOS,
- * tags de `registrationStates` cuando está caída, grilla de métricas en
- * línea (RX Power (DN), RX Power (UP), TX Power (UP), Uptime, OLT, Puerto,
- * Board, Equipos conectados) y diagnóstico offline (OLT/Puerto/Board/Última
- * caída). El botón "Refrescar" re-consulta con `force_onu`.
+ * Bloque "Estado ONU" (tickets #15467 / #15923). Se carga aparte y asíncrono
+ * del resto del panel (`include_onu`): mientras llega muestra un skeleton
+ * dentro de la sección colapsable. Va entre Autodiagnóstico y Tickets, y
+ * espeja el mockup del panel: estado como etiqueta en la cabecera (UP en
+ * verde), refresco icon-only que re-consulta con `force_onu`, y grilla de
+ * tres columnas con RX Power (DN), RX Power (UP), TX Power (UP), Uptime,
+ * OLT, Puerto, Board y Equipos conectados. Las tres potencias se muestran en
+ * verde; con la ONU caída se listan los tags de `registrationStates` y el
+ * diagnóstico offline (OLT/Puerto/Board/Última caída).
  */
 
 type OnuState = "up" | "down" | "los" | "unknown"
-
-type PowerTone = SysbrazoOnuPower["status"]
 
 const statePillClass: Record<OnuState, string> = {
   up: "border-primary/40 bg-primary/10 text-primary dark:border-primary/40 dark:bg-primary/10 dark:text-primary",
@@ -36,7 +35,7 @@ const stateLabelKey: Record<OnuState, string> = {
   up: "onu.stateUp",
   down: "onu.stateDown",
   los: "onu.stateLos",
-  unknown: "noData",
+  unknown: "onu.stateUnknown",
 }
 
 const resolveOnuState = (state: string | null | undefined): OnuState => {
@@ -52,62 +51,42 @@ const resolveOnuState = (state: string | null | undefined): OnuState => {
   return "unknown"
 }
 
-const powerPillClass: Record<string, string> = {
-  ok: "border-primary/40 bg-primary/10 text-primary dark:border-primary/40 dark:bg-primary/10 dark:text-primary",
-  warning:
-    "border-amber-400/40 bg-amber-400/10 text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200",
-  critical:
-    "border-destructive/35 bg-destructive/10 text-destructive dark:border-destructive/40 dark:bg-destructive/12 dark:text-destructive",
-}
-
-const powerLabelKey: Record<string, string> = {
-  ok: "onu.powerOk",
-  warning: "onu.powerWarning",
-  critical: "onu.powerCritical",
-}
-
-/** Celda métrica del grid: card chica centrada, label arriba, valor + tono. */
+/** Celda métrica del grid: card chica centrada, label arriba y valor abajo. */
 const MetricCell = ({
   label,
   value,
-  tone,
+  highlight,
 }: {
   label: string
   value: string | null
-  tone?: PowerTone
+  /** Potencias: se muestran en verde como en el mockup del panel. */
+  highlight?: boolean
 }) => {
-  const t = useTranslations("sysbrazoPanel")
-
   if (!value) {
     return null
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2.5 text-center">
-      <span className="font-semibold text-[10.5px] text-muted-foreground uppercase tracking-wider">
+    <div className="flex min-w-0 flex-col items-center justify-center rounded-lg bg-muted/60 px-2 py-2.5 text-center dark:bg-muted/40">
+      <span className="font-medium text-[9.5px] text-muted-foreground uppercase leading-tight tracking-wide">
         {label}
       </span>
-      <div className="flex items-center justify-center gap-1.5">
-        <span className="truncate font-medium text-[13px] text-card-foreground tabular-nums">
-          {value}
-        </span>
-        {tone && tone in powerLabelKey ? (
-          <span
-            className={`shrink-0 rounded-full border px-1.5 py-px font-bold text-[9px] ${powerPillClass[tone]}`}
-          >
-            {t(powerLabelKey[tone])}
-          </span>
-        ) : null}
-      </div>
+      <span
+        className={`mt-1 truncate font-semibold text-[12.5px] tabular-nums ${
+          highlight ? "text-primary" : "text-card-foreground"
+        }`}
+      >
+        {value}
+      </span>
     </div>
   )
 }
 
 /** Celda skeleton mientras la ONU se consulta (mismo layout centrado). */
 const MetricSkeleton = () => (
-  <div className="flex animate-pulse flex-col items-center justify-center gap-1.5 rounded-xl bg-card px-2 py-3 ring-1 ring-border dark:bg-card dark:ring-border">
-    <div className="h-2 w-14 rounded bg-muted dark:bg-muted" />
-    <div className="h-3.5 w-16 rounded bg-muted dark:bg-muted" />
+  <div className="flex animate-pulse flex-col items-center justify-center gap-1.5 rounded-lg bg-muted/60 px-2 py-2.5 dark:bg-muted/40">
+    <div className="h-1.5 w-12 rounded bg-muted" />
+    <div className="h-3 w-14 rounded bg-muted" />
   </div>
 )
 
@@ -134,23 +113,26 @@ export const OnuBlock = ({
     <PanelSection
       actions={
         <>
-          {!isLoading && onu ? (
+          {isLoading ? null : (
             <span
-              aria-hidden="true"
-              className={`inline-block size-2 rounded-full ${isOnline ? "bg-primary/80" : "bg-destructive"}`}
-            />
-          ) : null}
+              aria-live="polite"
+              className={`rounded-full border px-2.5 py-0.5 font-semibold text-[11px] tracking-wide ${statePillClass[state]}`}
+            >
+              {t(stateLabelKey[state])}
+            </span>
+          )}
           <button
-            className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-primary px-2.5 font-medium text-[11.5px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+            aria-label={t("onu.refresh")}
+            className="inline-flex size-7 items-center justify-center rounded-[7px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60"
             disabled={refreshing || isLoading}
             onClick={onRefresh}
+            title={t("onu.refresh")}
             type="button"
           >
             <RefreshCwIcon
               aria-hidden="true"
-              className={`size-3 ${refreshing ? "animate-spin" : ""}`}
+              className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
             />
-            {t("onu.refresh")}
           </button>
         </>
       }
@@ -159,14 +141,16 @@ export const OnuBlock = ({
       <div className="space-y-3">
         {isLoading ? (
           <div className="space-y-2">
-            <p className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground text-xs dark:text-muted-foreground">
+            <p className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground text-xs">
               <RefreshCwIcon
                 aria-hidden="true"
                 className="size-3.5 animate-spin"
               />
               {t("onu.loading")}
             </p>
-            <div className="grid grid-cols-2 gap-2 max-[299px]:grid-cols-1">
+            <div className="grid grid-cols-3 gap-2 max-[299px]:grid-cols-1">
+              <MetricSkeleton />
+              <MetricSkeleton />
               <MetricSkeleton />
               <MetricSkeleton />
               <MetricSkeleton />
@@ -174,49 +158,37 @@ export const OnuBlock = ({
             </div>
           </div>
         ) : null}
+
         {!isLoading && onu ? (
-          <div className="space-y-3">
-            {/* Estado principal centrado y destacado */}
-            <div className="flex flex-col items-center justify-center gap-2 rounded-[10px] border border-border bg-muted/40 px-3 py-4 text-center">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold text-xs tracking-wide ${statePillClass[state]}`}
-              >
-                {isOnline ? (
-                  <WifiIcon aria-hidden="true" className="size-3.5" />
-                ) : (
-                  <WifiOffIcon aria-hidden="true" className="size-3.5" />
-                )}
-                {t(stateLabelKey[state])}
-              </span>
-              {!isOnline && registrationStates.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-center gap-1">
-                  {registrationStates.map((s) => (
-                    <span
-                      className="rounded-full bg-destructive/10 px-2 py-0.5 font-bold text-[10px] text-destructive uppercase tracking-wide dark:bg-destructive/12 dark:text-destructive"
-                      key={s}
-                    >
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+          <div className="space-y-2.5">
+            {!isOnline && registrationStates.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {registrationStates.map((s) => (
+                  <span
+                    className="rounded-full bg-destructive/10 px-2 py-0.5 font-bold text-[10px] text-destructive uppercase tracking-wide dark:bg-destructive/12 dark:text-destructive"
+                    key={s}
+                  >
+                    {s}
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
             {isOnline ? (
-              <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
+              <div className="grid grid-cols-3 gap-2 max-[299px]:grid-cols-1">
                 <MetricCell
+                  highlight
                   label={t("onu.rxDown")}
-                  tone={onu.rxPower?.status}
                   value={powerValue(onu.rxPower)}
                 />
                 <MetricCell
+                  highlight
                   label={t("onu.rxUp")}
-                  tone={onu.upstreamPower?.status}
                   value={powerValue(onu.upstreamPower)}
                 />
                 <MetricCell
+                  highlight
                   label={t("onu.txUp")}
-                  tone={onu.txPower?.status}
                   value={powerValue(onu.txPower)}
                 />
                 <MetricCell
@@ -245,7 +217,7 @@ export const OnuBlock = ({
                 />
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 text-xs max-[299px]:grid-cols-1">
+              <div className="grid grid-cols-3 gap-2 max-[299px]:grid-cols-1">
                 <MetricCell
                   label={t("onu.oltLabel")}
                   value={onu.olt?.trim() || null}
@@ -268,6 +240,7 @@ export const OnuBlock = ({
             )}
           </div>
         ) : null}
+
         {isLoading || onu ? null : (
           <p className="text-muted-foreground text-xs">{t("onu.noData")}</p>
         )}

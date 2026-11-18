@@ -109,10 +109,10 @@ vi.mock("@chatbotx.io/ui/components/ui/accordion", () => ({
     <div>{children}</div>
   ),
   AccordionTrigger: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+    <div data-testid="accordion-trigger">{children}</div>
   ),
   AccordionContent: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+    <div data-testid="accordion-content">{children}</div>
   ),
 }))
 
@@ -172,6 +172,27 @@ describe("ContactInboxPanel", () => {
       )
     })
   }
+
+  // #15923: el bloque Contacto deja de ser un <h3> fijo y pasa a ser una
+  // sección colapsable más, con el mismo trigger que Cupones/Notas.
+  test("el bloque Contacto se renderiza como sección colapsable", () => {
+    getContactMock.mockReturnValueOnce(deferred().promise)
+
+    render()
+
+    const triggers = Array.from(
+      container.querySelectorAll('[data-testid="accordion-trigger"]'),
+    )
+    const contactTrigger = triggers.find(
+      (node) => node.textContent === "contacts.panelTitle",
+    )
+    expect(contactTrigger).toBeDefined()
+
+    const content = container.querySelector('[data-testid="accordion-content"]')
+    expect(
+      content?.querySelector('[data-testid="contact-detail"]'),
+    ).not.toBeNull()
+  })
 
   test("normal open (no refresh in flight) applies the fetched contact", async () => {
     const { promise, resolve } = deferred<{ firstName: string | null }>()

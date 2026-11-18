@@ -1,8 +1,11 @@
 "use client"
 
-import EmojiPicker from "emoji-picker-react"
+import EmojiPicker, {
+  Categories,
+  type CategoryConfig,
+} from "emoji-picker-react"
 import { useLocale, useTranslations } from "next-intl"
-import { type ComponentProps, useEffect, useState } from "react"
+import { type ComponentProps, useEffect, useMemo, useState } from "react"
 
 type EmojiData = NonNullable<ComponentProps<typeof EmojiPicker>["emojiData"]>
 
@@ -51,6 +54,34 @@ export default function LocalizedEmojiPicker(
     }
   }, [language])
 
+  // Los nombres de categoría salen de nuestro i18n, no del dataset: así la
+  // cabecera del picker queda en el idioma de la app aunque el chunk del
+  // dataset localizado no cargue (antes caía en silencio al inglés).
+  const categories = useMemo<CategoryConfig[]>(
+    () => [
+      { category: Categories.SUGGESTED, name: t("categories.suggested") },
+      { category: Categories.CUSTOM, name: t("categories.custom") },
+      {
+        category: Categories.SMILEYS_PEOPLE,
+        name: t("categories.smileysPeople"),
+      },
+      {
+        category: Categories.ANIMALS_NATURE,
+        name: t("categories.animalsNature"),
+      },
+      { category: Categories.FOOD_DRINK, name: t("categories.foodDrink") },
+      {
+        category: Categories.TRAVEL_PLACES,
+        name: t("categories.travelPlaces"),
+      },
+      { category: Categories.ACTIVITIES, name: t("categories.activities") },
+      { category: Categories.OBJECTS, name: t("categories.objects") },
+      { category: Categories.SYMBOLS, name: t("categories.symbols") },
+      { category: Categories.FLAGS, name: t("categories.flags") },
+    ],
+    [t],
+  )
+
   if (language !== "en" && loaded?.language !== language) {
     return <div className="p-4 text-sm">{t("loading")}</div>
   }
@@ -61,6 +92,7 @@ export default function LocalizedEmojiPicker(
   return (
     <EmojiPicker
       {...props}
+      categories={categories}
       emojiData={language === "en" ? undefined : loaded?.data}
       labels={{
         searchPlaceholder: t("searchPlaceholder"),

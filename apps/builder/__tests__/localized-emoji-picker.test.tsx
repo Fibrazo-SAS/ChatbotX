@@ -12,6 +12,18 @@ vi.mock("next-intl", () => ({
 }))
 
 vi.mock("emoji-picker-react", () => ({
+  Categories: {
+    SUGGESTED: "suggested",
+    CUSTOM: "custom",
+    SMILEYS_PEOPLE: "smileys_people",
+    ANIMALS_NATURE: "animals_nature",
+    FOOD_DRINK: "food_drink",
+    TRAVEL_PLACES: "travel_places",
+    ACTIVITIES: "activities",
+    OBJECTS: "objects",
+    SYMBOLS: "symbols",
+    FLAGS: "flags",
+  },
   default: (props: unknown) => {
     state.props(props)
     return <div data-testid="picker" />
@@ -49,6 +61,12 @@ test("uses translated labels and the Spanish emoji data", async () => {
   expect(state.props).toHaveBeenLastCalledWith(
     expect.objectContaining({
       emojiData: { locale: "es" },
+      categories: expect.arrayContaining([
+        {
+          category: "smileys_people",
+          name: "quickReplies.emojiPicker.categories.smileysPeople",
+        },
+      ]),
       labels: expect.objectContaining({
         searchPlaceholder: "quickReplies.emojiPicker.searchPlaceholder",
         searchLabel: "quickReplies.emojiPicker.searchLabel",

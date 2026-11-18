@@ -286,6 +286,23 @@ function useFileUploadContext(consumerName: string) {
   return context
 }
 
+/**
+ * Why a file was rejected. Callers that show localized copy can switch on the
+ * reason instead of matching the (English-by-default) message string.
+ */
+export type FileRejectReason =
+  | "fileType"
+  | "fileSize"
+  | "maxFiles"
+  | "validation"
+
+/** Overrides for the built-in rejection messages (English by default). */
+export type FileUploadRejectionMessages = {
+  fileType?: string
+  fileSize?: string
+  maxFiles?: (maxFiles: number) => string
+}
+
 interface FileUploadRootProps
   extends Omit<
     useRender.ComponentProps<"div">,
@@ -296,8 +313,13 @@ interface FileUploadRootProps
   onValueChange?: (files: File[]) => void
   onAccept?: (files: File[]) => void
   onFileAccept?: (file: File) => void
-  onFileReject?: (file: File, message: string) => void
+  onFileReject?: (
+    file: File,
+    message: string,
+    reason?: FileRejectReason,
+  ) => void
   onFileValidate?: (file: File) => string | null | undefined
+  rejectionMessages?: FileUploadRejectionMessages
   onUpload?: (
     files: File[],
     options: {
@@ -327,6 +349,7 @@ function FileUploadRoot(props: FileUploadRootProps) {
     onFileAccept,
     onFileReject,
     onFileValidate,
+    rejectionMessages,
     onUpload,
     accept,
     maxFiles,
@@ -422,7 +445,9 @@ function FileUploadRoot(props: FileUploadRootProps) {
           filesToProcess = filesToProcess.slice(0, remainingSlotCount)
 
           for (const file of rejectedFiles) {
-            let rejectionMessage = `Maximum ${maxFiles} files allowed`
+            let rejectionMessage =
+              rejectionMessages?.maxFiles?.(maxFiles) ??
+              `Maximum ${maxFiles} files allowed`
 
             if (onFileValidate) {
               const validationMessage = onFileValidate(file)
@@ -431,7 +456,7 @@ function FileUploadRoot(props: FileUploadRootProps) {
               }
             }
 
-            onFileReject?.(file, rejectionMessage)
+            onFileReject?.(file, rejectionMessage, "maxFiles")
           }
         }
       }
@@ -447,7 +472,7 @@ function FileUploadRoot(props: FileUploadRootProps) {
           const validationMessage = onFileValidate(file)
           if (validationMessage) {
             rejectionMessage = validationMessage
-            onFileReject?.(file, rejectionMessage)
+            onFileReject?.(file, rejectionMessage, "validation")
             rejected = true
             invalid = true
             continue
@@ -467,16 +492,17 @@ function FileUploadRoot(props: FileUploadRootProps) {
                   fileType.startsWith(type.replace("/*", "/"))),
             )
           ) {
-            rejectionMessage = "File type not accepted"
-            onFileReject?.(file, rejectionMessage)
+            rejectionMessage =
+              rejectionMessages?.fileType ?? "File type not accepted"
+            onFileReject?.(file, rejectionMessage, "fileType")
             rejected = true
             invalid = true
           }
         }
 
         if (maxSize && file.size > maxSize) {
-          rejectionMessage = "File too large"
-          onFileReject?.(file, rejectionMessage)
+          rejectionMessage = rejectionMessages?.fileSize ?? "File too large"
+          onFileReject?.(file, rejectionMessage, "fileSize")
           rejected = true
           invalid = true
         }

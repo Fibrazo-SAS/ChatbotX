@@ -52,6 +52,13 @@
       "access_link": "Access link"
     },
     "channels": { "email": "Email", "phone": "Phone", "whatsapp": "WhatsApp" },
+    "reasons": {
+      "invalid_credentials": "Invalid credentials",
+      "email_not_verified": "Email not verified",
+      "invalid_or_expired_link": "Invalid or expired link",
+      "account_restricted": "Account restricted or deactivated",
+      "authentication_rejected": "Authentication rejected"
+    },
     "events": {
       "sign_in_success": "Sign-in successful",
       "sign_in_rejected": "Sign-in rejected",
@@ -71,6 +78,13 @@
       "recaptcha_disabled": "reCAPTCHA disabled",
       "recaptcha_enabled": "reCAPTCHA enabled"
     }
+  },
+  "upload": {
+    "fileTypeNotAccepted": "This file type is not allowed",
+    "fileTooLarge": "The file exceeds the maximum size",
+    "rejectedDescription": "\"{name}\" could not be uploaded",
+    "maxFiles": "Maximum {max} files",
+    "uploadFailed": "Could not upload {name}"
   },
   "actions": {
     "copy": "Copy",
@@ -6289,6 +6303,7 @@
       "stateUp": "UP",
       "stateDown": "DOWN",
       "stateLos": "LOS",
+      "stateUnknown": "UNKNOWN",
       "rxDown": "RX Power (DN)",
       "rxUp": "RX Power (UP)",
       "txUp": "TX Power (UP)",
@@ -6442,6 +6457,18 @@
     },
     "editorToolbarLabel": "Formatting controls",
     "emojiPicker": {
+      "categories": {
+        "suggested": "Frequently used",
+        "custom": "Custom emojis",
+        "smileysPeople": "Smileys & people",
+        "animalsNature": "Animals & nature",
+        "foodDrink": "Food & drink",
+        "travelPlaces": "Travel & places",
+        "activities": "Activities",
+        "objects": "Objects",
+        "symbols": "Symbols",
+        "flags": "Flags"
+      },
       "searchPlaceholder": "Search",
       "searchLabel": "Search for an emoji",
       "searchClear": "Clear search",

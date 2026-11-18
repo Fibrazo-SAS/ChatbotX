@@ -8,26 +8,26 @@ type Country = "co" | "ar" | "unknown"
 type Origin = { country: Country; ipAddress?: string; userAgent?: string }
 
 /**
- * The builder currently has no verified Cloudflare-to-Caddy trust boundary.
- * No forwarded/Cloudflare header is evidence of a client's location until
- * ingress is checked for origin bypass and header spoofing. The verified mode
- * exists for that later deployment; callers MUST NOT enable it based on DNS,
- * the presence of headers, x-domain, or any value supplied by the requester.
+ * Origen del request para la auditoría de autenticaciones (#15419).
+ *
+ * La frontera de confianza vive en el ingress, no acá: `Caddyfile` borra
+ * `CF-Connecting-IP`/`CF-IPCountry` cuando el par TCP no es Cloudflare, y el
+ * security group del servidor solo admite rangos de Cloudflare en 80/443. Un
+ * header que llega al builder, entonces, ya pasó ese control; no hay un
+ * segundo switch de aplicación que activar.
+ *
+ * La IP igual se valida con `isIP` (un valor con comas o basura no se
+ * guarda). El país solo se mapea para `CO`/`AR`: cualquier otro código queda
+ * `unknown` aunque la IP se conserve.
  */
-export function resolveAuthAuditOrigin(
-  request: Request | undefined,
-  ingress: "unverified" | "verified-cloudflare" = "unverified",
-): Origin {
+export function resolveAuthAuditOrigin(request: Request | undefined): Origin {
   const headers = request?.headers
   const userAgent = headers?.get("user-agent") ?? undefined
-  if (ingress !== "verified-cloudflare") {
-    return { country: "unknown", userAgent }
-  }
-
   const candidateIp = headers?.get("cf-connecting-ip")?.trim()
   const ipAddress = candidateIp && isIP(candidateIp) ? candidateIp : undefined
   const countryCode = headers?.get("cf-ipcountry")?.toUpperCase()
-  // Never attach a country to an absent or invalid connecting IP.
+  // Never attach a country to an absent or invalid connecting IP. The IP is
+  // still kept when Cloudflare reports a country outside CO/AR (`XX`, etc.).
   let country: Country = "unknown"
   if (ipAddress && countryCode === "CO") {
     country = "co"

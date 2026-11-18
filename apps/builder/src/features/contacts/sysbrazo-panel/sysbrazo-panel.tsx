@@ -674,18 +674,19 @@ const SysbrazoPanelContent = ({
           />
           {canShowConversationData && data?.contextStatus === "active" ? (
             <>
-              <OnuBlock
-                onRefresh={handleRefreshOnu}
-                onu={onu}
-                refreshing={refreshingOnu}
-              />
-              {/* #15466: autodiagnósticos y tickets cargan aparte y asíncronos. */}
+              {/* #15466/#15923: autodiagnóstico, ONU y tickets cargan aparte y
+                  asíncronos; Estado ONU va entre Autodiagnóstico y Tickets. */}
               <AutodiagnosticBlock
                 contactId={contactId}
                 conversationId={conversationId}
                 expectedIdentityVersion={data.identityVersion}
                 key={data.identityVersion}
                 workspaceId={workspaceId}
+              />
+              <OnuBlock
+                onRefresh={handleRefreshOnu}
+                onu={onu}
+                refreshing={refreshingOnu}
               />
               <TicketsBlock
                 contactId={contactId}
