@@ -24,6 +24,7 @@ vi.mock("@/features/contacts/queries/list-contact-fields.query", () => ({
 
 const {
   getSysbrazoClientByDocument,
+  getSysbrazoClientByGaiiaId,
   getSysbrazoClientForConversation,
   getSysbrazoClientOnu,
 } = await import("../queries/get-sysbrazo-client.query")
@@ -81,6 +82,17 @@ const sysbrazoCallApiVersion = (overrides?: {
 })
 
 describe("getSysbrazoClientForConversation", () => {
+  beforeEach(() => {
+    executeMock.mockReset()
+    findActiveContextMock.mockReset()
+    findByKeyMock.mockReset()
+    listLatestPublishedByWorkspaceMock.mockReset()
+    findByKeyMock.mockResolvedValue(null)
+    listLatestPublishedByWorkspaceMock.mockResolvedValue([
+      sysbrazoCallApiVersion(),
+    ])
+  })
+
   test("does not return a previous client when the context is replaced in place", async () => {
     const original = {
       id: "context-1",
@@ -114,6 +126,228 @@ describe("getSysbrazoClientForConversation", () => {
         conversationId: "conversation-1",
       }),
     ).resolves.toEqual({ contextStatus: "missing" })
+  })
+
+  test("reloads the exact installation only when it belongs to the current document owner", async () => {
+    const context = {
+      id: "context-1",
+      documentId: "1045123456",
+      sysbrazoClientId: "2",
+      identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+      expiresAt: new Date("2026-01-02T00:00:00Z"),
+    }
+    findActiveContextMock.mockResolvedValue(context)
+    executeMock
+      .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "1" }] })))
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({
+          data: [{ id: "1", installations: [{ id: "2", gaiia_id: "300487" }] }],
+        })),
+      )
+      .mockResolvedValueOnce(
+        okResult(
+          JSON.stringify({
+            data: [{
+              id: "2",
+              gaiia_id: "300487",
+              identity_document_id: "1045123456",
+              primary_client_id: "1",
+            }],
+          }),
+        ),
+      )
+
+    const result = await getSysbrazoClientForConversation({
+      workspaceId: "ws-1",
+      conversationId: "conversation-1",
+    })
+    expect(result.contextStatus).toBe("active")
+    if (result.contextStatus === "active") {
+      expect(result.lookup).toMatchObject({ found: true, client: { id: "2" } })
+    }
+    const [listRequest] = executeMock.mock.calls[1] as [{ url: string }]
+    expect(listRequest.url).toContain("with_installations=1")
+    const [request] = executeMock.mock.calls[2] as [{ url: string }]
+    expect(request.url).toContain("/by-gaiia?")
+    expect(request.url).toContain("gaiia_id=300487")
+    expect(request.url).not.toContain("document_id=")
+  })
+
+  test("does not reveal an installation when its current owner no longer matches", async () => {
+    const context = {
+      id: "context-1",
+      documentId: "1045123456",
+      sysbrazoClientId: "2",
+      identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+      expiresAt: new Date("2026-01-02T00:00:00Z"),
+    }
+    findActiveContextMock.mockResolvedValue(context)
+    executeMock
+      .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "3" }] })))
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({
+          data: [{ id: "3", installations: [{ id: "2", gaiia_id: "300487" }] }],
+        })),
+      )
+      .mockResolvedValueOnce(
+        okResult(
+          JSON.stringify({
+            data: [{
+              id: "2",
+              gaiia_id: "300487",
+              identity_document_id: "1045123456",
+              primary_client_id: "1",
+            }],
+          }),
+        ),
+      )
+    const result = await getSysbrazoClientForConversation({
+      workspaceId: "ws-1",
+      conversationId: "conversation-1",
+    })
+    expect(result).toMatchObject({
+      contextStatus: "active",
+      lookup: { found: false },
+    })
+  })
+
+  test("does not guess an installation when the owner's list has no Gaiia ID", async () => {
+    const context = {
+      id: "context-1",
+      documentId: "1045123456",
+      sysbrazoClientId: "2",
+      identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+      expiresAt: new Date("2026-01-02T00:00:00Z"),
+    }
+    findActiveContextMock.mockResolvedValue(context)
+    executeMock
+      .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "1" }] })))
+      .mockResolvedValueOnce(
+        okResult(
+          JSON.stringify({
+            data: [{ id: "1", installations: [{ id: "2", gaiia_id: null }] }],
+          }),
+        ),
+      )
+    await expect(
+      getSysbrazoClientForConversation({
+        workspaceId: "ws-1",
+        conversationId: "conversation-1",
+      }),
+    ).resolves.toMatchObject({
+      contextStatus: "active",
+      lookup: { found: false },
+    })
+    expect(executeMock).toHaveBeenCalledTimes(2)
+  })
+
+  test("does not reveal an installation when the conversation changes during lookup", async () => {
+    const context = {
+      id: "context-1",
+      documentId: "1045123456",
+      sysbrazoClientId: "2",
+      identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
+      expiresAt: new Date("2026-01-02T00:00:00Z"),
+    }
+    findActiveContextMock
+      .mockResolvedValueOnce(context)
+      .mockResolvedValueOnce({ ...context, sysbrazoClientId: "3" })
+    getContextStateMock.mockResolvedValue("active")
+    executeMock
+      .mockResolvedValueOnce(okResult(JSON.stringify({ data: [{ id: "1" }] })))
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({
+          data: [{ id: "1", installations: [{ id: "2", gaiia_id: "300487" }] }],
+        })),
+      )
+      .mockResolvedValueOnce(
+        okResult(
+          JSON.stringify({
+            data: [
+              {
+                id: "2",
+                gaiia_id: "300487",
+                identity_document_id: "1045123456",
+                primary_client_id: "1",
+              },
+            ],
+          }),
+        ),
+      )
+    await expect(
+      getSysbrazoClientForConversation({
+        workspaceId: "ws-1",
+        conversationId: "conversation-1",
+      }),
+    ).resolves.toEqual({ contextStatus: "missing" })
+  })
+})
+
+describe("getSysbrazoClientByGaiiaId", () => {
+  beforeEach(() => {
+    executeMock.mockReset()
+    findByKeyMock.mockReset()
+    findByKeyMock.mockResolvedValue(null)
+    listLatestPublishedByWorkspaceMock.mockReset()
+    listLatestPublishedByWorkspaceMock.mockResolvedValue([
+      sysbrazoCallApiVersion(),
+    ])
+  })
+
+  test("uses the Gaiia endpoint and returns the primary identity without exposing it in the profile", async () => {
+    executeMock.mockResolvedValueOnce(
+      okResult(
+        JSON.stringify({
+          data: [{
+            id: "2",
+            gaiia_id: "300487",
+            identity_document_id: "1045123456",
+            primary_client_id: "1",
+          }],
+        }),
+      ),
+    )
+    const result = await getSysbrazoClientByGaiiaId({
+      workspaceId: "ws-1",
+      gaiiaId: "300487",
+    })
+    expect(result).toMatchObject({
+      found: true,
+      identityDocumentId: "1045123456",
+      primaryClientId: "1",
+      lookup: { client: { id: "2", gaiia_id: "300487" } },
+    })
+    if (result.found) {
+      expect(result.lookup.client).not.toHaveProperty("identity_document_id")
+    }
+    const [request] = executeMock.mock.calls[0] as [{ url: string }]
+    expect(request.url).toContain("/by-gaiia?")
+    expect(request.url).toContain("gaiia_id=300487")
+    expect(request.url).not.toContain("document_id=")
+  })
+
+  test("returns not found for an unknown Gaiia ID", async () => {
+    executeMock.mockResolvedValueOnce({ statusCode: 404 })
+    await expect(
+      getSysbrazoClientByGaiiaId({ workspaceId: "ws-1", gaiiaId: "300487" }),
+    ).resolves.toEqual({ found: false })
+  })
+
+  test("does not replay flow assignment or magic-link parameters for a Gaiia lookup", async () => {
+    listLatestPublishedByWorkspaceMock.mockResolvedValue([
+      sysbrazoCallApiVersion({
+        url: "https://sysbrazo.example.com/api/botmaker/client/by-document?document_id={{document_id}}&botmaker=1&skip=1&phone_number=1234567890",
+      }),
+    ])
+    executeMock.mockResolvedValueOnce({ statusCode: 404 })
+    await getSysbrazoClientByGaiiaId({
+      workspaceId: "ws-1",
+      gaiiaId: "300487",
+    })
+    const [request] = executeMock.mock.calls[0] as [{ url: string }]
+    expect(request.url).not.toContain("skip=")
+    expect(request.url).not.toContain("phone_number=")
+    expect(request.url).toContain("botmaker=1")
   })
 })
 

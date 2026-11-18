@@ -4,11 +4,13 @@ import {
   flowVersionService,
   sysbrazoClientMultimediaService,
 } from "@chatbotx.io/business"
+import { z } from "zod"
 import {
   type SysbrazoConversationLookupResponse,
   type SysbrazoLookupResponse,
   type SysbrazoOnuStatus,
   sysbrazoClientListResponseSchema,
+  sysbrazoClientSchema,
   sysbrazoOnuStatusSchema,
 } from "../schema/sysbrazo-client"
 import {
@@ -342,6 +344,129 @@ export const getSysbrazoClientByDocumentId = async ({
   return { found: true, client, baseUrl: new URL(url).origin }
 }
 
+const identifiedClientResponseSchema = z.object({
+  data: z.array(
+    sysbrazoClientSchema.extend({
+      identity_document_id: z.union([z.string(), z.number()]).nullable(),
+      primary_client_id: z.union([z.string(), z.number()]).nullable(),
+    }),
+  ),
+})
+
+type IdentifiedClientLookup =
+  | { found: false }
+  | {
+      found: true
+      lookup: Extract<SysbrazoLookupResponse, { found: true }>
+      identityDocumentId: string | null
+      primaryClientId: string | null
+    }
+
+export const getSysbrazoClientByGaiiaId = async ({
+  workspaceId,
+  documentId,
+  gaiiaId,
+}: {
+  workspaceId: string
+  documentId?: string
+  gaiiaId: string
+}): Promise<IdentifiedClientLookup> => {
+  const { url: configuredUrl, headers } = await resolveSysbrazoRequest(
+    workspaceId,
+    documentId ?? "0",
+  )
+  const url = new URL(configuredUrl)
+  if (!url.pathname.endsWith(SYSBRAZO_BOT_PATH)) {
+    throw new Error("Invalid Sysbrazo lookup path")
+  }
+  url.pathname = `${url.pathname.slice(0, -"by-document".length)}by-gaiia`
+  url.searchParams.delete("document_id")
+  // Consultar la identidad no debe asignar un flujo ni generar un enlace mágico.
+  url.searchParams.delete("skip")
+  url.searchParams.delete("phone_number")
+  url.searchParams.set("gaiia_id", gaiiaId)
+  const result = await externalRequestService.execute(
+    { method: "GET", url: url.toString(), headers },
+    { workspaceId },
+  )
+  if (result.statusCode === 404) {
+    return { found: false }
+  }
+  if (result.statusCode >= 400) {
+    throw new Error(`Sysbrazo lookup failed with status ${result.statusCode}`)
+  }
+  const client = identifiedClientResponseSchema.parse(
+    JSON.parse(result.responseBody),
+  ).data[0]
+  if (!client) {
+    return { found: false }
+  }
+  const { identity_document_id, primary_client_id, ...profile } = client
+  return {
+    found: true,
+    lookup: { found: true, client: profile, baseUrl: url.origin },
+    identityDocumentId:
+      identity_document_id === null
+        ? null
+        : normalizeDocumentId(String(identity_document_id)),
+    primaryClientId:
+      primary_client_id === null ? null : String(primary_client_id),
+  }
+}
+
+const documentInstallationsSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.union([z.string(), z.number()]),
+      installations: z
+        .array(
+          z.object({
+            id: z.union([z.string(), z.number()]),
+            gaiia_id: z.union([z.string(), z.number()]).nullable().optional(),
+          }),
+        )
+        .nullable()
+        .optional(),
+    }),
+  ),
+})
+
+const getInstallationGaiiaId = async (input: {
+  workspaceId: string
+  documentId: string
+  primaryClientId: string
+  clientId: string
+}): Promise<string | null> => {
+  const { url: configuredUrl, headers } = await resolveSysbrazoRequest(
+    input.workspaceId,
+    input.documentId,
+  )
+  const url = new URL(configuredUrl)
+  url.searchParams.set("with_installations", "1")
+  url.searchParams.delete("skip")
+  url.searchParams.delete("phone_number")
+  const result = await externalRequestService.execute(
+    { method: "GET", url: url.toString(), headers },
+    { workspaceId: input.workspaceId },
+  )
+  if (result.statusCode === 404) {
+    return null
+  }
+  if (result.statusCode >= 400) {
+    throw new Error(`Sysbrazo lookup failed with status ${result.statusCode}`)
+  }
+  const primary = documentInstallationsSchema.parse(
+    JSON.parse(result.responseBody),
+  ).data[0]
+  if (!primary || String(primary.id) !== input.primaryClientId) {
+    return null
+  }
+  const installation = primary.installations?.find(
+    (item) => String(item.id) === input.clientId,
+  )
+  return installation?.gaiia_id == null ? null : String(installation.gaiia_id)
+}
+
 export const getSysbrazoClientForConversation = async ({
   workspaceId,
   conversationId,
@@ -358,6 +483,31 @@ export const getSysbrazoClientForConversation = async ({
       workspaceId,
       documentId: context.documentId,
     })
+    let resolvedLookup = lookup
+    if (lookup.found && String(lookup.client.id) !== context.sysbrazoClientId) {
+      // La lista del titular permite recuperar la instalación sin pedir otro ID.
+      const gaiiaId = await getInstallationGaiiaId({
+        workspaceId,
+        documentId: context.documentId,
+        primaryClientId: String(lookup.client.id),
+        clientId: context.sysbrazoClientId,
+      })
+      const installation = gaiiaId
+        ? await getSysbrazoClientByGaiiaId({
+            workspaceId,
+            documentId: context.documentId,
+            gaiiaId,
+          })
+        : { found: false as const }
+      resolvedLookup =
+        installation.found &&
+        installation.identityDocumentId === context.documentId &&
+        installation.primaryClientId === String(lookup.client.id) &&
+        String(installation.lookup.client.gaiia_id ?? "") === gaiiaId &&
+        String(installation.lookup.client.id) === context.sysbrazoClientId
+          ? installation.lookup
+          : { found: false }
+    }
     const currentContext =
       await sysbrazoClientMultimediaService.findActiveContext({
         workspaceId,
@@ -388,9 +538,10 @@ export const getSysbrazoClientForConversation = async ({
       // client resolved at confirmation time; it never silently switches to a
       // different client without a new confirmed document flow.
       lookup:
-        lookup.found && String(lookup.client.id) !== context.sysbrazoClientId
+        resolvedLookup.found &&
+        String(resolvedLookup.client.id) !== context.sysbrazoClientId
           ? { found: false }
-          : lookup,
+          : resolvedLookup,
     }
   }
   const contextStatus = await sysbrazoClientMultimediaService.getContextState({

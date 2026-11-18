@@ -6,6 +6,11 @@ import type { ListConversationItemResource } from "../src/features/conversations
 
 const execute = vi.hoisted(() => vi.fn())
 const focusConversationTickets = vi.hoisted(() => vi.fn())
+const assigneeOptions = vi.hoisted(() => [
+  { value: "u_4", label: "David Echeverry" },
+  { value: "u_6", label: "Diana Ramirez" },
+  { value: "t_5", label: "Soporte" },
+])
 vi.mock("next-intl", () => ({
   useLocale: () => "es",
   useTranslations: () => (key: string, values?: { count?: number }) =>
@@ -21,6 +26,9 @@ vi.mock("../src/features/chat/store/chat-store-provider", () => ({
     }),
 }))
 vi.mock("../src/features/contacts/utils", () => ({ useAvatarUrl: () => "" }))
+vi.mock("../src/features/users/provider/user-hook", () => ({
+  useContactAssigneeOptions: () => assigneeOptions,
+}))
 vi.mock(
   "../src/features/conversations/actions/read-conversation.action",
   () => ({
@@ -88,8 +96,8 @@ const conversation = {
   contact: { fullName: "María Gómez" },
   contactInboxes: [{ id: "3", channel: "webchat" }],
   assignedUserId: "4",
-  assignedUser: { name: "David Echeverry" },
-  assignedInboxTeamId: "5",
+  assignedUser: { id: "4", name: "David Echeverry" },
+  assignedInboxTeamId: null,
   messageCount: 3,
   createdAt: new Date("2026-01-01"),
   lastActivityAt: new Date("2026-01-02"),
@@ -122,6 +130,50 @@ test("shows ticket number, agent and the filled read indicator", async () => {
   expect(
     container.querySelector(".lucide-message-square")?.getAttribute("class"),
   ).toContain("fill-[#0ea5e9]")
+})
+
+test("updates the assignee label when assignment IDs change, even with stale relations", async () => {
+  const render = async (item: ListConversationItemResource) => {
+    await act(async () =>
+      root.render(<ConversationItem conversation={item} onSelect={vi.fn()} />),
+    )
+  }
+  await render(conversation)
+  expect(container.textContent).toContain("David E.")
+
+  await render({ ...conversation, assignedUserId: "6" })
+  expect(container.textContent).toContain("Diana R.")
+  expect(container.textContent).not.toContain("David E.")
+
+  await render({
+    ...conversation,
+    assignedUserId: null,
+    assignedInboxTeamId: "5",
+  })
+  expect(container.textContent).toContain("Soporte")
+  expect(container.textContent).not.toContain("unassigned")
+
+  await render({
+    ...conversation,
+    assignedUserId: null,
+    assignedInboxTeamId: null,
+  })
+  expect(container.textContent).toContain("unassigned")
+  expect(container.textContent).not.toContain("David E.")
+})
+
+test("does not display a stale agent name when the new agent is unavailable", async () => {
+  await act(async () =>
+    root.render(
+      <ConversationItem
+        conversation={{ ...conversation, assignedUserId: "missing" }}
+        onSelect={vi.fn()}
+      />,
+    ),
+  )
+  expect(container.textContent).toContain("assignAdmin.user")
+  expect(container.textContent).not.toContain("David E.")
+  expect(container.textContent).not.toContain("unassigned")
 })
 
 test("links the ticket chip to that ticket in the tickets section", async () => {

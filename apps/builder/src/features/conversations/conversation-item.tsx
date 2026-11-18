@@ -31,6 +31,7 @@ import { useChatStore } from "../chat/store/chat-store-provider"
 import { sysbrazoTicketsHref } from "../contacts/sysbrazo-panel/ticket-anchors"
 import { useAvatarUrl } from "../contacts/utils"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
+import { useContactAssigneeOptions } from "../users/provider/user-hook"
 import { readConversationAction } from "./actions/read-conversation.action"
 import { resolveLastMessagePreview } from "./queries/resolve-last-message-preview"
 import type { ListConversationItemResource } from "./schema/resource"
@@ -178,6 +179,7 @@ export default function ConversationItem({
   const t = useTranslations()
   const inboxT = useTranslations("conversationInbox")
   const locale = useLocale()
+  const assigneeOptions = useContactAssigneeOptions({ autoGroup: false })
   const { activeConversationId, readConversation, focusConversationTickets } =
     useChatStore((state) => state)
   const isActive = conversation.id === activeConversationId
@@ -195,10 +197,34 @@ export default function ConversationItem({
     ) ?? conversation.contactInboxes[0]
   const channel = conversationInbox?.channel as ChannelType | undefined
   const flag = flagEmoji(conversation.countryCode)
-  const assignedUserName =
-    conversation.assignedUser?.name ||
-    conversation.assignedUser?.email ||
-    t("assignAdmin.user")
+  const assigneeId = conversation.assignedUserId
+    ? `u_${conversation.assignedUserId}`
+    : conversation.assignedInboxTeamId
+      ? `t_${conversation.assignedInboxTeamId}`
+      : null
+  const assigneeOption = assigneeOptions.find(
+    (option) => option.value === assigneeId,
+  )
+  const assignedUser =
+    conversation.assignedUser?.id === conversation.assignedUserId
+      ? conversation.assignedUser
+      : null
+  const assignedTeam =
+    conversation.assignedInboxTeam?.id === conversation.assignedInboxTeamId
+      ? conversation.assignedInboxTeam
+      : null
+  const assigneeName = conversation.assignedUserId
+    ? shortAgentName(
+        assigneeOption?.label ||
+          assignedUser?.name ||
+          assignedUser?.email ||
+          t("assignAdmin.user"),
+      )
+    : conversation.assignedInboxTeamId
+      ? assigneeOption?.label ||
+        assignedTeam?.name ||
+        t("fields.inboxTeam.label")
+      : NO_DATA
   // Show one "Ads" badge if ANY of this conversation's contactInboxes came
   // from a Meta ad (WhatsApp CTWA or Messenger/Instagram CTM/CTID) — mirrors
   // WATI's "CTWA" tag. `adReferral` is computed server-side per contactInbox
@@ -414,14 +440,8 @@ export default function ConversationItem({
                       {inboxT("ticketStatusUnverified")}
                     </Badge>
                   )}
-                <AssignmentPill
-                  assignedUserName={
-                    conversation.assignedUserId
-                      ? shortAgentName(assignedUserName)
-                      : NO_DATA
-                  }
-                />
-                {!conversation.assignedUserId && (
+                <AssignmentPill assignedUserName={assigneeName} />
+                {!assigneeId && (
                   <span className={UNASSIGNED_PILL_CLASS}>
                     <UserRoundXIcon className="size-3" />
                     {inboxT("unassigned")}

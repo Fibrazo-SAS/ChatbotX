@@ -23,6 +23,7 @@ import { getContact } from "../queries/get-contact.query"
 import { getExportFile } from "../queries/get-export-file.query"
 import {
   getSysbrazoClientByDocumentId,
+  getSysbrazoClientByGaiiaId,
   getSysbrazoClientForConversation,
   getSysbrazoClientOnu,
 } from "../queries/get-sysbrazo-client.query"
@@ -496,24 +497,37 @@ export const contactsAuthenticatedAPI = {
       tags: ["Contacts"],
     })
     .input(
-      z.object({
-        workspaceId: z.string().min(1),
-        contactId: z.string().min(1),
-        conversationId: z.string().min(1),
-        documentType: z.enum(["nationalId", "foreignId", "taxId", "passport"]),
-        documentId: z.string().trim().min(1).max(64),
-        gaiiaId: z.string().regex(/^\d+$/).max(64).optional(),
-      }),
+      z
+        .object({
+          workspaceId: z.string().min(1),
+          contactId: z.string().min(1),
+          conversationId: z.string().min(1),
+          documentType: z
+            .enum(["nationalId", "foreignId", "taxId", "passport"])
+            .optional(),
+          documentId: z.string().trim().min(1).max(64).optional(),
+          gaiiaId: z.string().regex(/^\d+$/).max(64).optional(),
+        })
+        .refine(
+          (input) =>
+            Boolean(input.documentType) === Boolean(input.documentId) &&
+            Boolean(input.gaiiaId || input.documentId),
+          { message: "Provide a Gaiia ID or a document type and number" },
+        ),
     )
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .output(sysbrazoLookupResponseSchema)
     .handler(async ({ input }) => {
       const conversation = await requireSysbrazoConversation(input)
       const scope = await requireContactPermissionScope(input.workspaceId)
-      const documentId = normalizeDocumentId(input.documentId)
+      const suppliedDocumentId = input.documentId
+        ? normalizeDocumentId(input.documentId)
+        : null
       if (
-        !documentId ||
-        (input.documentType !== "passport" && !isNumericDocument(documentId))
+        input.documentId &&
+        (!suppliedDocumentId ||
+          (input.documentType !== "passport" &&
+            !isNumericDocument(suppliedDocumentId)))
       ) {
         throw new ChatbotXException(
           "The document number is invalid",
@@ -529,22 +543,61 @@ export const contactsAuthenticatedAPI = {
           workspaceId: input.workspaceId,
           conversationId: conversation.id,
         })
-      const lookup = await getSysbrazoClientByDocumentId({
-        workspaceId: input.workspaceId,
-        documentId,
-      })
+      let documentId = suppliedDocumentId
+      let lookup: z.infer<typeof sysbrazoLookupResponseSchema>
+      if (input.gaiiaId) {
+        const identified = await getSysbrazoClientByGaiiaId({
+          workspaceId: input.workspaceId,
+          gaiiaId: input.gaiiaId,
+          documentId: suppliedDocumentId ?? undefined,
+        })
+        if (!identified.found) {
+          return { found: false }
+        }
+        if (
+          String(identified.lookup.client.gaiia_id ?? "") !== input.gaiiaId ||
+          !identified.identityDocumentId ||
+          !identified.primaryClientId ||
+          (suppliedDocumentId &&
+            suppliedDocumentId !== identified.identityDocumentId)
+        ) {
+          throw new ChatbotXException(
+            "The client identity could not be verified",
+            "BAD_REQUEST",
+            400,
+          )
+        }
+        documentId = identified.identityDocumentId
+        const primary = await getSysbrazoClientByDocumentId({
+          workspaceId: input.workspaceId,
+          documentId,
+        })
+        if (
+          !primary.found ||
+          String(primary.client.id) !== identified.primaryClientId
+        ) {
+          throw new ChatbotXException(
+            "The client identity could not be verified",
+            "BAD_REQUEST",
+            400,
+          )
+        }
+        lookup = identified.lookup
+      } else {
+        if (!documentId) {
+          throw new ChatbotXException(
+            "The document number is invalid",
+            "BAD_REQUEST",
+            400,
+          )
+        }
+        lookup = await getSysbrazoClientByDocumentId({
+          workspaceId: input.workspaceId,
+          documentId,
+        })
+      }
       if (!lookup.found) {
         return lookup
-      }
-      if (
-        input.gaiiaId &&
-        String(lookup.client.gaiia_id ?? "") !== input.gaiiaId
-      ) {
-        throw new ChatbotXException(
-          "The Gaiia ID does not match the client",
-          "BAD_REQUEST",
-          400,
-        )
       }
 
       const ticketSnapshot = await sysbrazoClientLookupService
