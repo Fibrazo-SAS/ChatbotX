@@ -137,12 +137,15 @@ Helpers: `apps/builder/src/features/contacts/sysbrazo-panel/format.ts`
 
 ## ONU/CPE
 
-`onu-block.tsx`: card propia colapsable, acoplada a la card principal.
-Carga asíncrona (segunda llamada al endpoint Krill) con skeleton propio;
-botón "Refrescar" → `force=1`. Banner centrado con estado UP/DOWN/LOS +
-tags de `registrationStates`; grilla de métricas centradas (RX Power (DN),
-RX Power (UP), TX Power (UP), Uptime, OLT, Puerto, Board, Equipos
-conectados); diagnóstico offline (OLT/Puerto/Board/Última caída).
+`onu-block.tsx`: sección «Estado ONU» (#15923) ubicada entre Autodiagnóstico
+y Tickets, colapsable como el resto vía `PanelSection`. Carga asíncrona
+(segunda llamada al endpoint Krill) con skeleton propio; botón de refresco
+icon-only en la cabecera → `force=1`. El estado UP/DOWN/LOS es una etiqueta
+en la cabecera (UP en verde), no un banner en el cuerpo; grilla de tres
+columnas con las métricas centradas (RX Power (DN), RX Power (UP), TX Power
+(UP), Uptime, OLT, Puerto, Board, Equipos conectados) y las tres potencias en
+verde; con la ONU caída, tags de `registrationStates` y diagnóstico offline
+(OLT/Puerto/Board/Última caída).
 
 ## UI del panel
 
@@ -151,6 +154,11 @@ conectados); diagnóstico offline (OLT/Puerto/Board/Última caída).
   scoped `.sysbrazo-panel`).
 - Estados de carga/error/no-registrado con skeletons en los 4 idiomas
   (`sysbrazoPanel` en `apps/builder/messages/*.json`).
+- Debajo del panel Sysbrazo, `ContactInboxPanel`
+  (`apps/builder/src/features/contacts/contact-inbox-panel.tsx`) apila el
+  «Contacto» nativo (campos y custom fields), Notas y el acordeón de
+  Cupones/Citas/Tags/Secuencias. Desde #15923 el bloque «Contacto» también es
+  un `AccordionItem` —abierto por defecto, con chevron— y no un `<h3>` fijo.
 
 ## Realtime
 

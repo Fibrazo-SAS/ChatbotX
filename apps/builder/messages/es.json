@@ -60,6 +60,13 @@
       "phone": "Teléfono",
       "whatsapp": "WhatsApp"
     },
+    "reasons": {
+      "invalid_credentials": "Credenciales inválidas",
+      "email_not_verified": "Correo no verificado",
+      "invalid_or_expired_link": "Enlace inválido o vencido",
+      "account_restricted": "Cuenta restringida o desactivada",
+      "authentication_rejected": "Autenticación rechazada"
+    },
     "events": {
       "sign_in_success": "Inicio de sesión exitoso",
       "sign_in_rejected": "Inicio de sesión rechazado",
@@ -79,6 +86,13 @@
       "recaptcha_disabled": "reCAPTCHA desactivado",
       "recaptcha_enabled": "reCAPTCHA activado"
     }
+  },
+  "upload": {
+    "fileTypeNotAccepted": "El tipo de archivo no está permitido",
+    "fileTooLarge": "El archivo supera el tamaño máximo",
+    "rejectedDescription": "\"{name}\" no se pudo subir",
+    "maxFiles": "Máximo {max} archivos",
+    "uploadFailed": "No se pudo subir {name}"
   },
   "actions": {
     "retry": "Reintentar",
@@ -6291,12 +6305,13 @@
     "suspendedSince": "Suspendido desde {since}",
     "suspendedAgo": "Suspendido hace {days} d",
     "onu": {
-      "title": "Estado de la ONU",
+      "title": "Estado ONU",
       "refresh": "Refrescar",
       "noData": "Sin información de la ONU/CPE",
       "stateUp": "UP",
       "stateDown": "DOWN",
       "stateLos": "LOS",
+      "stateUnknown": "SIN DATOS",
       "rxDown": "RX Power (DN)",
       "rxUp": "RX Power (UP)",
       "txUp": "TX Power (UP)",
@@ -6450,6 +6465,18 @@
     },
     "editorToolbarLabel": "Controles de formato",
     "emojiPicker": {
+      "categories": {
+        "suggested": "Frecuentemente usados",
+        "custom": "Emojis personalizados",
+        "smileysPeople": "Personas y cuerpo",
+        "animalsNature": "Animales y naturaleza",
+        "foodDrink": "Comida y bebida",
+        "travelPlaces": "Viajes y lugares",
+        "activities": "Actividades",
+        "objects": "Objetos",
+        "symbols": "Símbolos",
+        "flags": "Banderas"
+      },
       "searchPlaceholder": "Buscar",
       "searchLabel": "Buscar un emoji",
       "searchClear": "Borrar búsqueda",

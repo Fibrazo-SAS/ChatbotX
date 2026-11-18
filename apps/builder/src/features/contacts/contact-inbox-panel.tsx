@@ -266,17 +266,19 @@ export const ContactInboxPanel = ({
         workspaceId={workspaceId}
       />
 
-      <section className="border-border border-b">
-        <h3 className="border-border border-b px-4 py-3 font-semibold text-card-foreground text-sm">
-          {t("contacts.panelTitle")}
-        </h3>
-        <div className="px-4">
-          <ContactDetail
-            activeConversationId={activeConversationId}
-            contact={contactData}
-          />
-        </div>
-      </section>
+      <Accordion className="w-full" defaultValue={[t("contacts.panelTitle")]}>
+        <AccordionItem value={t("contacts.panelTitle")}>
+          <AccordionTrigger className="rounded-none border-border border-b px-4 py-3 font-semibold text-card-foreground text-sm transition-all hover:no-underline">
+            {t("contacts.panelTitle")}
+          </AccordionTrigger>
+          <AccordionContent className="px-4">
+            <ContactDetail
+              activeConversationId={activeConversationId}
+              contact={contactData}
+            />
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
 
       <div className="border-border border-b px-4 py-3">
         <ContactNotesManage contactNotes={contactData?.contactNotes ?? []} />

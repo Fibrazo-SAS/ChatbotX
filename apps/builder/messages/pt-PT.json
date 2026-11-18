@@ -60,6 +60,13 @@
       "phone": "Telefone",
       "whatsapp": "WhatsApp"
     },
+    "reasons": {
+      "invalid_credentials": "Credenciais inválidas",
+      "email_not_verified": "E-mail não verificado",
+      "invalid_or_expired_link": "Ligação inválida ou expirada",
+      "account_restricted": "Conta restrita ou desativada",
+      "authentication_rejected": "Autenticação rejeitada"
+    },
     "events": {
       "sign_in_success": "Autenticação bem-sucedida",
       "sign_in_rejected": "Autenticação rejeitada",
@@ -79,6 +86,13 @@
       "recaptcha_disabled": "reCAPTCHA desativado",
       "recaptcha_enabled": "reCAPTCHA ativado"
     }
+  },
+  "upload": {
+    "fileTypeNotAccepted": "Este tipo de ficheiro não é permitido",
+    "fileTooLarge": "O ficheiro excede o tamanho máximo",
+    "rejectedDescription": "\"{name}\" não pôde ser carregado",
+    "maxFiles": "Máximo de {max} ficheiros",
+    "uploadFailed": "Não foi possível carregar {name}"
   },
   "actions": {
     "retry": "Tentar novamente",
@@ -6297,6 +6311,7 @@
       "stateUp": "UP",
       "stateDown": "DOWN",
       "stateLos": "LOS",
+      "stateUnknown": "SEM DADOS",
       "rxDown": "Potência RX (DN)",
       "rxUp": "Potência RX (UP)",
       "txUp": "Potência TX (UP)",
@@ -6450,6 +6465,18 @@
     },
     "editorToolbarLabel": "Controlos de formatação",
     "emojiPicker": {
+      "categories": {
+        "suggested": "Usados com frequência",
+        "custom": "Emojis personalizados",
+        "smileysPeople": "Rostos e pessoas",
+        "animalsNature": "Animais e natureza",
+        "foodDrink": "Comida e bebida",
+        "travelPlaces": "Viagens e lugares",
+        "activities": "Atividades",
+        "objects": "Objetos",
+        "symbols": "Símbolos",
+        "flags": "Bandeiras"
+      },
       "searchPlaceholder": "Pesquisar",
       "searchLabel": "Pesquisar um emoji",
       "searchClear": "Limpar pesquisa",

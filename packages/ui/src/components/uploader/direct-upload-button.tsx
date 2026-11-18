@@ -42,6 +42,11 @@ export type DirectUploadButtonProps = FileUploadProps & {
   onUploadError?: (error: Error, file: File) => void
   /** Reference to the trigger button */
   triggerRef?: React.RefObject<HTMLButtonElement | null>
+  /**
+   * Copy for the default reject toast description. Callers that localize pass
+   * a builder; without it the toast keeps the legacy English description.
+   */
+  rejectionDescription?: (file: File, message: string) => string
 }
 
 /**
@@ -69,6 +74,7 @@ export function DirectUploadButton({
   onUploadSuccess,
   onUploadError,
   triggerRef,
+  rejectionDescription,
   label = "Upload File",
   ...props
 }: DirectUploadButtonProps) {
@@ -191,11 +197,18 @@ export function DirectUploadButton({
     ],
   )
 
-  const onFileReject = useCallback((file: File, message: string) => {
-    toast(message, {
-      description: `"${file.name.length > 20 ? `${file.name.slice(0, 20)}...` : file.name}" has been rejected`,
-    })
-  }, [])
+  const onFileReject = useCallback(
+    (file: File, message: string) => {
+      const shortName =
+        file.name.length > 20 ? `${file.name.slice(0, 20)}...` : file.name
+      toast(message, {
+        description:
+          rejectionDescription?.(file, message) ??
+          `"${shortName}" has been rejected`,
+      })
+    },
+    [rejectionDescription],
+  )
 
   return (
     <FileUpload

@@ -12,7 +12,11 @@ The business-layer `authAuditService.record()` inserts only events attributed to
 
 ## Origin data
 
-`CF-Connecting-IP` and `CF-IPCountry` are usable only behind a verified Cloudflare-to-Caddy-to-builder ingress. The checked-in `Caddyfile` forwards to `builder:3000` but does not itself enforce Cloudflare-only ingress or prevent direct-origin access. DNS resolving to Cloudflare is not proof of header provenance. Until the ingress is verified, use country `unknown`; never interpret a missing header as Colombia. The same verification will be required when a production Chat Fibrazo origin exists. Sysbrazo deactivation must send the administrator's original request origin, never its server-to-server request IP; this part requires a separate Sysbrazo change.
+The trust boundary lives at the ingress, not in the application. `Caddyfile` deletes `CF-Connecting-IP` and `CF-IPCountry` when the TCP peer is not in Cloudflare's published ranges, and the server's security group accepts `80`/`443` only from those ranges. A header that reaches the builder therefore already passed that check, so `resolveAuthAuditOrigin()` reads it directly: it validates the IP with `isIP` and maps only `CO`/`AR`; any other country code stays `unknown` while the IP is kept. There is no environment switch and no `@t3-oss` env access in that module.
+
+Port `3123` from `docker-compose.apps.yml` must never be public: it bypasses Caddy and would accept a caller-chosen `CF-Connecting-IP`. Local requests without Cloudflare headers store no IP and country `unknown`. The Caddy range list and the security group must move together when Cloudflare publishes changes. Details: `docs/deploy/auth-audit-origin.md`.
+
+Sysbrazo deactivation must send the administrator's original request origin, never its server-to-server request IP; this part requires a separate Sysbrazo change.
 
 ## Rollout
 

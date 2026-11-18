@@ -12,3 +12,5 @@ See [spec.md](./spec.md) for acceptance criteria and [plan.md](./plan.md) for fi
 - [ ] Owner: parent — apply migration only after separate approval and test DB trigger and email delivery in development.
 - [ ] Owner: feature-integration — extend the Sysbrazo sender only after separate approval in that repository.
 - [ ] Owner: parent — verify trusted Cloudflare ingress in development (and production when available) before enabling country/IP attribution.
+- [x] Owner: feature-integration (2026-11-18) — origin attribution without a deployment switch: `Caddyfile` deletes `CF-Connecting-IP`/`CF-IPCountry` when the TCP peer is not Cloudflare, the builder reads them directly, validates the IP and keeps it when the country stays `unknown`. Audit console reasons are translated. Procedure: `docs/deploy/auth-audit-origin.md`.
+- [ ] Owner: parent — confirm the dev security group accepts `80`/`443` only from Cloudflare ranges and does not expose `3123`, then verify a real login row shows IP and country. Cloudflare Tunnel was evaluated and dismissed (the proxy and security group already provide the boundary).

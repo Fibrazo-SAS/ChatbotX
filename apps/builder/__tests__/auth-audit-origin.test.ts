@@ -29,26 +29,51 @@ const request = (url = "https://app.example.com/api/auth/sign-in/email") =>
 describe("auth audit request origin", () => {
   beforeEach(() => record.mockReset())
 
-  test("fails closed on forged Cloudflare and forwarded headers", () => {
+  test("lee IP y país de los headers que sobrevivieron al ingress", () => {
     expect(resolveAuthAuditOrigin(request())).toEqual({
-      country: "unknown",
+      country: "co",
+      ipAddress: "198.51.100.4",
       userAgent: "Example Browser",
+    })
+
+    const ar = request()
+    ar.headers.set("cf-ipcountry", "AR")
+    expect(resolveAuthAuditOrigin(ar).country).toBe("ar")
+  })
+
+  test("descarta una IP inválida y no le asigna país", () => {
+    const forged = request()
+    forged.headers.set("cf-connecting-ip", "bogus,198.51.100.4")
+    expect(resolveAuthAuditOrigin(forged)).toMatchObject({
+      country: "unknown",
+      ipAddress: undefined,
     })
   })
 
-  test("validates IP and CO/AR only when ingress was independently verified", () => {
-    const co = request()
-    expect(resolveAuthAuditOrigin(co, "verified-cloudflare")).toMatchObject({
-      country: "co",
+  test("conserva la IP cuando el país queda fuera de CO/AR", () => {
+    const unknownCountry = request()
+    unknownCountry.headers.set("cf-ipcountry", "XX")
+    expect(resolveAuthAuditOrigin(unknownCountry)).toMatchObject({
+      country: "unknown",
       ipAddress: "198.51.100.4",
     })
-    const ar = request()
-    ar.headers.set("cf-ipcountry", "AR")
-    expect(resolveAuthAuditOrigin(ar, "verified-cloudflare").country).toBe("ar")
-    ar.headers.set("cf-connecting-ip", "bogus,198.51.100.4")
-    expect(resolveAuthAuditOrigin(ar, "verified-cloudflare")).toMatchObject({
+
+    const noCountry = request()
+    noCountry.headers.delete("cf-ipcountry")
+    expect(resolveAuthAuditOrigin(noCountry)).toMatchObject({
       country: "unknown",
-      ipAddress: undefined,
+      ipAddress: "198.51.100.4",
+    })
+  })
+
+  test("sin headers de Cloudflare el registro queda sin IP ni país", () => {
+    const local = new Request("http://localhost:3123/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "user-agent": "Example Browser" },
+    })
+    expect(resolveAuthAuditOrigin(local)).toEqual({
+      country: "unknown",
+      userAgent: "Example Browser",
     })
   })
 
@@ -65,7 +90,7 @@ describe("auth audit request origin", () => {
     expect(record).not.toHaveBeenCalled()
   })
 
-  test("records an unverified origin without IP and does not block on insert failure", async () => {
+  test("registra el origen resuelto y no bloquea si el insert falla", async () => {
     record.mockRejectedValueOnce(new Error("database down"))
     await expect(
       recordAuthAuditEvent(
@@ -80,12 +105,12 @@ describe("auth audit request origin", () => {
     ).resolves.toBeUndefined()
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
-        country: "unknown",
+        country: "co",
+        ipAddress: "198.51.100.4",
         userAgent: "Example Browser",
         tenantId: "1",
       }),
     )
-    expect(record.mock.calls[0]?.[0].ipAddress).toBeUndefined()
   })
 
   test("bounds a stalled audit insert instead of hanging sign-in", async () => {
@@ -124,7 +149,8 @@ describe("auth audit request origin", () => {
     expect(record.mock.calls[0]?.[0]).toMatchObject({
       event: "sign_in_rejected",
       attemptedIdentifier: "a@example.com",
-      country: "unknown",
+      country: "co",
+      ipAddress: "198.51.100.4",
     })
     expect(JSON.stringify(record.mock.calls)).not.toContain(
       "not-an-audit-field",

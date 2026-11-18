@@ -19,7 +19,7 @@ import Emoji, { gitHubEmojis } from "@tiptap/extension-emoji"
 import Placeholder from "@tiptap/extension-placeholder"
 import { EditorContent, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
-import EmojiPicker, { type EmojiClickData } from "emoji-picker-react"
+import type { EmojiClickData } from "emoji-picker-react"
 import ky from "ky"
 import {
   Bold,
@@ -38,9 +38,10 @@ import {
   X,
 } from "lucide-react"
 import ImageNext from "next/image"
-import { useLocale, useTranslations } from "next-intl"
-import { type ComponentProps, useEffect, useRef, useState } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import LocalizedEmojiPicker from "@/components/localized-emoji-picker"
 import { isEnterprise } from "@/env"
 import { createSavedReplyAction } from "./actions/create-saved-reply.action"
 import { editSavedReplyAction } from "./actions/edit-saved-reply.action"
@@ -53,9 +54,6 @@ const MAX_SECOND_TEXT_LENGTH = 1024
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const LEADING_SLASHES_RE = /^\/+/
 const WHITESPACE_RE = /\s/
-type EmojiPickerData = NonNullable<
-  ComponentProps<typeof EmojiPicker>["emojiData"]
->
 const normalizeShortcut = (value: string) =>
   value.trim().replace(LEADING_SLASHES_RE, "").toLowerCase()
 type EditorContentValue = NonNullable<
@@ -107,8 +105,6 @@ const QuickReplyEditor = ({
   onSaved,
 }: QuickReplyEditorProps) => {
   const t = useTranslations()
-  const locale = useLocale()
-  const [emojiData, setEmojiData] = useState<EmojiPickerData>()
 
   const [imageUrl, setImageUrl] = useState<string | null>(
     editing?.imageUrl ?? null,
@@ -209,35 +205,6 @@ const QuickReplyEditor = ({
       })
       .catch(() => setInboxTeams([]))
   }, [workspaceId, form])
-
-  useEffect(() => {
-    if (!(locale.startsWith("es") || locale.startsWith("pt"))) {
-      setEmojiData(undefined)
-      return
-    }
-
-    let isCurrentLocale = true
-    const loadEmojiData = locale.startsWith("es")
-      ? import("emoji-picker-react/data/emojis-es")
-      : import("emoji-picker-react/data/emojis-pt")
-
-    setEmojiData(undefined)
-    loadEmojiData
-      .then(({ default: data }) => {
-        if (isCurrentLocale) {
-          setEmojiData(data as EmojiPickerData)
-        }
-      })
-      .catch(() => {
-        if (isCurrentLocale) {
-          setEmojiData(undefined)
-        }
-      })
-
-    return () => {
-      isCurrentLocale = false
-    }
-  }, [locale])
 
   // Switching back to a personal reply drops the selected team.
   useEffect(() => {
@@ -654,53 +621,7 @@ const QuickReplyEditor = ({
                 }
               />
               <PopoverContent align="start" className="w-auto p-0">
-                <EmojiPicker
-                  emojiData={emojiData}
-                  labels={{
-                    searchPlaceholder: t(
-                      "quickReplies.emojiPicker.searchPlaceholder",
-                    ),
-                    searchLabel: t("quickReplies.emojiPicker.searchLabel"),
-                    searchClear: t("quickReplies.emojiPicker.searchClear"),
-                    searchResultsNone: t(
-                      "quickReplies.emojiPicker.searchResultsNone",
-                    ),
-                    searchResultsOne: t(
-                      "quickReplies.emojiPicker.searchResultsOne",
-                    ),
-                    searchResultsMany: t(
-                      "quickReplies.emojiPicker.searchResultsMany",
-                    ),
-                    categoryNavigation: t(
-                      "quickReplies.emojiPicker.categoryNavigation",
-                    ),
-                    reactions: t("quickReplies.emojiPicker.reactions"),
-                    expandReactions: t(
-                      "quickReplies.emojiPicker.expandReactions",
-                    ),
-                    loading: t("quickReplies.emojiPicker.loading"),
-                    loadingError: t("quickReplies.emojiPicker.loadingError"),
-                    retryLoading: t("quickReplies.emojiPicker.retryLoading"),
-                    skinToneNeutral: t(
-                      "quickReplies.emojiPicker.skinToneNeutral",
-                    ),
-                    skinToneLight: t("quickReplies.emojiPicker.skinToneLight"),
-                    skinToneMediumLight: t(
-                      "quickReplies.emojiPicker.skinToneMediumLight",
-                    ),
-                    skinToneMedium: t(
-                      "quickReplies.emojiPicker.skinToneMedium",
-                    ),
-                    skinToneMediumDark: t(
-                      "quickReplies.emojiPicker.skinToneMediumDark",
-                    ),
-                    skinToneDark: t("quickReplies.emojiPicker.skinToneDark"),
-                  }}
-                  onEmojiClick={onEmojiClick}
-                  previewConfig={{
-                    defaultCaption: t("quickReplies.toolbar.emoji"),
-                  }}
-                />
+                <LocalizedEmojiPicker onEmojiClick={onEmojiClick} />
               </PopoverContent>
             </Popover>
           </div>

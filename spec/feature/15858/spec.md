@@ -12,6 +12,12 @@ The builder already has a saved-replies manager, a rich-text editor, a slash-tri
 
 The JSX mockup supplied by the requester is the visual reference for the two Redmine screenshots. The written Redmine criteria remain authoritative where the mockup differs (for example, slash filtering must use shortcut prefixes, and only the specified keyboard behavior is required).
 
+### Feedback on Telegram image replies
+
+The ticket's November 18 feedback shows a reply configured as initial text, image, and final text. In the chat history, the final text appears above the image. The reported send error is `Bad Request: failed to get HTTP URL content`.
+
+`apps/builder/src/features/messages/components/message-item.tsx` renders message text before attachments. `integrations/telegram/src/handlers/message/outgoing-message/index.ts` sends the text before the photo instead of using the photo caption. `apps/builder/src/features/messages/actions/create-message.action.ts` passes a public storage URL to the channel job, while `apps/builder/src/features/messages/queries/index.ts` generates signed URLs for the history view. The effective URL and the response Telegram received have not been verified; the storage configuration or network cause remains unknown.
+
 ## Acceptance Criteria
 
 ### Manager and scope
@@ -50,6 +56,14 @@ The JSX mockup supplied by the requester is the visual reference for the two Red
 - [ ] A reply with an image must also be staged for review after selection; the send path must not discard its image or final text.
 - [ ] For WhatsApp, a reply with an image is sent as exactly two messages: the initial text, followed by the image with the final text as its caption.
 - [ ] If WhatsApp's 24-hour messaging window is closed, no part of the reply is sent and the user is notified.
+
+### Telegram feedback acceptance criteria
+- [ ] A saved reply's image and final text appear in that order in the chat history. Existing rendering for other messages remains unchanged.
+- [ ] Telegram receives the final text as the image caption, without a separate message for that text.
+- [ ] Investigate the failed image URL using the effective environment configuration and an anonymous external request to a controlled test file. Do not expose credentials or complete signed URLs.
+- [ ] The selected fix allows Telegram to retrieve the image and does not grant broader access to stored files. Its assumptions about the public endpoint are verified before deployment.
+- [ ] Tests cover caption rendering, Telegram's photo payload, image delivery failure, and existing ordinary-message behavior. A manual Telegram check verifies the received image and caption.
+- [ ] The initial text and image are sent through separate jobs; delivery order across those jobs is not guaranteed by the caption change. Any delivery-order guarantee requires a separately reviewed design.
 
 ## Skills & Rules
 Load these skills:
