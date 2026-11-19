@@ -135,6 +135,29 @@ Helpers: `apps/builder/src/features/contacts/sysbrazo-panel/format.ts`
 (`resolveInternetServiceState`, `resolveAddonState`, `formatIsoDisplay`,
 `daysSince`, etc.).
 
+### Fecha de corte y tiempo restante
+
+El origen es `sysbrazo.internet_balances.expiration_date` de la instalación
+seleccionada. En Sysbrazo, `Client::getInternetBalanceInfo()` devuelve
+`dateToExpire` (`d-m-y H:i:s`) y `timeRemainingLabel`; el mismo método alimenta
+la card Estado de Cuenta en `ClientController::editInstallation`.
+`BotmakerClientProfileBuilder` debe incluir ese resultado como `balance` en
+los lookups por documento y Gaiia. Omitirlo no rompe el schema tolerante de
+ChatbotX: el servicio puede aparecer Activo y ambos campos quedan «Sin dato».
+
+Servicios muestra la fecha recibida con formato `YYYY/MM/DD HH:mm` y conserva
+el tiempo restante calculado por Sysbrazo, incluidos días, horas y minutos. Ese
+texto llega en español desde Sysbrazo y se muestra tal cual; no se vuelve a
+traducir en el builder.
+No deriva una fecha desde el estado Activo. Si falta el balance o su fecha,
+mantiene «Sin dato» para la fecha de corte. La card de Sysbrazo redondea su
+fecha visible hacia la siguiente media hora; el panel conserva la precisión
+del contrato actual, sin cambiar esa regla.
+
+Prueba de consumo:
+`apps/builder/__tests__/sysbrazo-services-balance.test.tsx` recorre lookup,
+schema y Servicios con respuestas simuladas; no consulta APIs ni bases reales.
+
 ## ONU/CPE
 
 `onu-block.tsx`: sección «Estado ONU» (#15923) ubicada entre Autodiagnóstico

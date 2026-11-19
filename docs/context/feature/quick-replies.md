@@ -94,6 +94,12 @@ editor does not format it.
 The composer still shows the plain text, so editing stays predictable; the
 formatted version is what the recipient sees on WhatsApp.
 
+Telegram uses the same two-part mapping but sends the second part as one
+photo whose caption is the final text: the handler skips the standalone
+text message for a row marked `savedReplyImageCaption` and passes its text
+as `caption`. In the chat history, a marked row renders the image first and
+the final text under it; every other message keeps text before attachments.
+
 ## Known gaps
 
 - Editing permissions for team replies are not differentiated yet.

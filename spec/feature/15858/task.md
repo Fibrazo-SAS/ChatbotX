@@ -15,6 +15,7 @@ The plan is approved for implementation. Migration application and any live-data
 11. [ ] **Owner: parent** — Approve and implement the formatted delivery follow-up in `plan.md` (WhatsApp markers rendered from `textDocument`), preserving advisor edits and the plain-text path for other channels.
 12. [x] **Owner: parent** — Add the explicit `manageSavedReplies` member permission (superAdmin implies it) so creator-only deletion can extend to shared and legacy replies without exposing personal replies of other users.
 13. [x] **Owner: feature-integration** — Implement formatted delivery from `textDocument` (`packages/business/src/saved-reply/format.ts`) for WhatsApp, keep plain text for other channels, and preserve advisor edits. Manual WhatsApp send remains to be confirmed.
+14. [x] **Owner: feature-integration** — Send the saved reply's final text as the Telegram photo caption and render the image before that text in the history; keep ordinary message rendering and two-part sends unchanged.
 
 ## Completion criteria
 

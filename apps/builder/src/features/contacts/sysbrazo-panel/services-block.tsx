@@ -11,6 +11,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import type { ReactNode } from "react"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
 import type {
@@ -104,7 +105,7 @@ const TvBoxRow = ({ box, index }: { box: SysbrazoTvBox; index: number }) => {
   const isLost = LOST_STATUS_RE.test((box.status ?? "").toLowerCase())
 
   return (
-    <div className="border-border border-t bg-muted/40 px-3.5 py-2.5">
+    <div className="border-border border-t bg-muted/40 px-4 py-2.5">
       <div className="flex items-center justify-between gap-2 text-[12.5px]">
         <div className="flex min-w-0 items-center">
           <span className="shrink-0 font-medium text-card-foreground">
@@ -155,18 +156,55 @@ const DetailCell = ({
   valueClass = "text-card-foreground",
 }: {
   label: string
-  value: string
+  value: ReactNode
   valueClass?: string
 }) => (
   <div className="min-w-0">
-    <p className="font-semibold text-[10.5px] text-muted-foreground uppercase tracking-wider">
+    <p className="font-semibold text-[11px] text-muted-foreground uppercase tracking-wider">
       {label}
     </p>
-    <p className={`mt-0.5 truncate text-[13px] tabular-nums ${valueClass}`}>
-      {value}
-    </p>
+    <p className={`mt-1 text-[14px] tabular-nums ${valueClass}`}>{value}</p>
   </div>
 )
+
+const NUMERIC_TOKEN_RE = /^\d+(?:[.,]\d+)?$/
+const WHITESPACE_SPLIT_RE = /\s+/
+
+/**
+ * Resalta los números del tiempo restante y deja las unidades en gris, como la
+ * card de Sysbrazo. Si el valor no trae números (por ejemplo «Sin dato»), se
+ * muestra tal cual.
+ */
+const RemainingValue = ({ value }: { value: string }) => {
+  const tokens = value.split(WHITESPACE_SPLIT_RE).filter(Boolean)
+  if (!tokens.some((token) => NUMERIC_TOKEN_RE.test(token))) {
+    return value
+  }
+
+  return (
+    <>
+      {(() => {
+        let offset = 0
+        return tokens.map((token) => {
+          const key = offset
+          offset += token.length + 1
+          return (
+            <span key={key}>
+              {key > 0 ? " " : null}
+              {NUMERIC_TOKEN_RE.test(token) ? (
+                <span className="font-semibold">{token}</span>
+              ) : (
+                <span className="font-normal text-muted-foreground">
+                  {token}
+                </span>
+              )}
+            </span>
+          )
+        })
+      })()}
+    </>
+  )
+}
 
 /** Píldora "A DESIGNAR CUADRILLA" (instalación en curso). */
 const CrewPill = () => {
@@ -188,7 +226,7 @@ const AddonRow = ({ addon }: { addon: SysbrazoAddon }) => {
     if (state === "suspended") {
       const days = daysSince(addon.suspended_at)
       return (
-        <div className="grid grid-cols-2 gap-2 pt-2.5 pl-12 max-[299px]:grid-cols-1">
+        <div className="grid @min-[13rem]:grid-cols-2 grid-cols-1 gap-x-4 gap-y-2.5">
           <DetailCell
             label={t("services.suspendedLabel")}
             value={days == null ? t("noData") : t("services.daysAgo", { days })}
@@ -204,13 +242,17 @@ const AddonRow = ({ addon }: { addon: SysbrazoAddon }) => {
     }
 
     return (
-      <div className="grid grid-cols-2 gap-2 pt-2.5 pl-12">
+      <div className="grid @min-[13rem]:grid-cols-2 grid-cols-1 gap-x-4 gap-y-2.5">
         <DetailCell
           label={t("services.remainingTime")}
           value={
-            addon.balance_days == null
-              ? t("noData")
-              : t("services.balanceDays", { days: addon.balance_days })
+            addon.balance_days == null ? (
+              t("noData")
+            ) : (
+              <RemainingValue
+                value={t("services.balanceDays", { days: addon.balance_days })}
+              />
+            )
           }
           valueClass={
             state === "expiring"
@@ -228,21 +270,23 @@ const AddonRow = ({ addon }: { addon: SysbrazoAddon }) => {
   })()
 
   return (
-    <div className="border-border border-t p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <div
-            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconBoxClass[state]}`}
-          >
-            <MonitorPlayIcon aria-hidden="true" className="size-[18px]" />
-          </div>
-          <span className="font-semibold text-[14.5px] text-card-foreground">
-            {addon.name || t("services.addon")}
-          </span>
+    <div className="border-border border-t p-4">
+      <div className="flex items-start gap-3.5">
+        <div
+          className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${iconBoxClass[state]}`}
+        >
+          <MonitorPlayIcon aria-hidden="true" className="size-6" />
         </div>
-        <StatePill state={state} />
+        <div className="@container min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2 pb-3.5">
+            <span className="min-w-0 truncate font-bold text-[16px] text-card-foreground">
+              {addon.name || t("services.addon")}
+            </span>
+            <StatePill state={state} />
+          </div>
+          {detailGrid}
+        </div>
       </div>
-      {detailGrid}
     </div>
   )
 }
@@ -286,7 +330,7 @@ export const ServicesBlock = ({
   const detailGrid = (() => {
     if (internetState === "suspended") {
       return (
-        <div className="grid grid-cols-2 gap-2 pt-2.5 pl-12 max-[299px]:grid-cols-1">
+        <div className="grid @min-[13rem]:grid-cols-2 grid-cols-1 gap-x-4 gap-y-2.5">
           <DetailCell
             label={t("services.suspendedLabel")}
             value={
@@ -306,10 +350,10 @@ export const ServicesBlock = ({
     }
 
     return (
-      <div className="grid grid-cols-2 gap-2 pt-2.5 pl-12">
+      <div className="grid @min-[13rem]:grid-cols-2 grid-cols-1 gap-x-4 gap-y-2.5">
         <DetailCell
           label={t("services.remainingTime")}
-          value={remaining ?? t("noData")}
+          value={remaining ? <RemainingValue value={remaining} /> : t("noData")}
           valueClass={
             internetState === "expiring"
               ? "font-medium text-amber-700 dark:text-amber-200"
@@ -349,7 +393,7 @@ export const ServicesBlock = ({
     >
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         {isLead ? (
-          <div className="space-y-2 p-3.5">
+          <div className="space-y-2 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[10.5px] text-muted-foreground uppercase tracking-wider">
                 {t("services.leadTitle")}
@@ -369,7 +413,7 @@ export const ServicesBlock = ({
         ) : (
           <>
             {isUninstall ? (
-              <div className="border-border border-b px-3.5 py-2.5">
+              <div className="border-border border-b px-4 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[10.5px] text-muted-foreground uppercase tracking-wider">
                     {t("services.salidaLabel")}
@@ -386,40 +430,39 @@ export const ServicesBlock = ({
             ) : null}
 
             {hasInternet ? (
-              <div className="p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconBoxClass[internetState]}`}
-                    >
-                      <WifiIcon aria-hidden="true" className="size-[18px]" />
-                    </div>
-                    <span className="font-semibold text-[14.5px] text-card-foreground">
-                      {client.internet_plan}
-                    </span>
+              <div className="p-4">
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${iconBoxClass[internetState]}`}
+                  >
+                    <WifiIcon aria-hidden="true" className="size-6" />
                   </div>
-                  {isCrewPending ? (
-                    <CrewPill />
-                  ) : (
-                    <StatePill state={internetState} />
-                  )}
+                  <div className="@container min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 pb-3.5">
+                      <span className="min-w-0 truncate font-bold text-[16px] text-card-foreground">
+                        {client.internet_plan}
+                      </span>
+                      {isCrewPending ? (
+                        <CrewPill />
+                      ) : (
+                        <StatePill state={internetState} />
+                      )}
+                    </div>
+                    {isCrewPending ? null : detailGrid}
+                  </div>
                 </div>
-                {isCrewPending ? null : detailGrid}
               </div>
             ) : null}
 
             {hasTv ? (
-              <div className="flex items-center justify-between gap-2 border-border border-t px-3.5 py-3">
-                <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-2 border-border border-t px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <div
-                    className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconBoxClass[internetState]}`}
+                    className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${iconBoxClass[internetState]}`}
                   >
-                    <MonitorPlayIcon
-                      aria-hidden="true"
-                      className="size-[18px]"
-                    />
+                    <MonitorPlayIcon aria-hidden="true" className="size-6" />
                   </div>
-                  <span className="font-semibold text-[14px] text-card-foreground">
+                  <span className="min-w-0 truncate font-bold text-[16px] text-card-foreground">
                     {client.tv_plan}
                   </span>
                 </div>

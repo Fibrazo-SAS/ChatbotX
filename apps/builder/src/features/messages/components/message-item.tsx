@@ -122,6 +122,14 @@ export const MessageItem = (props: MessageItemProps) => {
   const isHidden = attributes?.hidden === true
   const hasAttachments = !!message.attachments?.length
   const storyReply = getStoryReplyEntity(message.contentAttributes)
+  // Saved replies store their final text as the image row's message text; in
+  // the history the image comes first and that text reads as its caption.
+  const savedReplyImageCaption =
+    (
+      message.contentAttributes as {
+        savedReplyImageCaption?: boolean
+      } | null
+    )?.savedReplyImageCaption === true
 
   return (
     <MessageBubble
@@ -181,6 +189,9 @@ export const MessageItem = (props: MessageItemProps) => {
           )
         ) : (
           <>
+            {savedReplyImageCaption && !isDeleted && hasAttachments && (
+              <RenderAttachments message={message} />
+            )}
             {(isDeleted || (message.text && message.text.length > 0)) && (
               <div
                 className={cn(
@@ -200,7 +211,7 @@ export const MessageItem = (props: MessageItemProps) => {
                 </pre>
               </div>
             )}
-            {!isDeleted && hasAttachments && (
+            {!(savedReplyImageCaption || isDeleted) && hasAttachments && (
               <RenderAttachments message={message} />
             )}
           </>

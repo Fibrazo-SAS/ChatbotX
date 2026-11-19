@@ -52,7 +52,24 @@ export const sendMessage: MessageHandlers<TelegramAuthValue>["sendMessage"] =
 
     try {
       if (message.contentType === contentTypes.enum.text) {
-        if (message.text) {
+        // Multiple images in one outgoing message batch into a single
+        // sendMediaGroup call (same mechanism the sendMultipleImages flow
+        // step uses), instead of one sendPhoto call per image; every other
+        // attachment type still sends as its own message.
+        const attachments = message.attachments ?? []
+        const imageAttachments = attachments.filter(
+          (attachment) => attachment.fileType === "image",
+        )
+        const otherAttachments = attachments.filter(
+          (attachment) => attachment.fileType !== "image",
+        )
+        // A saved reply's second part carries the final text as the caption of
+        // its single image, so it must not also go out as a text message first.
+        const savedReplyImageCaption =
+          message.contentAttributes?.savedReplyImageCaption === true &&
+          imageAttachments.length === 1
+
+        if (message.text && !savedReplyImageCaption) {
           const messageId = await sendTelegramMessage(ctx.auth, {
             chat_id: contact.sourceId,
             text: message.text,
@@ -67,18 +84,6 @@ export const sendMessage: MessageHandlers<TelegramAuthValue>["sendMessage"] =
           messageIds.push(String(messageId))
         }
 
-        // Multiple images in one outgoing message batch into a single
-        // sendMediaGroup call (same mechanism the sendMultipleImages flow
-        // step uses), instead of one sendPhoto call per image; every other
-        // attachment type still sends as its own message.
-        const attachments = message.attachments ?? []
-        const imageAttachments = attachments.filter(
-          (attachment) => attachment.fileType === "image",
-        )
-        const otherAttachments = attachments.filter(
-          (attachment) => attachment.fileType !== "image",
-        )
-
         if (imageAttachments.length > 1) {
           const ids = await sendTelegramMediaGroup(ctx.auth, {
             chat_id: contact.sourceId,
@@ -92,6 +97,8 @@ export const sendMessage: MessageHandlers<TelegramAuthValue>["sendMessage"] =
           const messageId = await sendTelegramPhoto(ctx.auth, {
             chat_id: contact.sourceId,
             photo: imageAttachments[0].url as string,
+            caption:
+              savedReplyImageCaption && message.text ? message.text : undefined,
           })
           messageIds.push(String(messageId))
         }

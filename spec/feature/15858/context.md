@@ -161,3 +161,21 @@ saved-replies changes.
   interpreted as bold. The composer keeps the plain text.
 - Verified with renderer unit tests. A real WhatsApp send still needs manual
   confirmation before the ticket closes.
+
+## Telegram caption ordering follow-up (2026-11-19)
+
+- `message-item.tsx` now renders attachments before the message text when the
+  row carries `savedReplyImageCaption`, so a saved reply shows the image and
+  then the final text. Unmarked messages keep text before attachments.
+- The Telegram `sendMessage` handler treats the marked row as one photo: it
+  skips the standalone text message and passes the final text as the photo
+  `caption`. Ordinary text-plus-image messages stay as two provider messages.
+- The image delivery error seen on 2026-11-18 did not reproduce on the
+  2026-11-19 manual check; the public URL reached Telegram without a code
+  change, so the earlier failure was environmental.
+- Files: `apps/builder/src/features/messages/components/message-item.tsx`,
+  `integrations/telegram/src/handlers/message/outgoing-message/index.ts`,
+  tests in `apps/builder/__tests__/message-item-attachments.test.tsx` and
+  `integrations/telegram/__tests__/saved-reply-image-caption.test.ts`.
+- Validation: both test files pass (8 tests), Telegram and Builder typechecks
+  pass, and Ultracite reports no issues on the touched files.
