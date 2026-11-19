@@ -1,4 +1,10 @@
 {
+  "inboxPanels": {
+    "contactDetails": "Datos del contacto",
+    "collapseContact": "Contraer datos del contacto",
+    "expandContact": "Expandir datos del contacto",
+    "toggleNavigation": "Alternar barra de navegación"
+  },
   "auditoria": {
     "title": "Auditoría",
     "unauthorized": "Acceso no autorizado",

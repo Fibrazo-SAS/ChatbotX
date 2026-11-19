@@ -72,7 +72,7 @@ export function NavUser({
                     {user.name.slice(0, 2) || "  "}
                   </AvatarFallback>
                 </Avatar>
-                <div className="grid flex-1 text-start text-sm leading-tight">
+                <div className="grid flex-1 text-start text-sm leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="truncate font-semibold">{user.name}</span>
                   <span className="truncate text-muted-foreground text-xs">
                     {user.email}

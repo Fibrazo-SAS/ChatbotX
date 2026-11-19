@@ -26,16 +26,24 @@ function NavItemContent({
   className,
   isDisabled,
   isCrossZone,
+  compactIconSidebar,
 }: {
   item: NavItem
   className: string
   isDisabled: boolean
   isCrossZone: boolean
+  compactIconSidebar: boolean
 }) {
   const label = (
     <>
       {item.icon && <item.icon className="size-5 shrink-0" />}
-      <span>{item.title}</span>
+      <span
+        className={
+          compactIconSidebar ? "group-data-[collapsible=icon]:hidden" : undefined
+        }
+      >
+        {item.title}
+      </span>
     </>
   )
 
@@ -48,6 +56,7 @@ function NavItemContent({
     return (
       <a
         className={className}
+        aria-label={compactIconSidebar ? item.title : undefined}
         href={item.url}
         rel="noopener noreferrer"
         target="_blank"
@@ -58,7 +67,11 @@ function NavItemContent({
   }
 
   return (
-    <Link className={className} href={item.url}>
+    <Link
+      aria-label={compactIconSidebar ? item.title : undefined}
+      className={className}
+      href={item.url}
+    >
       {label}
     </Link>
   )
@@ -69,32 +82,43 @@ export function NavMain({
   label,
   crossZone = false,
   disabledTooltip,
+  compactIconSidebar = false,
 }: {
   items: NavItem[]
   label?: string
   crossZone?: boolean
   disabledTooltip?: string
+  compactIconSidebar?: boolean
 }) {
   const pathname = usePathname()
 
   return (
     <SidebarGroup>
       {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
-      <SidebarMenu>
+      <SidebarMenu
+        className={
+          compactIconSidebar ? "group-data-[collapsible=icon]:items-center" : undefined
+        }
+      >
         {items.map((item) => {
           const isActive = pathname.startsWith(item.url) || item.isActive
-          const linkClass = `flex w-full items-center gap-2 p-2 ${isActive ? "dark:text-gray-50" : "dark:text-gray-400"}`
+          const linkClass = `flex w-full items-center gap-2 p-2 ${compactIconSidebar ? "group-data-[collapsible=icon]:h-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0" : ""} ${isActive ? "dark:text-gray-50" : "dark:text-gray-400"}`
           const isDisabled = Boolean(item.disabled)
           return (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 aria-disabled={isDisabled}
-                className="h-9 cursor-pointer p-0"
+                className={
+                  compactIconSidebar
+                    ? "h-9 cursor-pointer p-0 group-data-[collapsible=icon]:size-9!"
+                    : "h-9 cursor-pointer p-0"
+                }
                 isActive={isActive}
                 tooltip={isDisabled ? disabledTooltip : item.title}
               >
                 <NavItemContent
                   className={linkClass}
+                  compactIconSidebar={compactIconSidebar}
                   isCrossZone={crossZone || Boolean(item.crossZone)}
                   isDisabled={isDisabled}
                   item={item}

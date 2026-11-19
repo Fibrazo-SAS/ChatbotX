@@ -6,6 +6,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  SidebarTrigger,
 } from "@chatbotx.io/ui/components/ui/sidebar"
 import {
   AtomIcon,
@@ -186,16 +187,17 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader className="gap-0 px-0 py-0">
-        <Link
-          className="flex h-12 items-center justify-center border-b"
-          href="/"
-        >
-          <div className="flex items-center gap-2">
+        <div className="relative h-12 border-b">
+          <Link className="flex h-full items-center justify-center" href="/">
             <span className="brand-expanded font-bold text-primary text-sm tracking-tight group-data-[collapsible=icon]:hidden">
               Fibrazo Chat
             </span>
-          </div>
-        </Link>
+          </Link>
+          <SidebarTrigger
+            aria-label={t("inboxPanels.toggleNavigation")}
+            className="absolute end-2 top-3 z-10 hidden size-6 group-data-[collapsible=icon]:end-1/2 group-data-[collapsible=icon]:translate-x-1/2 md:inline-flex rtl:group-data-[collapsible=icon]:-translate-x-1/2"
+          />
+        </div>
         <div className="border-b px-1">
           <WorkspaceSwitcher
             isPlatformAdmin={isPlatformAdmin}
@@ -203,8 +205,9 @@ export function AppSidebar({
           />
         </div>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto">
         <NavMain
+          compactIconSidebar
           disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
           items={navMain}
         />
@@ -215,13 +218,17 @@ export function AppSidebar({
           planStatus={quota.planStatus}
           trialEndsAt={quota.trialEndsAt}
         />
-        <NavUser
-          isPlatformAdmin={isPlatformAdmin}
-          isSuperAdmin={isSuperAdmin}
-          planName={quota.planName}
-          user={data.user}
-        />
-        <NavHelp />
+        <div className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
+          <NavUser
+            isPlatformAdmin={isPlatformAdmin}
+            isSuperAdmin={isSuperAdmin}
+            planName={quota.planName}
+            user={data.user}
+          />
+        </div>
+        <div className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
+          <NavHelp />
+        </div>
       </SidebarFooter>
     </Sidebar>
   )

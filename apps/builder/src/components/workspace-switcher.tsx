@@ -69,13 +69,13 @@ export function WorkspaceSwitcher({
                     {activeWorkspace?.name?.slice(0, 2) || "  "}
                   </AvatarFallback>
                 </Avatar>
-                <div className="grid flex-1 text-start text-sm leading-tight">
+                <div className="grid flex-1 text-start text-sm leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="truncate font-semibold">
                     {activeWorkspace?.name}
                   </span>
                   {/* <span className="truncate text-xs">{activeWorkspace?.plan}</span> */}
                 </div>
-                <ChevronDown className="ms-auto" />
+                <ChevronDown className="ms-auto group-data-[collapsible=icon]:hidden" />
               </SidebarMenuButton>
             }
           />

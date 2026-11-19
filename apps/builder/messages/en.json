@@ -1,4 +1,10 @@
 {
+  "inboxPanels": {
+    "contactDetails": "Contact details",
+    "collapseContact": "Collapse contact details",
+    "expandContact": "Expand contact details",
+    "toggleNavigation": "Toggle navigation sidebar"
+  },
   "auditoria": {
     "title": "Authentication audit",
     "unauthorized": "Acceso no autorizado",
