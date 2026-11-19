@@ -14,3 +14,15 @@ Approved scope: prepare and push a hotfix for the builder image build failure.
 Risk: medium. The Docker bundler changes; local Turbopack behavior stays unchanged.
 This is a memory-pressure mitigation, not proof of the original SIGKILL's cause.
 Do not merge or trigger deployment as part of this task.
+
+## Follow-up after run #82
+
+1. Set Docker's default NEXT_BUILD_HEAP to 8192 after the confirmed 4096 MB OOM.
+2. Remove backticks from the storage comments in `scripts/deployment/deploy.sh`.
+3. Test Docker budget propagation and expand the SSH command against local
+   stubs, without rsync, network access, service changes, or remote execution.
+4. Run checks, document their results, and push
+   `hotfix/builder-heap-and-deploy-quoting` to the private remote.
+
+The larger heap may increase peak RAM. A complete image build remains necessary
+to establish that this budget is sufficient; passing wrapper tests is not that proof.

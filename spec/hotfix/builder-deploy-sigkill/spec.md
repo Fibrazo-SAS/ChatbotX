@@ -24,3 +24,12 @@ Production actions and merging are outside this approval.
 ## Documentation
 
 Update `docs/context/deployment/builder-build.md` with verification and limitations.
+
+## Follow-up: run #82
+
+The full log confirms JavaScript heap exhaustion at the 4096 MB limit. Increase
+only the Docker compiler budget to 8192 MB, preserving build-argument overrides
+and local/runtime defaults. Also remove backticks in the remote SSH command's
+comments, which execute filesystem service names on the local runner.
+Continue the already-authorized hotfix with a new branch from current main;
+no merge or deploy is included.
