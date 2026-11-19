@@ -8,7 +8,6 @@ import {
 } from "@chatbotx.io/business"
 import {
   SidebarInset,
-  SidebarProvider,
   SidebarTrigger,
 } from "@chatbotx.io/ui/components/ui/sidebar"
 import { getIdFromParams } from "@chatbotx.io/utils"
@@ -21,6 +20,7 @@ import { RefreshOnNavigation } from "@/components/refresh-on-navigation"
 import { ScheduledDeletionBanner } from "@/components/scheduled-deletion-banner"
 import { TokenRefreshErrorDialog } from "@/components/token-refresh-error-dialog"
 import { WorkspaceDeletionTabSync } from "@/components/workspace-deletion-tab-sync"
+import { WorkspaceSidebarProvider } from "@/components/workspace-sidebar-provider"
 import { isCloud } from "@/env"
 import { CouponTopicStoreProvider } from "@/features/coupons/provider/coupon-topic-store-context"
 import { getTenantSettings } from "@/features/tenant/utils"
@@ -110,7 +110,7 @@ export default async function WorkspaceLayout({
   )
 
   return (
-    <SidebarProvider defaultOpen={defaultOpen}>
+    <WorkspaceSidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar
         allWorkspaces={allWorkspaces}
         isPlatformAdmin={platformAdmin}
@@ -142,8 +142,8 @@ export default async function WorkspaceLayout({
             {children}
           </CouponTopicStoreProvider>
         </main>
-        <SidebarTrigger className="absolute -inset-s-2 top-3 z-10 border" />
+        <SidebarTrigger className="absolute -inset-s-2 top-3 z-10 border md:hidden" />
       </SidebarInset>
-    </SidebarProvider>
+    </WorkspaceSidebarProvider>
   )
 }

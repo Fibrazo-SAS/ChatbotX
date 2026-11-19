@@ -39,7 +39,9 @@ export const NavHelp = () => {
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
                 <CircleHelpIcon className="size-4" />
-                <span>{t("helpMenu.title")}</span>
+                <span className="group-data-[collapsible=icon]:hidden">
+                  {t("helpMenu.title")}
+                </span>
               </SidebarMenuButton>
             }
           />
