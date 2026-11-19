@@ -17,7 +17,12 @@ RUN turbo prune builder --docker
 
 # Install dependencies
 FROM base AS deps
-ENV NEXT_BUILD_HEAP="2048"
+# Use a bounded Webpack build on the deploy host. The Node heap limit does
+# not cover Turbopack's native memory. These settings are build-only.
+ARG NEXT_BUILD_HEAP=4096
+ARG RAYON_NUM_THREADS=2
+ENV NEXT_BUILD_HEAP=$NEXT_BUILD_HEAP
+ENV RAYON_NUM_THREADS=$RAYON_NUM_THREADS
 
 WORKDIR /app
 COPY --from=pre /app/out/json/ .
@@ -48,7 +53,7 @@ ENV BETTER_AUTH_URL="http://localhost:3000"
 ARG NEXT_PUBLIC_INTERNAL_WS_URL=http://realtime:1999
 ENV NEXT_PUBLIC_INTERNAL_WS_URL=$NEXT_PUBLIC_INTERNAL_WS_URL
 
-# - `.next/cache` cache mount: Turbopack's filesystem cache, local to the build.
+# - `.next/cache` cache mount: Next's compiler cache, local to the build.
 #   Not persisted across CI runs — `turbo.json` excludes `.next/cache/**` from the
 #   build outputs, so restoring it can never turn a turbo cache miss into a hit;
 #   it only ever warmed an already-executing build, at a much higher CI cost.
@@ -62,7 +67,7 @@ RUN --mount=type=cache,target=/app/apps/builder/.next/cache \
   --mount=type=secret,id=TURBO_API,env=TURBO_API \
   --mount=type=secret,id=TURBO_TOKEN,env=TURBO_TOKEN \
   --mount=type=secret,id=TURBO_TEAM,env=TURBO_TEAM \
-  SKIP_ENV_CHECK=true pnpm turbo run build --filter=builder
+  SKIP_ENV_CHECK=true pnpm turbo run build --filter=builder -- --webpack
 
 # Standalone image has no pnpm workspace; bundle a tiny migration runner (drizzle-orm + pg only).
 RUN apt-get update && apt-get install -y --no-install-recommends jq \

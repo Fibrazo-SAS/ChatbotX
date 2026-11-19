@@ -58,6 +58,10 @@ const nextConfig: NextConfig = {
     // the final bundling phase (empty `.next/server`, no BUILD_ID). 2 workers is
     // slower to collect page data but the build actually finishes.
     cpus: 2,
+    // Docker selects --webpack to avoid Turbopack's native-memory peak.
+    // Keep the compiler in a worker even when plugins supply webpack config.
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     // Additive to Next's built-in default list, which already covers
     // lucide-react. `@chatbotx.io/ui` doesn't belong here: it's imported via
     // per-file subpaths and its root export is not a re-export barrel, so
