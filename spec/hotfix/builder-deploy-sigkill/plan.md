@@ -26,3 +26,16 @@ Do not merge or trigger deployment as part of this task.
 
 The larger heap may increase peak RAM. A complete image build remains necessary
 to establish that this budget is sufficient; passing wrapper tests is not that proof.
+
+## Follow-up after run #83
+
+1. Reproduce the `.node` parse error with a small Next/Webpack route importing
+   canvas through a nested renderer package.
+2. Add `@napi-rs/canvas@1.0.6` to builder, matching the version business resolves;
+   update only the builder lockfile importer.
+3. Rebuild the isolated route, render a PNG through its compiled handler, and
+   check native binary tracing. Add regression tests for Next's external resolver.
+4. Run checks and push `hotfix/builder-native-canvas-external` to the private remote.
+
+The small route build validates this bundling failure specifically. It does
+not replace the full application image build or authorize server operations.

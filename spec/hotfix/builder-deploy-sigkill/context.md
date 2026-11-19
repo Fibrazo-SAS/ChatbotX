@@ -98,3 +98,44 @@ Additional files in this follow-up:
 
 - `scripts/deployment/deploy.sh`
 - `apps/builder/__tests__/deploy-build.test.ts`
+
+## Follow-up after deploy #83
+
+The new failure is Webpack parsing the native canvas `.node` file, not the
+earlier heap diagnostic. Canvas was already in `serverExternalPackages`, but
+only business declared it. Builder-root `require.resolve` failed while business
+resolved `1.0.6`. Inspected Next's `resolveExternal`: a failed or differing
+base resolution forces bundling even for a package that should be external.
+
+Declared `@napi-rs/canvas@1.0.6` directly in builder using pnpm offline with
+install scripts disabled. Both contexts now resolve the same physical file.
+The lockfile change is only three added lines in the builder importer; no
+package version was upgraded and no new loader was introduced.
+
+An isolated API-only Next 16.3.0 app using Webpack reproduced the exact ELF
+parse failure before the change. It imports a nested renderer with business's
+node_modules while resolving externals from builder's node_modules, matching
+the failed resolution topology. This fixture uses a 1536 MB heap and one
+worker, has no project environment files or database imports, and does not
+connect to any services. Generated artifacts live under ignored `.turbo/`.
+
+Post-fix verification:
+
+- The isolated Next/Webpack route compiled successfully and its compiled GET
+  handler returned a valid 1x1 PNG. Native canvas files appeared in the route's
+  output trace and were copied into the standalone artifact.
+- The standalone handler also returned a valid PNG. Both the canvas JavaScript
+  module and its native binding resolved physically inside that artifact,
+  with explicit checks against fallback to the workstation's dependencies.
+- Builder type check: passed.
+- Focused tests: 13 passed, including Next's real external resolver and native
+  PNG rendering. The existing wrapper retains 100% coverage; thresholds unchanged.
+- Targeted Ultracite: passed.
+- Root lint: still fails on the same six pre-existing panel diagnostics.
+- No native-file loader, config workaround, package upgrade, or unrelated
+  lockfile changes were introduced.
+
+No deployment or full builder image build has been run. Branch
+`hotfix/builder-native-canvas-external` starts from private main `3ed0555bd`,
+after PR #76 merged. This verifies the native dependency failure specifically,
+not every phase of the full application build.
