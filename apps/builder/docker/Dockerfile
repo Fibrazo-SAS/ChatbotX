@@ -17,9 +17,9 @@ RUN turbo prune builder --docker
 
 # Install dependencies
 FROM base AS deps
-# Use a bounded Webpack build on the deploy host. The Node heap limit does
-# not cover Turbopack's native memory. These settings are build-only.
-ARG NEXT_BUILD_HEAP=4096
+# Webpack exhausted a 4 GiB heap on the deploy host. Allow 8 GiB for the
+# compiler; native allocations still need headroom. These settings are build-only.
+ARG NEXT_BUILD_HEAP=8192
 ARG RAYON_NUM_THREADS=2
 ENV NEXT_BUILD_HEAP=$NEXT_BUILD_HEAP
 ENV RAYON_NUM_THREADS=$RAYON_NUM_THREADS

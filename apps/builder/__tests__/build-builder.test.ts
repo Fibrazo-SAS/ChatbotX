@@ -48,7 +48,7 @@ describe("builder build entrypoint", () => {
 
   it("forwards the Docker webpack option and memory budget", async () => {
     process.argv.push("--webpack")
-    vi.stubEnv("NEXT_BUILD_HEAP", "3072")
+    vi.stubEnv("NEXT_BUILD_HEAP", "8192")
     vi.stubEnv("RAYON_NUM_THREADS", "2")
 
     await import("../scripts/build-builder.mjs")
@@ -67,7 +67,7 @@ describe("builder build entrypoint", () => {
       ],
       expect.objectContaining({
         env: expect.objectContaining({
-          NODE_OPTIONS: "--max-old-space-size=3072",
+          NODE_OPTIONS: "--max-old-space-size=8192",
           RAYON_NUM_THREADS: "2",
         }),
       }),

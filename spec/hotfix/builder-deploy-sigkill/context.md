@@ -1,6 +1,6 @@
 # Context
 
-## Changes
+## Initial hotfix (PR #75)
 
 - Docker selects Webpack instead of Turbopack for the builder image.
 - Next enables Webpack's build worker and memory optimizations.
@@ -27,7 +27,7 @@
 - No full image build was attempted on this workstation: it had about 2.4 GiB
   available RAM and already used about 13 GiB of swap before validation.
 
-## Limitations and next steps
+## Initial limitations
 
 The provided SIGKILL logs do not establish kernel OOM. This is a mitigation
 using Next's documented lower-memory Webpack options, not a measured reduction
@@ -55,3 +55,46 @@ that the blocker was resolved and found no additional blockers by inspection.
 - `turbo.json`
 - `docs/context/deployment/builder-build.md`
 - `spec/hotfix/builder-deploy-sigkill/{spec,plan,task,context}.md`
+
+## Follow-up after deploy #82
+
+The complete log establishes JavaScript heap exhaustion, replacing the earlier
+unknown SIGABRT diagnosis: V8 reported `Reached heap limit` at the configured
+4096 MB heap, with about 4079 MB still retained after full GC. This does not
+retroactively establish the cause of run #81's external SIGKILL.
+
+The Docker-only compiler heap default is now 8192 MB. The local default stays
+4096 MB; runtime image settings and container limits are unchanged. The build
+argument remains overridable, and two Rayon threads plus sequential image
+builds are preserved. This increases potential compiler RAM use and requires
+host headroom; it is not proof that the image now builds successfully.
+
+The runner errors `filesystem: command not found` and `filesystem-init: command
+not found` came from backticks in comments inside the double-quoted SSH command.
+Removing the backticks fixes argument construction. A regression test uses a
+local SSH stub to capture the expanded command and checks that neither storage
+name executes locally. It never executes rsync or the remote command body.
+
+Branch: `hotfix/builder-heap-and-deploy-quoting`, based on private main
+`6c36a1e92` after PR #75 merged. The original hotfix approval covers this
+continuation; no merge, server access, or deployment is included.
+
+Follow-up checks:
+
+- Targeted Ultracite: passed.
+- `bash -n scripts/deployment/deploy.sh`: passed; no deployment was executed.
+- Builder type check: passed after fixing the new test fixture's NODE_ENV type.
+- Focused tests: 10 passed across two files; changed wrapper coverage remains
+  100% with unchanged thresholds.
+- Turbo dry run: confirmed the Webpack argument and both resource settings.
+- Root lint: still fails on the same six pre-existing panel diagnostics.
+- Read-only review: no correctness or security blockers found in this follow-up.
+
+A full image build remains unrun because this workstation had about 2.8 GiB available RAM and already
+used about 13 GiB swap before the checks. The target image build is still the
+acceptance check; unit-test success must not be reported as deploy success.
+
+Additional files in this follow-up:
+
+- `scripts/deployment/deploy.sh`
+- `apps/builder/__tests__/deploy-build.test.ts`

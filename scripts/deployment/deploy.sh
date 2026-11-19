@@ -74,9 +74,9 @@ ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVE
   docker compose ${COMPOSE_FILES} build realtime;
 
   # postgres/redis corren en systemd (no se levantan desde el compose, pero el
-  # proyecto necesita sus definiciones para los depends_on). `filesystem`
+  # proyecto necesita sus definiciones para los depends_on). filesystem
   # (rustfs) sí vive en Docker y no tiene deploy propio, así que se levanta acá;
-  # `filesystem-init` es idempotente (crea el bucket + public anónimo).
+  # filesystem-init es idempotente (crea el bucket + public anónimo).
   echo 'Starting app + storage containers (--no-deps)...';
   docker compose ${COMPOSE_FILES} up -d --no-deps filesystem filesystem-init builder worker realtime javascript-executor caddy;
 "
