@@ -58,6 +58,25 @@ backticks prevents the unintended execution without changing the remote commands
 A regression test expands the command with a local SSH stub and never connects
 to a server or executes the remote deployment body.
 
+## Follow-up: native canvas externalization
+
+Run #83 failed because Webpack parsed the ELF binary
+`@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node` as JavaScript.
+`serverExternalPackages` already listed `@napi-rs/canvas`, but the builder
+did not declare it directly. With pnpm's isolated dependencies, it resolved
+from business and not from the app root. Next's `resolveExternal` rejects
+externalization when those resolutions differ or the root resolution fails.
+
+The builder now declares `@napi-rs/canvas` at the already-installed version
+`1.0.6`, matching business. No native-file loader or additional externalization
+override is needed. Regression tests check identical package resolution,
+Next's actual external resolver, and native PNG rendering.
+
+An isolated Next/Webpack route reproduces the transitive-import layout with a
+small renderer package. Before the dependency declaration, it reproduced the
+same `.node` parse failure. Its post-fix build and runtime checks are recorded
+in the hotfix context, separately from the still-required full builder image build.
+
 If SIGKILL recurs, inspect the deploy host's kernel journal and available
 RAM/swap before changing budgets:
 

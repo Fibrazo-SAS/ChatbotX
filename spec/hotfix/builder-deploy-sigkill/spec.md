@@ -33,3 +33,11 @@ and local/runtime defaults. Also remove backticks in the remote SSH command's
 comments, which execute filesystem service names on the local runner.
 Continue the already-authorized hotfix with a new branch from current main;
 no merge or deploy is included.
+
+## Follow-up: run #83
+
+Webpack tried to parse canvas's native ELF binding. The external package list
+was already correct, but pnpm could not resolve canvas from the builder root.
+Declare the existing `1.0.6` dependency directly in builder and retain the
+existing externalization policy. Verify the real Next/Webpack path, package
+version identity, native PNG rendering, and output tracing without deploying.
