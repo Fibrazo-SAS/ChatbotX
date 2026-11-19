@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // Cross-platform build entrypoint for the builder.
 //
-// Caps the Node heap so `next build` can't OOM a low-RAM machine (14GB dev box
-// or CI) even when heavy apps (IDE, Docker, Discord) are running. Without a cap,
-// `next build` can claim 8GB+ and get killed / freeze the whole machine via swap
-// thrash. This is the permanent, baked-in version of the old manual:
+// Caps the JavaScript heap; native allocations and child workers still need
+// additional memory. Without a cap, `next build` can claim 8GB+ and get killed
+// or freeze the machine via swap thrash. This replaces the old manual:
 //   NODE_OPTIONS="--max-old-space-size=4096" nice -n 19 taskset -c 0-3 ...
-// (the nice/taskset part is a Linux nicety; the heap cap is the fix that matters
-// and it works on Windows too).
+// (the heap cap works on Windows too).
 //
 // Heap override: NEXT_BUILD_HEAP (e.g. "6144"). Runs through dotenv so local
 // `.env` vars load exactly like the old inline script did.
+// Docker can select --webpack without changing local builds. Only forward this
+// known flag: pnpm needs a shell on Windows, so arbitrary argv is unsafe here.
 import { spawn } from "node:child_process"
+
+const buildArgs = process.argv.slice(2)
+if (buildArgs.some((arg) => arg !== "--webpack")) {
+  throw new Error("Only --webpack is supported as a builder build option")
+}
 
 const heap = process.env.NEXT_BUILD_HEAP ?? "4096"
 process.env.NODE_OPTIONS = `--max-old-space-size=${heap}`
@@ -23,7 +28,7 @@ console.log(
 
 const child = spawn(
   "pnpm",
-  ["exec", "dotenv", "-e", "../../.env", "--", "next", "build"],
+  ["exec", "dotenv", "-e", "../../.env", "--", "next", "build", ...buildArgs],
   { stdio: "inherit", shell: true, env: process.env },
 )
 

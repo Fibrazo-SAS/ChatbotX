@@ -6,7 +6,12 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
-      "passThroughEnv": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"]
+      "passThroughEnv": [
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "NEXT_BUILD_HEAP",
+        "RAYON_NUM_THREADS"
+      ]
     },
     // No `dependsOn: ["^lint"]`: Biome lints every file independently, so the
     // fan-in conveyed no ordering. Worse, only builder defines a real `lint`
