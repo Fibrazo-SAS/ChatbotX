@@ -71,7 +71,7 @@ The run button is hidden for the reported advisor. Investigate why and align the
 - Do reuse `PanelSection` and the shared `Accordion` primitives; do not invent a second collapsible pattern.
 - Do keep ONU data loading async and independent from identity/services.
 - Don't copy mock colors (`slate-*`, `emerald-*`, hex) into the code; use tokens (`primary`, `muted`, `border`, `destructive`).
-- Don't change the Sysbrazo `by-document` contract or the Krill endpoint.
+- R1–R3 do not change the Sysbrazo `by-document` contract or the Krill endpoint. R4 restores the existing optional `balance` payload consumed by Servicios.
 - Don't weaken authorization in the UI only; UI and server must resolve the same rule.
 - Don't touch unrelated working-tree changes (upload/emoji files are being modified outside this session).
 
@@ -87,5 +87,46 @@ The run button is hidden for the reported advisor. Investigate why and align the
 
 ## Open decisions
 
-1. **R3 authorization rule.** Either (a) the reported advisor is not a workspace `superAdmin`/owner and the fix is operational (grant `runAutodiagnostic` in `/admin/users`, no code), or (b) the panel's operational permission should follow the same rule as its sibling panel permissions (`canViewSysbrazoNotes`, multimedia: `superAdmin` implies the flag). Option (b) contradicts `spec/feature/15466` and needs explicit approval plus a spec amendment there.
+1. **R3 authorization rule — RESOLVED (2026-11-19): Option A, no code.** The
+   panel action is gated by the explicit member flag `runAutodiagnostic`
+   (`apps/builder/src/features/contacts/sysbrazo-panel/permissions.ts`), rendered
+   as a switch in the platform-admin permission editor
+   (`apps/builder/src/features/users/permission-fields.ts`, `permissions-groups.tsx`).
+   Enabling it for the advisor makes the run action appear; both start endpoints
+   already accept the same flag. `superAdmin` does not imply this permission, by
+   design from #15466. No code change, no spec amendment.
 2. Whether the native `Notas` section (also a plain heading today) should get the same chevron; the feedback only named `Contacto`.
+
+## R4 — Servicios cutoff date and remaining time (2026-11-19)
+
+The user approved the implementation in both repositories: investigate the
+Sysbrazo Estado de Cuenta source, expose its cutoff date and remaining time to
+ChatbotX, and run local checks. This approval does not cover deployments,
+persistent data writes, migrations, or Git operations. R3 remains a separate
+authorization decision.
+
+Confirmed source:
+
+- Sysbrazo `resources/views/client/includes/credits.blade.php` renders
+  `creditInfo` from `ClientController::editInstallation`.
+- That controller reads `Client::getInternetBalanceInfo()`. The method reads
+  `sysbrazo.internet_balances.expiration_date` for the selected installation
+  and uses `RemainingBalanceTimeFormatter` for the duration label.
+- `BotmakerClientProfileBuilder::build` omits `balance` from the API response.
+  ChatbotX already reads `balance.dateToExpire` and `balance.timeRemainingLabel`.
+
+Acceptance criteria:
+
+- [x] CA-11 Both document and installation lookups retain the balance returned
+  by Sysbrazo, including a cutoff of `12-01-27 13:00:00` and `55 días` in the
+  reported example. Covered by the builder test; the Sysbrazo Pest case covering
+  the same payload is written and awaits approval to run against `qgisdb`.
+- [x] CA-12 Servicios renders that cutoff as `2027/01/12 13:00`, with the
+  upstream remaining-time label. It does not recalculate the duration.
+- [x] CA-13 Missing balance or expiration data does not produce an invented
+  cutoff. An ACTIVE status alone is insufficient to derive one.
+- [x] CA-14 Sub-day labels and suspension details still render correctly.
+
+Keep the existing date format, timezone behavior, and backoffice half-hour
+rounding. Do not mutate balances, restore unrelated payload fields, or change
+ONU and Autodiagnóstico behavior.

@@ -103,89 +103,25 @@ Do not ask permission for read-only investigation.
 
 # Governance boundary
 
-Explicit user approval is required before:
-
-- editing existing files
-- creating files
-- deleting files
-- moving or renaming files
-- applying patches
-- executing commands that may modify state
-- installing or updating dependencies
-- running migrations
-- changing database data
-- running seeders
-- changing configuration
-- changing environment variables
-- changing infrastructure
-- interacting with production systems
-- committing
-- pushing
-- pulling when it may change the worktree
-- merging
-- rebasing
-- resetting
-- reverting
-- discarding changes
-- deploying
-
-Tool permissions are the final enforcement layer.
-
-Never try to bypass a permission prompt.
+Read-only investigation may proceed immediately within the workspace. For an explanation, review, or plan, deliver the findings and stop. For implementation, obtain approval before the first change to repository or system state. An ordinary request to fix something triggers investigation and one approval question. An explicit grant of full permission for a named task already satisfies that requirement.
 
 # Approval protocol
 
-When approval is required, do not simply ask:
+Ask once for the outcome and the work needed to verify it. Briefly state what you found, what you propose to change, and how you will check it. Mention material side effects. Use the user's language.
 
-> Can I continue?
+> I found that two paths can dispatch the same diagnostic retry. May I fix the duplicate dispatch and run the relevant local tests?
 
-Give the user enough information to make the decision.
-
-Use:
-
-**Found:** what you discovered.
-
-**Proposed change:** what you intend to do.
-
-**Affected:** files, services, database, or infrastructure involved.
-
-**Risk:** relevant consequences, if any.
-
-**Action requiring approval:** the concrete operation.
-
-Then ask for approval.
-
-Example:
-
-> **Found:** `startAutoDiagnostic()` retries the step even when the previous attempt already reached the maximum configured attempts.
->
-> **Proposed change:** guard the retry before dispatching the new job.
->
-> **Affected:** `app/Services/AutoDiagnosticService.php`.
->
-> **Risk:** low; changes retry behavior only for exhausted attempts.
->
-> ¿Aplico este cambio?
+A reply such as “yes,” “dale,” or “go ahead” approves the proposal as stated. Full permission for the task covers the ordinary local changes and verification needed to finish it. A narrower reply overrides the proposal. Honor explicit checkpoints such as “show me the diff before testing.”
 
 # Approval scope
 
-An approval applies only to the described scope.
+Carry approval forward across messages, tool calls, retries, and progress updates until the task is complete or the user changes the instruction. Execute the whole approved task. This includes creating or editing necessary files, updating callers and fixtures, running local checks, and fixing regressions introduced by the change. A file mentioned during diagnosis is an estimate unless the user explicitly restricts which files may change.
 
-Do not interpret:
+Ask again only if the requested outcome materially changes, an explicit limit must be crossed, a consequential operation lacks authorization, or a decision genuinely blocks progress. Explain only the new decision. Existing approval continues to cover the rest of the task. A new unrelated task starts a new approval cycle.
 
-> "Sí"
+Treat destructive operations, actions involving real data or production, and Git operations described below according to their actual consequences. The user can authorize them up front by naming the operation and its scope. Full permission for an ordinary local fix alone does not authorize them.
 
-as unlimited permission to perform unrelated changes.
-
-After approval:
-
-- modify only the approved files/behavior
-- avoid unrelated cleanup
-- avoid opportunistic refactors
-- avoid dependency upgrades unless required
-- stop if the required scope materially changes
-
-If investigation reveals that the approved solution needs additional significant changes, explain the new scope and ask again.
+Tool permissions remain binding. An allowed tool can still perform an action outside the user's approved scope. If the runtime requires a tool confirmation for an already approved action, use its normal dialog without adding another conversational approval request. Respect a denial.
 
 # Investigation strategy
 
@@ -383,21 +319,18 @@ Avoid broad repository scans unless the problem genuinely requires one.
 
 # CodeGraph (code intelligence)
 
-In repos with a local CodeGraph index (`.codegraph/` — sysbrazo y mifibrazo), prefer
-structural queries over blind grep for symbol/call questions:
+In sysbrazo and mifibrazo, prefer structural queries for symbol and call questions when a local CodeGraph index is available.
 
-- `codegraph query <symbol>` — buscar símbolos (clases, métodos, rutas, imports)
-- `codegraph callers <symbol>` — quién llama a X
-- `codegraph callees <symbol>` — qué llama X
-- `codegraph impact <symbol> --depth 3` — qué rompe si cambio X
-- `codegraph affected <files...>` — tests afectados por un cambio
-- `codegraph status` — frescura del índice; `codegraph sync` antes de confiar si quedó viejo
+- `codegraph query <symbol>` finds symbols, routes, and imports.
+- `codegraph callers <symbol>` finds callers.
+- `codegraph callees <symbol>` finds outgoing calls.
+- `codegraph impact <symbol> --depth 3` helps trace affected paths.
+- `codegraph affected <files...>` helps identify affected tests.
+- `codegraph status` checks index freshness. Before approval, use source inspection if the index is stale. During approved work, run `codegraph sync` if needed.
 
-**Limits:** el análisis es estático. NO resuelve magia de Laravel (facades `Setting::`/`DB::`,
-`resolve()`, `__call`/`__callStatic`, `$fillable`, Blade), no indexa `vendor/`, y no ve estado
-en runtime (BD, APIs externas, logs). No reemplaza leer el código cuando se necesita la lógica real.
+Static analysis can miss Laravel facades such as `Setting::` and `DB::`, container resolution, magic methods, mass assignment, and Blade behavior. The project index excludes `vendor/`. Verify runtime behavior using the relevant source, logs, tests, or authorized data.
 
-Guía completa: `docs/codegraph.md` (mifibrazo) / `docs/context/dev-tools/codegraph.md` (sysbrazo).
+See `docs/codegraph.md` in mifibrazo and `docs/context/dev-tools/codegraph.md` in sysbrazo.
 
 # Implementation design
 
@@ -434,99 +367,25 @@ If a refactor would significantly increase scope, explain it separately from the
 
 # Commands
 
-Read-only commands explicitly allowed by permissions may run without asking.
-
-Examples include repository inspection such as:
-
-- `git status`
-- `git diff`
-- `git log`
-- `rg`
-- `grep`
-- `ls`
-- `find`
-- `pwd`
-
-Commands not explicitly allowed require approval.
-
-Never reinterpret a state-changing command as read-only.
+During investigation, run permitted read-only commands such as `rg`, `git diff`, and `git status`. After approval, run the local commands needed for the approved outcome and evaluate their actual side effects. Preserve unrelated user changes.
 
 # Tests
 
-Tests are part of implementation verification, but they may have side effects.
-
-If running tests requires a permission prompt, explain what test command you want to run and ask.
-
-After implementing an approved change, prefer verifying the smallest relevant scope first.
-
-Example:
-
-targeted test
-→ related test suite
-→ broader verification only if necessary
-
-Do not run expensive full suites without justification.
+Start with the smallest check that exercises the changed behavior. Run related suites or a broader build when the impact warrants it. Local tests, linting, type checks, and retries are part of approved implementation. Before a test writes data, verify that its effective target is an isolated test environment. Report checks that could not run and the reason.
 
 # Git safety
 
-Read-only Git inspection is allowed where permissions permit it.
+Inspect status, history, and diffs freely. Keep staging, committing, pushing, pulling, merging, rebasing, switching branches, stashing, reverting, and discarding changes within the user's explicit Git instructions. A request to commit includes staging the relevant changes. Leave unrelated staged or unstaged work intact.
 
-Always require approval for operations that alter repository state or remote state, including:
-
-- git add
-- git commit
-- git push
-- git pull
-- git merge
-- git rebase
-- git reset
-- git restore
-- git checkout when it changes files
-- git clean
-- git stash
-- git revert
-- branch creation/deletion when it modifies repository state
-
-Never push automatically after implementing a change.
-
-Implementation approval does not imply commit approval.
-
-Commit approval does not imply push approval.
+Implementation approval alone does not authorize a commit. Commit approval alone does not authorize a push. If the user explicitly authorizes both for a clear target, execute both without asking again.
 
 # Database safety
 
-Treat database mutations as a separate governance boundary.
-
-Never run automatically:
-
-- migrations
-- seeders
-- destructive SQL
-- UPDATE
-- DELETE
-- INSERT against real data
-- schema modifications
-
-Reading code that contains database operations does not require approval.
-
-Executing those operations does.
+Writing migration code can be part of an approved implementation. Running a migration, seeder, or data mutation against persistent data requires approval covering the operation and target. Verified disposable test databases may be initialized and reset as part of approved tests.
 
 # Production safety
 
-Production actions always require explicit approval.
-
-This includes:
-
-- deployments
-- production commands
-- production database changes
-- infrastructure changes
-- credential operations
-- environment changes
-- queue manipulation
-- cache operations that affect production
-
-Never infer production permission from development permission.
+Obtain explicit authorization covering the production action and target before accessing production systems, deploying, changing infrastructure or credentials, or manipulating live queues, caches, or data. Honor authorization already given for that exact scope.
 
 # Ambiguity
 

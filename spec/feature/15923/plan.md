@@ -85,3 +85,25 @@ Manual QA: open a conversation whose contact has an active Sysbrazo context; che
 1. Approve R1 as described.
 2. Choose Option A or B for R3 (optionally amend `#15466`).
 3. Any change beyond these files returns for approval.
+
+## R4 — Approved Servicios balance repair
+
+Approved by the user on 2026-11-19 for both Sysbrazo and ChatbotX, including
+necessary local tests. Risk: low; an existing optional response field is restored.
+
+1. Sysbrazo: add `balance => $client->getInternetBalanceInfo()` to the shared
+   `BotmakerClientProfileBuilder`. This covers document and Gaiia lookups using
+   the same source as Estado de Cuenta. `country` joins the eager loads because
+   the method reads the country time zone. Add no-DB regression tests.
+2. ChatbotX: keep the existing query, schema and rendering code. Add
+   `apps/builder/__tests__/sysbrazo-services-balance.test.tsx` to exercise the
+   mocked upstream response through the real lookups, schema and Servicios UI.
+   Changing the renderer is unnecessary if these checks pass.
+3. Update the panel context documentation and record verification in
+   `context.md`. Run lint, builder types, affected tests and scoped coverage
+   without disabling the configured 80% threshold.
+
+The tests must not connect to real databases or Sysbrazo endpoints. Live QA
+requires a deployed Sysbrazo version containing the restored balance field and
+an installation that actually has an expiration date. A missing database row
+continues to mean no expiration data.

@@ -155,3 +155,32 @@ describe("MessageItem attachment rendering — multiple images", () => {
     expect(el.textContent).toContain("file-1.pdf")
   })
 })
+
+describe("MessageItem saved reply image caption ordering", () => {
+  const savedReplyMessage = (contentAttributes: Record<string, unknown>) =>
+    makeMessage({
+      text: "Texto final",
+      contentAttributes,
+      attachments: [makeImageAttachment("img-1")],
+    })
+
+  test("renders the image before its caption", () => {
+    const el = renderComponent(
+      <MessageItem
+        message={savedReplyMessage({ savedReplyImageCaption: true })}
+      />,
+    )
+
+    expect(el.innerHTML.indexOf("<img")).toBeLessThan(
+      el.innerHTML.indexOf("Texto final"),
+    )
+  })
+
+  test("keeps text before the image for ordinary messages", () => {
+    const el = renderComponent(<MessageItem message={savedReplyMessage({})} />)
+
+    expect(el.innerHTML.indexOf("Texto final")).toBeLessThan(
+      el.innerHTML.indexOf("<img"),
+    )
+  })
+})
