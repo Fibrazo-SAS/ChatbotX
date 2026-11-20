@@ -1,8 +1,9 @@
 # ChatbotX — Caddy reverse proxy (dev)
-# Sirve el dominio con HTTPS automático (Let's Encrypt) y lo reparte a los servicios.
+# Dev sets CADDY_SITE_ADDRESS=:80 behind the HTTPS load balancer.
+# Without that override, the hostname keeps automatic HTTPS for direct ingress.
 # Maintenance mode: si existe /srv/.maintenance (touch del deploy), responde 503.
 
-dev-chatbotx.fibrazo.com.co {
+{$CADDY_SITE_ADDRESS:dev-chatbotx.fibrazo.com.co} {
 	# Frontera de confianza de la auditoría de autenticaciones (#15419).
 	# `CF-Connecting-IP` y `CF-IPCountry` solo son evidencia si el par TCP es
 	# Cloudflare; a cualquier otro peer se le borran acá, así un acceso directo
@@ -12,20 +13,45 @@ dev-chatbotx.fibrazo.com.co {
 	@not_cloudflare not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
 	request_header @not_cloudflare -CF-Connecting-IP
 	request_header @not_cloudflare -CF-IPCountry
+	# The public connection is HTTPS. Do not let a caller-supplied Forwarded
+	# header override the authoritative X-Forwarded-Proto set below.
+	request_header -Forwarded
 
-	@maint file /srv/.maintenance
-	respond @maint "ChatbotX en mantenimiento — volvé en unos minutos" 503
-
-	# Almacenamiento de objetos (rustfs) — servido bajo una ruta del MISMO
-	# dominio para reusar el HTTPS existente (evita un DNS/dominio extra).
-	# `/chatbotx/*` es el bucket en path-style; el path viaja intacto (sin
-	# reescribir) y se preserva el Host original para que la firma AWS de la
-	# URL presignada siga siendo válida al llegar a rustfs.
-	handle /chatbotx/* {
-		reverse_proxy filesystem:9000 {
-			header_up Host {host}
+	# ALB probes use the target's private IP as Host. Only its GET / probe is
+	# rewritten; a browser visiting / still reaches the normal application.
+	@lb_health {
+		method GET
+		path /
+		header User-Agent ELB-HealthChecker/2.0
+	}
+	handle @lb_health {
+		rewrite * /api/health
+		reverse_proxy builder:3000 {
+			header_up X-Forwarded-Proto https
 		}
 	}
 
-	reverse_proxy builder:3000
+	handle {
+		route {
+			# Keep serving the maintenance page without removing a healthy
+			# builder from the target group during a deployment.
+			@maint file {
+				root /srv
+				try_files .maintenance
+			}
+			respond @maint "ChatbotX en mantenimiento — volvé en unos minutos" 503
+
+			# Preserve the bucket path and Host for S3 presigned signatures.
+			handle /chatbotx/* {
+				reverse_proxy filesystem:9000 {
+					header_up Host {host}
+					header_up X-Forwarded-Proto https
+				}
+			}
+
+			reverse_proxy builder:3000 {
+				header_up X-Forwarded-Proto https
+			}
+		}
+	}
 }

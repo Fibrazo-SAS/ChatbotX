@@ -2,6 +2,18 @@
 
 Ticket: #15419. Aplica a dev y a producción cuando exista.
 
+## Cambio de ingress en dev (2026-11-20)
+
+Dev ahora usa Cloudflare -> balanceador HTTPS -> HTTP:80 -> Caddy. El diseño de
+confianza directa que sigue abajo corresponde al ingress anterior y no basta
+para confiar en los headers a través del balanceador. El filtro actual queda
+cerrado: al ver la IP privada del balanceador, Caddy descarta los headers de
+Cloudflare y la auditoría guarda IP/país desconocidos. No ampliar los rangos sin
+confirmar la procedencia y la restricción de acceso desde Cloudflare al LB.
+
+Configuración, requisitos y comprobaciones:
+[`dev-load-balancer.md`](../context/deploy/dev-load-balancer.md).
+
 ## Diseño
 
 ```
