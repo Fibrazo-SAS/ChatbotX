@@ -6,6 +6,7 @@ describe("ChannelError.getErrorData", () => {
   test("USER_BLOCKED surfaces category, isPermanent, isRetryable", async () => {
     const err = new ChannelError("blocked", ChannelErrorCategory.USER_BLOCKED, {
       code: 551,
+      details: { traceId: "trace-1" },
       httpStatusCode: 400,
     })
     const data = await err.getErrorData()
@@ -14,6 +15,8 @@ describe("ChannelError.getErrorData", () => {
     expect(data.isRetryable).toBe(false)
     expect(data.code).toBe(551)
     expect(data.statusCode).toBe(400)
+    expect(data.source).toBe("provider")
+    expect(data.details).toEqual({ traceId: "trace-1" })
   })
 
   test("RATE_LIMITED is retryable, not permanent", async () => {

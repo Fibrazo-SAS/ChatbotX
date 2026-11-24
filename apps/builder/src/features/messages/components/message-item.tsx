@@ -20,6 +20,11 @@ import {
   CarouselPrevious,
 } from "@chatbotx.io/ui/components/ui/carousel"
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@chatbotx.io/ui/components/ui/popover"
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -29,18 +34,20 @@ import { format } from "date-fns"
 import {
   AlertCircleIcon,
   BotIcon,
+  CheckCheckIcon,
   CheckIcon,
   ExternalLinkIcon,
   ImageIcon,
   LockIcon,
   PaperclipIcon,
   ReplyIcon,
+  RotateCcwIcon,
   ThumbsUp,
 } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import type { AttachmentResource } from "@/features/attachments/schema/resource"
 import { useAttachmentUrl } from "@/features/attachments/utils"
 import type { MessageResourceWithRelations } from "../schema/resource"
@@ -74,7 +81,23 @@ type MessageItemProps = {
   onPostback?: (button: MessageButtonTemplate) => void
   onReply?: (comment: { commentId: string; text: string }) => void
   onPrivateReply?: (comment: { commentId: string; text: string }) => void
+  onRetryMessage?: (message: { id: string; createdAt: Date }) => void
+  retryPending?: boolean
+  retryResult?: "queued" | "failed"
+  retryWindowClosed?: boolean
   selectedButtonLabel?: string
+}
+
+type DeliveryView = {
+  status?: string
+  error?: {
+    source?: string
+    provider?: string
+    code?: string | number
+    message?: string
+    details?: Record<string, unknown>
+    retryable?: boolean
+  }
 }
 
 export const MessageItem = (props: MessageItemProps) => {
@@ -91,6 +114,7 @@ export const MessageItem = (props: MessageItemProps) => {
   } = props
   const t = useTranslations("messages")
   const [isEditing, setIsEditing] = useState(false)
+  const delivery = readDelivery(message.contentAttributes)
 
   const variants: Record<"left" | "right" | "full", string> = {
     left: "rounded-2xl rounded-ss-sm bg-secondary px-4 py-3 shadow-sm",
@@ -217,25 +241,37 @@ export const MessageItem = (props: MessageItemProps) => {
           </>
         )}
         {RenderContentAttributes(props)}
+        {!(guestDisplay || isComment || isDeleted) && (
+          <MessageDeliveryFooter
+            delivery={delivery}
+            message={message}
+            onRetryMessage={props.onRetryMessage}
+            retryPending={props.retryPending}
+            retryResult={props.retryResult}
+            retryWindowClosed={props.retryWindowClosed}
+          />
+        )}
       </div>
 
       <div className="flex">
-        {message.messageType === "outgoing" && message.sendError && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span className="flex items-center self-center px-1 text-destructive">
-                  <AlertCircleIcon aria-hidden className="size-4" />
-                </span>
-              }
-            />
-            <TooltipContent>
-              <p>
-                {t("sendFailed")}: {message.sendError}
-              </p>
-            </TooltipContent>
-          </Tooltip>
-        )}
+        {message.messageType === "outgoing" &&
+          message.sendError &&
+          !delivery?.error && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="flex items-center self-center px-1 text-destructive">
+                    <AlertCircleIcon aria-hidden className="size-4" />
+                  </span>
+                }
+              />
+              <TooltipContent>
+                <p>
+                  {t("sendFailed")}: {message.sendError}
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          )}
         {isComment && !isEditing && message.messageType === "incoming" && (
           <Button
             className="self-center opacity-0 transition-opacity group-hover:opacity-100"
@@ -310,6 +346,201 @@ export const MessageItem = (props: MessageItemProps) => {
         )}
       </div>
     </MessageBubble>
+  )
+}
+
+const readDelivery = (
+  contentAttributes: MessageResourceWithRelations["contentAttributes"],
+): DeliveryView | undefined => {
+  if (!contentAttributes || typeof contentAttributes !== "object") {
+    return
+  }
+  const delivery = (contentAttributes as Record<string, unknown>).delivery
+  return delivery && typeof delivery === "object"
+    ? (delivery as DeliveryView)
+    : undefined
+}
+
+const MessageDeliveryFooter = ({
+  delivery,
+  message,
+  onRetryMessage,
+  retryPending = false,
+  retryResult,
+  retryWindowClosed = false,
+}: {
+  delivery?: DeliveryView
+  message: MessageResourceWithRelations
+  onRetryMessage?: (message: { id: string; createdAt: Date }) => void
+  retryPending?: boolean
+  retryResult?: "queued" | "failed"
+  retryWindowClosed?: boolean
+}) => {
+  const t = useTranslations("messages")
+  const isOutgoing = message.messageType === "outgoing"
+  const status = delivery?.status
+  const error = delivery?.error
+  const details = error?.details
+  const providerTitle =
+    typeof details?.userTitle === "string" ? details.userTitle : undefined
+  const providerMessage =
+    typeof details?.userMessage === "string" ? details.userMessage : undefined
+  const providerDetails = Object.entries(details ?? {}).filter(
+    ([key, value]) =>
+      !["userTitle", "userMessage", "retryable", "isRetryable"].includes(key) &&
+      (typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"),
+  )
+  const retryUnavailable =
+    error?.retryable === false ||
+    details?.retryable === false ||
+    details?.isRetryable === false ||
+    error?.code === 130_403 ||
+    error?.code === "130403" ||
+    ((error?.code === 131_047 || error?.code === "131047") && retryWindowClosed)
+  const shouldShowRetry = isOutgoing && status === "failed"
+  const statusTextKey = {
+    accepted: "delivery.sent",
+    delivered: "delivery.delivered",
+    failed: "delivery.failed",
+    read: "delivery.read",
+    queued: "delivery.queued",
+    sent: "delivery.sent",
+    sending: "delivery.sending",
+    unknown: "delivery.unknown",
+  } as const
+  const statusLabel =
+    status && status in statusTextKey
+      ? t(statusTextKey[status as keyof typeof statusTextKey])
+      : undefined
+  const showStatus = Boolean(isOutgoing && statusLabel)
+  let statusIcon: ReactNode = null
+  if (status === "read" || status === "delivered") {
+    statusIcon = <CheckCheckIcon aria-hidden="true" className="size-3.5" />
+  } else if (status === "sent" || status === "accepted") {
+    statusIcon = <CheckIcon aria-hidden="true" className="size-3.5" />
+  } else if (status === "failed") {
+    statusIcon = <AlertCircleIcon aria-hidden="true" className="size-3.5" />
+  }
+
+  return (
+    <div className="flex min-h-6 items-center justify-end gap-1.5 px-1 text-muted-foreground text-xs">
+      <time dateTime={new Date(message.createdAt).toISOString()}>
+        {format(new Date(message.createdAt), "HH:mm")}
+      </time>
+      {showStatus && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1",
+            status === "failed" && "text-destructive",
+            status === "read" && "text-sky-600 dark:text-sky-400",
+          )}
+        >
+          {statusIcon}
+          {statusLabel}
+        </span>
+      )}
+      {status === "failed" && error && (
+        <Popover>
+          <PopoverTrigger
+            aria-label={t("delivery.showFailure")}
+            className="inline-flex size-6 items-center justify-center rounded-md text-destructive outline-none hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <AlertCircleIcon aria-hidden="true" className="size-4" />
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="max-h-[min(22rem,calc(100dvh-2rem))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-4"
+            side="top"
+          >
+            <p className="font-semibold text-destructive text-xs uppercase tracking-wide">
+              {t("delivery.failureHeading")}
+            </p>
+            <p className="font-semibold text-foreground">
+              {providerTitle || error.message || t("delivery.failureFallback")}
+            </p>
+            {providerMessage && providerMessage !== error.message && (
+              <p className="text-muted-foreground">{providerMessage}</p>
+            )}
+            {error.message && providerTitle && (
+              <p className="text-muted-foreground">{error.message}</p>
+            )}
+            {providerDetails.length > 0 && (
+              <div className="space-y-1">
+                <p className="font-medium text-xs">
+                  {t("delivery.additionalDetails")}
+                </p>
+                {providerDetails.map(([key, value]) => (
+                  <p
+                    className="wrap-break-word text-muted-foreground"
+                    key={key}
+                  >
+                    <span className="font-medium text-foreground">{key}:</span>{" "}
+                    {String(value)}
+                  </p>
+                ))}
+              </div>
+            )}
+            {shouldShowRetry && !retryUnavailable && (
+              <p className="text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  {t("delivery.whatToDo")}
+                </span>{" "}
+                {t("delivery.reviewBeforeRetry")}
+              </p>
+            )}
+            {error.code !== undefined && (
+              <>
+                <div className="border-t" />
+                <p className="text-muted-foreground">
+                  {t("delivery.providerCode", {
+                    provider:
+                      error.provider === "whatsapp"
+                        ? "WhatsApp"
+                        : error.provider || t("delivery.provider"),
+                  })}{" "}
+                  <span className="font-medium text-foreground">
+                    {error.code}
+                  </span>
+                </p>
+              </>
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
+      {shouldShowRetry && (
+        <Button
+          className="h-6 min-w-6 px-2 text-xs"
+          disabled={retryUnavailable || retryPending || !onRetryMessage}
+          onClick={() => {
+            onRetryMessage?.({
+              id: message.id,
+              createdAt: message.createdAt,
+            })
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <RotateCcwIcon aria-hidden="true" className="size-3" />
+          {retryPending ? t("delivery.retrying") : t("delivery.retry")}
+        </Button>
+      )}
+      {shouldShowRetry && retryUnavailable && (
+        <span className="text-muted-foreground">
+          {t("delivery.retryUnavailable")}
+        </span>
+      )}
+      {retryResult === "queued" && (
+        <span aria-live="polite">{t("delivery.retryQueued")}</span>
+      )}
+      {retryResult === "failed" && (
+        <span aria-live="polite" className="text-destructive">
+          {t("delivery.retryFailed")}
+        </span>
+      )}
+    </div>
   )
 }
 

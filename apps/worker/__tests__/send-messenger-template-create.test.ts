@@ -17,6 +17,7 @@ const {
   mockContactVariables,
   mockSendFlowStep,
   mockRecordSendFailure,
+  mockRecordStructuredDeliveryFailure,
   mockDbSet,
   mockEnqueueIntegrationJob,
   mockFindSendableBroadcast,
@@ -81,6 +82,7 @@ const {
       .fn()
       .mockResolvedValue({ messageIds: ["provider-msg-1"] }),
     mockRecordSendFailure: vi.fn().mockResolvedValue(undefined),
+    mockRecordStructuredDeliveryFailure: vi.fn().mockResolvedValue(undefined),
     mockDbSet,
     mockFindSendableBroadcast: vi.fn().mockResolvedValue({ id: "broadcast-1" }),
     mockResetContactForResume: vi.fn().mockResolvedValue(undefined),
@@ -168,6 +170,7 @@ vi.mock("../src/lib/logger", () => ({
 }))
 
 vi.mock("../src/chat/handlers/send-message", () => ({
+  recordStructuredMessageSendError: mockRecordStructuredDeliveryFailure,
   sendFlowStepToChannel: mockSendFlowStep,
 }))
 
@@ -384,6 +387,16 @@ describe("processMessengerTemplate", () => {
     ).resolves.toBeUndefined()
 
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockRecordStructuredDeliveryFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageId: "msg-created",
+        delivery: expect.objectContaining({
+          channel: "messenger",
+          status: "queued",
+        }),
+        errorData: expect.objectContaining({ message: "sdk error" }),
+      }),
+    )
     expect(mockEmit).toHaveBeenCalledWith(
       "message:failed",
       expect.objectContaining({ occurredAt: expect.any(Date) }),

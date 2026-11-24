@@ -3,6 +3,7 @@ import {
   contactInboxService,
 } from "@chatbotx.io/business"
 import { db, eq } from "@chatbotx.io/database/client"
+import type { MessageDelivery } from "@chatbotx.io/database/partials"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import {
   conversationModel,
@@ -45,7 +46,10 @@ import {
   willSendRetry,
 } from "../utils/retry"
 import { enqueueTemplateSentEvaluation } from "./enqueue-template-sent-evaluation"
-import { sendFlowStepToChannel } from "./send-message"
+import {
+  recordStructuredMessageSendError,
+  sendFlowStepToChannel,
+} from "./send-message"
 
 export interface ProcessMessengerTemplateParams {
   broadcastId?: string
@@ -141,6 +145,7 @@ export async function processMessengerTemplate(
   }
 
   let newMessage: typeof messageModel.$inferSelect | null = null
+  let delivery: MessageDelivery | undefined
 
   try {
     const validated = await validateMessengerTemplate(
@@ -171,6 +176,15 @@ export async function processMessengerTemplate(
       parameterFormat: template.parameterFormat,
     })
 
+    delivery = {
+      version: 1,
+      channel: contactInbox.channel,
+      attemptId: createId(),
+      revision: 0,
+      status: "queued",
+      parts: [],
+      updatedAt: new Date().toISOString(),
+    }
     const contentAttributes = {
       type: "messenger_template",
       template: {
@@ -187,6 +201,7 @@ export async function processMessengerTemplate(
       ...(flow && { flowVersionId: flow.versionId }),
       ...(trackingContext && { trackingContext }),
       metadata,
+      delivery,
     }
 
     const messageRepository = await createMessageRepository()
@@ -243,6 +258,7 @@ export async function processMessengerTemplate(
         template: { ...template, params: replacedParams },
       },
       metadata,
+      delivery,
       messageId: newMessage.id,
     })
 
@@ -339,6 +355,17 @@ export async function processMessengerTemplate(
         willRetryOnThrow,
       }),
     })
+    if (newMessage && delivery) {
+      await recordStructuredMessageSendError({
+        clientId: undefined,
+        contactInbox,
+        conversation,
+        delivery,
+        errorData,
+        messageId: newMessage.id,
+        createdAt: newMessage.createdAt,
+      })
+    }
 
     throw error
   }

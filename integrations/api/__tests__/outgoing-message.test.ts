@@ -8,7 +8,7 @@ vi.mock("../src/lib/delivery", () => ({
   postSignedEnvelope: mockPostSignedEnvelope,
 }))
 
-const { sendFlowStep } = await import(
+const { sendFlowStep, sendMessage, handleMessageStatus } = await import(
   "../src/handlers/message/outgoing-message"
 )
 
@@ -57,5 +57,58 @@ describe("api sendFlowStep — sendMultipleImages", () => {
       ],
     })
     expect(result).toEqual({ messageIds: ["m_1"] })
+  })
+})
+
+describe("api sendMessage delivery correlation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockPostSignedEnvelope.mockResolvedValue({ messageId: "provider-1" })
+  })
+
+  test("registers the part before posting the signed correlation", async () => {
+    const reportPart = vi.fn().mockResolvedValue(undefined)
+    const callbackDataForPart = vi.fn().mockReturnValue("correlation")
+    mockPostSignedEnvelope.mockImplementation(({ envelope }) => {
+      expect(reportPart).toHaveBeenCalledWith({
+        id: "part-1",
+        status: "sending",
+        providerMessageId: undefined,
+      })
+      expect(envelope.deliveryCorrelation).toBe("correlation")
+      return { messageId: "provider-1" }
+    })
+    const result = await sendMessage({
+      ctx,
+      data: {
+        contact,
+        message: { id: "123", conversationId: "40" },
+        deliveryTracking: { callbackDataForPart, reportPart },
+      },
+    } as never)
+    expect(callbackDataForPart).toHaveBeenCalledWith("part-1")
+    expect(result.messageIds).toEqual(["provider-1"])
+  })
+
+  test("preserves the legacy envelope when tracking is unavailable", async () => {
+    await sendMessage({
+      ctx,
+      data: { contact, message: { id: "123", conversationId: "40" } },
+    } as never)
+    expect(
+      mockPostSignedEnvelope.mock.calls[0]?.[0].envelope,
+    ).not.toHaveProperty("deliveryCorrelation")
+  })
+
+  test("normalizes the endpoint's messageId for status handlers", async () => {
+    const result = await handleMessageStatus({
+      ctx,
+      data: {
+        integrationType: "api",
+        integrationIdentifier: "10",
+        payload: { messageId: "provider-1", status: "delivered" },
+      },
+    } as never)
+    expect(result?.message.sourceId).toBe("provider-1")
   })
 })

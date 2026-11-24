@@ -28,7 +28,7 @@ export const WebchatWrapper = ({
   return (
     <div className="flex h-screen w-screen flex-col" style={brandColorStyle}>
       {!config.hideHeader && <WebchatHeader />}
-      <WebchatMessageList />
+      <WebchatMessageList parentOrigin={parentOrigin} />
       {!config.hideMessageInput && (
         <WebchatMessageInput
           accessToken={accessToken}

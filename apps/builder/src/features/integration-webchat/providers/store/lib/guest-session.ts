@@ -6,6 +6,35 @@ const memoryStorage = new Map<string, string>()
 export const buildGuestStorageKey = (workspaceId: string, webchatId: string) =>
   `${GUEST_CONVERSATION_ID_KEY}:${workspaceId}:${webchatId}`
 
+export const buildReceiptStorageKey = (
+  workspaceId: string,
+  webchatId: string,
+) => `webchat-receipt:${workspaceId}:${webchatId}`
+
+export const readReceiptCapability = (
+  workspaceId: string,
+  webchatId: string,
+  guestConversationId: string,
+) => {
+  try {
+    const raw = safeStorageGet(buildReceiptStorageKey(workspaceId, webchatId))
+    if (!raw) {
+      return null
+    }
+    const stored: unknown = JSON.parse(raw)
+    if (!stored || typeof stored !== "object") {
+      return null
+    }
+    const value = stored as Record<string, unknown>
+    return value.guestConversationId === guestConversationId &&
+      typeof value.receiptCapability === "string"
+      ? value.receiptCapability
+      : null
+  } catch {
+    return null
+  }
+}
+
 export const safeStorageGet = (key: string) => {
   try {
     return (

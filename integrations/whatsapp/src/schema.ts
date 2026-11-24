@@ -120,17 +120,9 @@ export const whatsappStatusWebhookEventSchema = z.object({
   recipientUserId: z.string().optional(),
   messageId: z.string(),
   status: z.string(),
-  error: z
-    .object({
-      code: z.number(),
-      title: z.string(),
-      message: z.string(),
-      href: z.string(),
-      error_data: z.object({
-        details: z.string(),
-      }),
-    })
-    .optional(),
+  timestamp: z.string().optional(),
+  callbackData: z.string().optional(),
+  error: z.unknown().optional(),
 })
 export type WhatsappStatusWebhookEvent = z.infer<
   typeof whatsappStatusWebhookEventSchema

@@ -3,6 +3,7 @@ import {
   contactInboxService,
 } from "@chatbotx.io/business"
 import { db, eq } from "@chatbotx.io/database/client"
+import type { MessageDelivery } from "@chatbotx.io/database/partials"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import {
   conversationModel,
@@ -48,7 +49,10 @@ import {
 } from "../utils/retry"
 import { enqueueTemplateSentEvaluation } from "./enqueue-template-sent-evaluation"
 import { convertButtonsToTemplate } from "./send-flow-step"
-import { sendFlowStepToChannel } from "./send-message"
+import {
+  recordStructuredMessageSendError,
+  sendFlowStepToChannel,
+} from "./send-message"
 
 // Meta rejects (error 131062) an authentication-category template sent to a
 // Business-Scoped User ID (BSUID) recipient. Declared as data so the guard
@@ -203,6 +207,7 @@ export async function processWhatsappTemplate(
   }
 
   let newMessage: typeof messageModel.$inferSelect | null = null
+  let delivery: MessageDelivery | undefined
 
   try {
     const validated = await validateWhatsappTemplate(
@@ -254,6 +259,15 @@ export async function processWhatsappTemplate(
       flowButtonTemplates,
     })
 
+    delivery = {
+      version: 1,
+      channel: contactInbox.channel,
+      attemptId: createId(),
+      revision: 0,
+      status: "queued",
+      parts: [],
+      updatedAt: new Date().toISOString(),
+    }
     const contentAttributes = {
       type: "whatsapp_template",
       template: {
@@ -270,6 +284,7 @@ export async function processWhatsappTemplate(
       ...(trackingContext && { trackingContext }),
       payload: {} as MessageTemplateEntity["payload"],
       metadata,
+      delivery,
     }
 
     if (flowButtonTemplates.length > 0) {
@@ -342,6 +357,7 @@ export async function processWhatsappTemplate(
         template: { ...template, params: resolvedParams },
       },
       metadata,
+      delivery,
       messageId: newMessage.id,
     })
 
@@ -432,6 +448,17 @@ export async function processWhatsappTemplate(
         willRetryOnThrow,
       }),
     })
+    if (newMessage && delivery) {
+      await recordStructuredMessageSendError({
+        clientId: undefined,
+        contactInbox,
+        conversation,
+        delivery,
+        errorData,
+        messageId: newMessage.id,
+        createdAt: newMessage.createdAt,
+      })
+    }
 
     throw error
   }

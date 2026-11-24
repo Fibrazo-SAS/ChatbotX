@@ -16,13 +16,19 @@ import {
 import { MessageBubble } from "../messages/components/message-bubble"
 import { MessageItem } from "../messages/components/message-item"
 import type { MessageResourceWithRelations } from "../messages/schema/resource"
+import { ObservedMessage } from "./components/observed-message"
+import { useReceipts, useWidgetVisibility } from "./lib/use-receipts"
 import { useGuestSessionStore } from "./providers/store/guest-session-provider"
 
 const MESSAGE_LIST_PER_PAGE = 50
 
 const TYPING_INDICATOR_ID = "__typing-indicator__" as const
 
-export function WebchatMessageList() {
+export function WebchatMessageList({
+  parentOrigin,
+}: {
+  parentOrigin?: string | null
+}) {
   const {
     messages,
     loadMoreMessages,
@@ -32,7 +38,24 @@ export function WebchatMessageList() {
     sendPostback,
     isTyping,
     workspaceLogoUrl,
+    accessToken,
+    receiptCapability,
+    config,
   } = useGuestSessionStore((state) => state)
+  const widgetOpen = useWidgetVisibility(parentOrigin)
+  const enqueueReceipt = useReceipts({
+    accessToken,
+    receiptCapability,
+    guestConversationId,
+    webchatId: config.id,
+    workspaceId: config.workspaceId,
+  })
+
+  useEffect(() => {
+    for (const message of messages) {
+      enqueueReceipt(message, "delivered")
+    }
+  }, [messages, enqueueReceipt])
 
   const virtuosoRef = useRef<VirtuosoHandle>(null)
 
@@ -74,13 +97,19 @@ export function WebchatMessageList() {
           item.id === TYPING_INDICATOR_ID ? (
             <TypingIndicator avatarUrl={workspaceLogoUrl} />
           ) : (
-            <MessageItem
-              avatarUrl={workspaceLogoUrl}
-              guestDisplay={true}
-              key={item.id}
+            <ObservedMessage
               message={item as MessageResourceWithRelations}
-              onPostback={sendPostback}
-            />
+              onRead={enqueueReceipt}
+              open={widgetOpen}
+            >
+              <MessageItem
+                avatarUrl={workspaceLogoUrl}
+                guestDisplay={true}
+                key={item.id}
+                message={item as MessageResourceWithRelations}
+                onPostback={sendPostback}
+              />
+            </ObservedMessage>
           )
         }
         rangeChanged={({ startIndex }) => {

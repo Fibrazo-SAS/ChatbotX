@@ -1,12 +1,15 @@
+import type { RealtimeMessageDelivery } from "@chatbotx.io/partysocket-config"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const {
   mockFindConversationAuthenticatedAPI,
   mockGetConversationFilterSummaryAuthenticatedAPI,
+  mockKyGet,
   mockKyPost,
 } = vi.hoisted(() => ({
   mockFindConversationAuthenticatedAPI: vi.fn(),
   mockGetConversationFilterSummaryAuthenticatedAPI: vi.fn(),
+  mockKyGet: vi.fn(),
   mockKyPost: vi.fn(),
 }))
 
@@ -22,6 +25,7 @@ vi.mock("@/lib/orpc/orpc", () => ({
 
 vi.mock("ky", () => ({
   default: {
+    get: mockKyGet,
     post: mockKyPost,
   },
 }))
@@ -64,6 +68,43 @@ const makeMessage = (conversationId: string, createdAt: Date) =>
     createdAt,
     messageType: "incoming",
   }) as TestMessage
+
+const makeDelivery = (
+  attemptId: string,
+  revision: number,
+  status: RealtimeMessageDelivery["status"] = "sending",
+): RealtimeMessageDelivery =>
+  ({
+    version: 1,
+    channel: "whatsapp",
+    attemptId,
+    revision,
+    status,
+    parts: [],
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  }) as RealtimeMessageDelivery
+
+const makeDeliveryEvent = (
+  overrides: Partial<{
+    messageId: string
+    conversationId: string
+    inboxId: string
+    attemptId: string
+    revision: number
+    delivery: ReturnType<typeof makeDelivery>
+  }> = {},
+) => {
+  const delivery = overrides.delivery ?? makeDelivery("attempt-1", 2)
+  return {
+    messageId: "msg-conv-1",
+    conversationId: "conv-1",
+    inboxId: "inbox-1",
+    attemptId: delivery.attemptId,
+    revision: delivery.revision,
+    delivery,
+    ...overrides,
+  }
+}
 
 const setConversationUrl = (conversationId: string | null) => {
   window.history.replaceState(
@@ -142,6 +183,147 @@ describe("chat store conversation updates", () => {
     store.getState().setAssignee(null)
     expect(store.getState().conversations[0]?.assignedUserId).toBeNull()
     expect(store.getState().conversations[0]?.assignedInboxTeamId).toBeNull()
+  })
+
+  test("applies the newest matching delivery event and rejects stale revisions", () => {
+    const store = createChatStore()
+    const conversation = {
+      ...makeConversation("conv-1", new Date()),
+      contactInboxes: [{ inboxId: "inbox-1" }],
+    }
+    const message = {
+      ...makeMessage("conv-1", new Date()),
+      id: "msg-conv-1",
+      contentAttributes: { delivery: makeDelivery("attempt-1", 1) },
+    }
+    store.setState({
+      conversations: [conversation] as never,
+      activeConversationId: "conv-1",
+      messages: [message] as never,
+    })
+
+    store.getState().updateMessageDelivery(makeDeliveryEvent())
+    store
+      .getState()
+      .updateMessageDelivery(
+        makeDeliveryEvent({ delivery: makeDelivery("attempt-1", 1, "failed") }),
+      )
+    store.getState().updateMessageDelivery(
+      makeDeliveryEvent({
+        delivery: makeDelivery("attempt-old", 1, "failed"),
+      }),
+    )
+
+    expect(
+      (store.getState().messages[0]?.contentAttributes as { delivery: unknown })
+        .delivery,
+    ).toEqual(makeDelivery("attempt-1", 2))
+  })
+
+  test("buffers a delivery event that arrives before its messageCreated snapshot", async () => {
+    const store = createChatStore()
+    const conversation = {
+      ...makeConversation("conv-1", new Date()),
+      contactInboxes: [{ inboxId: "inbox-1" }],
+    }
+    store.setState({
+      conversations: [conversation] as never,
+      activeConversationId: "conv-1",
+    })
+    store.getState().updateMessageDelivery(makeDeliveryEvent())
+
+    await store.getState().handleNewMessage({
+      ...makeMessage("conv-1", new Date()),
+      id: "msg-conv-1",
+      contentAttributes: { delivery: makeDelivery("attempt-1", 1) },
+    } as never)
+
+    expect(
+      (store.getState().messages[0]?.contentAttributes as { delivery: unknown })
+        .delivery,
+    ).toEqual(makeDelivery("attempt-1", 2))
+  })
+
+  test("does not apply a delivery event for another inbox or conversation", () => {
+    const store = createChatStore()
+    const conversation = {
+      ...makeConversation("conv-1", new Date()),
+      contactInboxes: [{ inboxId: "inbox-1" }],
+    }
+    const message = {
+      ...makeMessage("conv-1", new Date()),
+      id: "msg-conv-1",
+      contentAttributes: { delivery: makeDelivery("attempt-1", 1) },
+    }
+    store.setState({
+      conversations: [conversation] as never,
+      activeConversationId: "conv-1",
+      messages: [message] as never,
+    })
+
+    store
+      .getState()
+      .updateMessageDelivery(makeDeliveryEvent({ inboxId: "inbox-other" }))
+    store
+      .getState()
+      .updateMessageDelivery(
+        makeDeliveryEvent({ conversationId: "conv-other" }),
+      )
+
+    expect(
+      (store.getState().messages[0]?.contentAttributes as { delivery: unknown })
+        .delivery,
+    ).toEqual(makeDelivery("attempt-1", 1))
+  })
+
+  test("reconciles persisted delivery state without replacing a newer event", async () => {
+    const store = createChatStore()
+    const conversation = {
+      ...makeConversation("conv-1", new Date()),
+      contactInboxes: [{ inboxId: "inbox-1" }],
+    }
+    const message = {
+      ...makeMessage("conv-1", new Date()),
+      id: "msg-conv-1",
+      contentAttributes: {
+        delivery: makeDelivery("attempt-1", 2, "delivered"),
+      },
+    }
+    store.setState({
+      conversations: [conversation] as never,
+      activeConversationId: "conv-1",
+      messages: [message] as never,
+    })
+    mockKyGet.mockReturnValue({
+      json: vi.fn().mockResolvedValue({
+        data: [
+          {
+            ...message,
+            contentAttributes: {
+              delivery: makeDelivery("attempt-1", 1, "sending"),
+            },
+          },
+        ],
+        nextCursor: null,
+      }),
+    })
+
+    await store.getState().reconcileMessages("ws-1")
+
+    expect(mockKyGet).toHaveBeenCalledWith(
+      "/api/workspaces/ws-1/messages",
+      expect.objectContaining({
+        searchParams: {
+          perPage: 20,
+          cursor: "",
+          conversationId: "conv-1",
+        },
+      }),
+    )
+    expect(
+      (store.getState().messages[0]?.contentAttributes as { delivery: unknown })
+        .delivery,
+    ).toEqual(makeDelivery("attempt-1", 2, "delivered"))
   })
 
   test("reconcileConversations replaces the head of the list and keeps older rows", async () => {

@@ -44,6 +44,8 @@ type ChatLayoutProps = {
   layout?: [number, number, number]
 }
 
+const WHITESPACE_PATTERN = /\s+/
+
 export const ChatLayout = (props: ChatLayoutProps) => {
   const t = useTranslations()
   const {
@@ -87,7 +89,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
   )?.contact
   const contactInitials = (selectedContact?.fullName ?? "")
     .trim()
-    .split(/\s+/)
+    .split(WHITESPACE_PATTERN)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
@@ -275,7 +277,6 @@ export const ChatLayout = (props: ChatLayoutProps) => {
       >
         {!contactCollapsed && (
           <Button
-            ref={collapseButtonRef}
             aria-controls={contactPanelId}
             aria-expanded={true}
             aria-label={t("inboxPanels.collapseContact")}
@@ -284,6 +285,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
               restoreToggleFocusRef.current = true
               setContactCollapsed(true)
             }}
+            ref={collapseButtonRef}
             size="icon"
             type="button"
             variant="ghost"
@@ -294,7 +296,6 @@ export const ChatLayout = (props: ChatLayoutProps) => {
         {contactCollapsed && (
           <div className="flex h-full flex-col items-center gap-6 py-4">
             <Button
-              ref={expandButtonRef}
               aria-controls={contactPanelId}
               aria-expanded={false}
               aria-label={t("inboxPanels.expandContact")}
@@ -303,6 +304,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
                 restoreToggleFocusRef.current = true
                 setContactCollapsed(false)
               }}
+              ref={expandButtonRef}
               size="icon"
               type="button"
               variant="ghost"

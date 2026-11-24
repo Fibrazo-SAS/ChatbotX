@@ -8,8 +8,10 @@ import { createId } from "@chatbotx.io/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
 import {
+  AlertTriangleIcon,
   ImageIcon,
   LockIcon,
+  MessageCircleIcon,
   PaperclipIcon,
   ReplyIcon,
   SendHorizonalIcon,
@@ -424,12 +426,15 @@ export const MessageInput = ({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: clockTick forces recompute at window boundary
   const isWindowExpired = useMemo(() => {
-    if (!(lastIncomingTs && channel)) {
+    if (!channel) {
       return false
     }
     const windowSeconds = CHANNEL_WINDOW_SECONDS[channel as ChannelType]
     if (!windowSeconds) {
       return false
+    }
+    if (!lastIncomingTs) {
+      return channel === "whatsapp"
     }
     return Date.now() - lastIncomingTs > windowSeconds * 1000
   }, [channel, lastIncomingTs, clockTick])
@@ -475,6 +480,48 @@ export const MessageInput = ({
   }
 
   if (isDirectChannelWindowClosed) {
+    if (channel === "whatsapp") {
+      return (
+        <div
+          aria-live="polite"
+          className="m-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangleIcon
+              aria-hidden="true"
+              className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-300"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-sm">
+                {t("messages.whatsappWindowNoticeTitle")}
+              </p>
+              <p className="mt-1 text-sm">
+                {t("messages.whatsappWindowNoticeDescription")}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/70 px-2 py-1 font-medium text-xs">
+                  <MessageCircleIcon aria-hidden="true" className="size-3.5" />
+                  WhatsApp
+                </span>
+                <Button
+                  aria-describedby="whatsapp-template-unavailable"
+                  disabled
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("messages.whatsappTemplateAction")}
+                </Button>
+              </div>
+              <p className="mt-2 text-xs" id="whatsapp-template-unavailable">
+                {t("messages.whatsappTemplateUnavailable")}
+              </p>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="m-3 rounded-xl border pt-2">
         <div className="flex flex-col items-center justify-center gap-3 px-4 py-6 text-center">

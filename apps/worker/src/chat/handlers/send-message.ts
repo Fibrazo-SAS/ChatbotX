@@ -1,5 +1,10 @@
-import { contactInboxService, contactService } from "@chatbotx.io/business"
+import {
+  contactInboxService,
+  contactService,
+  messageService,
+} from "@chatbotx.io/business"
 import { db, eq } from "@chatbotx.io/database/client"
+import type { MessageDelivery } from "@chatbotx.io/database/partials"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import { whatsappFlowModel } from "@chatbotx.io/database/schema"
 import type {
@@ -32,6 +37,7 @@ import type {
 } from "@chatbotx.io/worker-config"
 import { ChatJobAction, chatQueue } from "@chatbotx.io/worker-config"
 import { logger } from "../../lib/logger"
+import { broadcastMessageDeliveryUpdated } from "../../lib/message-delivery-realtime"
 import {
   allIntegrations,
   resolveIntegrationContextFromContactInbox,
@@ -65,8 +71,45 @@ export async function sendMessageToChannel(
     metadata,
     sendFrom,
   } = data
+  let currentDelivery = message.contentAttributes?.delivery
 
   try {
+    let refreshedMessage = message
+    if (contactInbox.channel === "instagram" && currentDelivery) {
+      const repo = await createMessageRepository()
+      const current = await repo.findById({
+        id: message.id,
+        workspaceId: conversation.workspaceId,
+        createdAt: new Date(message.createdAt),
+      })
+      const persisted = current?.contentAttributes?.delivery
+      if (
+        !current ||
+        current.conversationId !== conversation.id ||
+        current.contactInboxId !== contactInbox.id ||
+        !persisted ||
+        persisted.attemptId !== currentDelivery.attemptId
+      ) {
+        throw new Error("Instagram delivery attempt no longer matches")
+      }
+      currentDelivery = persisted
+      // A duplicate job must not advance a send already owned by another
+      // worker, or guess whether an interrupted provider call succeeded.
+      if (["sending", "unknown"].includes(persisted.status)) {
+        return { messageIds: [] }
+      }
+      if (["sent", "delivered", "read"].includes(persisted.status)) {
+        return {
+          messageIds: persisted.parts.flatMap((part) =>
+            part.providerMessageId ? [part.providerMessageId] : [],
+          ),
+        }
+      }
+      refreshedMessage = {
+        ...message,
+        contentAttributes: current.contentAttributes,
+      }
+    }
     const { integration, ctx } =
       await resolveIntegrationContextFromContactInbox({
         workspaceId: conversation.workspaceId,
@@ -75,7 +118,7 @@ export async function sendMessageToChannel(
 
     const isComment = message.type === "comment"
 
-    let handlerMessage = message
+    let handlerMessage = refreshedMessage
     if (isComment && message.parentId && message.parentCreatedAt) {
       const repo = await createMessageRepository()
       const parentMsg = await repo.findById({
@@ -106,6 +149,70 @@ export async function sendMessageToChannel(
         quickReplies: isComment ? undefined : quickReplies,
         metadata,
         sendFrom,
+        ...(currentDelivery
+          ? {
+              deliveryTracking: {
+                callbackDataForPart: (partId: string) =>
+                  `cx1:${message.id}:${new Date(message.createdAt).getTime()}:${currentDelivery?.attemptId ?? ""}:${partId}`,
+                reportPart: async (part: {
+                  id: string
+                  status: "sending" | "accepted" | "failed" | "unknown"
+                  providerMessageId?: string
+                }) => {
+                  const previous = currentDelivery
+                  if (!previous) {
+                    return
+                  }
+                  const timestamp = new Date().toISOString()
+                  const previousPart = previous.parts.find(
+                    (candidate) => candidate.id === part.id,
+                  )
+                  const parts = [
+                    ...previous.parts.filter(
+                      (candidate) => candidate.id !== part.id,
+                    ),
+                    {
+                      ...previousPart,
+                      ...part,
+                      ...(contactInbox.channel === "instagram" &&
+                      part.status === "accepted"
+                        ? { attemptId: previous.attemptId }
+                        : {}),
+                      updatedAt: timestamp,
+                    },
+                  ]
+                  let status: MessageDelivery["status"]
+                  if (part.status === "failed") {
+                    status = "failed"
+                  } else if (part.status === "unknown") {
+                    status = "unknown"
+                  } else {
+                    status = "sending"
+                  }
+                  const next: MessageDelivery = {
+                    ...previous,
+                    revision: previous.revision + 1,
+                    status,
+                    parts,
+                    updatedAt: timestamp,
+                  }
+                  await messageService.updateDelivery({
+                    contactInboxId: contactInbox.id,
+                    conversationId: conversation.id,
+                    createdAt: new Date(message.createdAt),
+                    delivery: next,
+                    expected: {
+                      attemptId: previous.attemptId,
+                      revision: previous.revision,
+                    },
+                    id: message.id,
+                    workspaceId: conversation.workspaceId,
+                  })
+                  currentDelivery = next
+                },
+              },
+            }
+          : {}),
       },
     }
 
@@ -184,6 +291,15 @@ export async function sendMessageToChannel(
         result,
       )
 
+      await markMessageDeliverySent({
+        contactInbox,
+        conversation,
+        delivery: currentDelivery,
+        message,
+        messageIds: result.messageIds,
+        acceptedWithoutProviderId: contactInbox.channel === "webchat",
+      })
+
       if (attemptsMade > 0) {
         await clearMessageSendError(
           message.id,
@@ -261,13 +377,30 @@ export async function sendMessageToChannel(
         willRetryOnThrow,
       }),
     })
-    await recordMessageSendError(
-      message?.id,
-      message?.clientId,
-      conversation.workspaceId,
-      message?.createdAt ? new Date(message.createdAt) : undefined,
-      errorData.message,
-    )
+    if (
+      message?.id &&
+      message.createdAt &&
+      currentDelivery &&
+      !willRetryOnThrow
+    ) {
+      await recordStructuredMessageSendError({
+        clientId: message.clientId,
+        contactInbox,
+        conversation,
+        delivery: currentDelivery,
+        errorData,
+        messageId: message.id,
+        createdAt: new Date(message.createdAt),
+      })
+    } else if (!message?.contentAttributes?.delivery) {
+      await recordMessageSendError(
+        message?.id,
+        message?.clientId,
+        conversation.workspaceId,
+        message?.createdAt ? new Date(message.createdAt) : undefined,
+        errorData.message,
+      )
+    }
     if (shouldSuppressRetryableChannelError(error, contactInbox.channel)) {
       return { messageIds: [] }
     }
@@ -444,6 +577,202 @@ export async function sendTypingToChannel(data: ChatJobSendTyping["data"]) {
 }
 
 const MAX_SEND_ERROR_LENGTH = 500
+const UNSAFE_DELIVERY_DETAIL_KEY =
+  /(token|secret|password|authorization|credential|url|phone|email)/i
+
+const sanitizeDeliveryErrorDetails = (
+  details: Record<string, unknown> | undefined,
+): Record<string, string | number | boolean | null> | undefined => {
+  if (!details) {
+    return
+  }
+  const safeEntries = Object.entries(details)
+    .filter(
+      ([key, value]) =>
+        !UNSAFE_DELIVERY_DETAIL_KEY.test(key) &&
+        (typeof value === "string" ||
+          typeof value === "number" ||
+          typeof value === "boolean" ||
+          value === null),
+    )
+    .slice(0, 12)
+    .map(([key, value]) => [
+      key.slice(0, 64),
+      typeof value === "string" ? value.slice(0, 1000) : value,
+    ])
+  return Object.fromEntries(safeEntries)
+}
+
+export async function markMessageDeliverySent(input: {
+  contactInbox: ContactInboxModel
+  conversation: ConversationModel
+  delivery: MessageDelivery | undefined
+  message: {
+    id?: string
+    createdAt?: Date | string
+    contentAttributes?: { delivery?: MessageDelivery } | null
+  }
+  messageIds: string[]
+  acceptedWithoutProviderId?: boolean
+}) {
+  const {
+    contactInbox,
+    conversation,
+    delivery,
+    message,
+    messageIds,
+    acceptedWithoutProviderId = false,
+  } = input
+  if (!(delivery && message.id && message.createdAt)) {
+    return
+  }
+  const updatedAt = new Date().toISOString()
+  const parts =
+    delivery.parts.length > 0
+      ? delivery.parts.map((part, index) => ({
+          ...part,
+          ...(contactInbox.channel !== "instagram" &&
+          messageIds[index] &&
+          !part.providerMessageId
+            ? { providerMessageId: messageIds[index] }
+            : {}),
+        }))
+      : messageIds.map((providerMessageId, index) => ({
+          id: `part-${index + 1}`,
+          providerMessageId,
+          ...(contactInbox.channel === "instagram"
+            ? { attemptId: delivery.attemptId }
+            : {}),
+          status: "accepted" as const,
+          updatedAt,
+        }))
+  let status: MessageDelivery["status"]
+  if (parts.some((part) => part.status === "failed")) {
+    status = "failed"
+  } else if (
+    parts.some(
+      (part) =>
+        part.status === "unknown" ||
+        (contactInbox.channel === "instagram" &&
+          ["sending", "not_dispatched"].includes(part.status)),
+    )
+  ) {
+    status = "unknown"
+  } else {
+    status =
+      messageIds.length > 0 || acceptedWithoutProviderId ? "sent" : "unknown"
+  }
+  const nextDelivery: MessageDelivery = {
+    ...delivery,
+    revision: delivery.revision + 1,
+    status,
+    parts,
+    updatedAt,
+    error: undefined,
+  }
+  try {
+    await messageService.updateDelivery({
+      contactInboxId: contactInbox.id,
+      conversationId: conversation.id,
+      createdAt: new Date(message.createdAt),
+      delivery: nextDelivery,
+      expected: { attemptId: delivery.attemptId, revision: delivery.revision },
+      id: message.id,
+      workspaceId: conversation.workspaceId,
+    })
+  } catch (error) {
+    // The external send already completed. A receipt can have advanced the
+    // revision, or persistence can be temporarily unavailable; neither makes
+    // it safe for BullMQ to send the same message to the provider again.
+    logger.error(
+      {
+        err: error,
+        messageId: message.id,
+        workspaceId: conversation.workspaceId,
+      },
+      "Could not persist sent message delivery state after provider acceptance",
+    )
+    return
+  }
+  await broadcastMessageDeliveryUpdated({
+    workspaceId: conversation.workspaceId,
+    messageId: message.id,
+    conversationId: conversation.id,
+    inboxId: contactInbox.inboxId,
+    delivery: nextDelivery,
+  })
+}
+
+export async function recordStructuredMessageSendError(input: {
+  clientId: string | undefined
+  contactInbox: ContactInboxModel
+  conversation: ConversationModel
+  delivery: MessageDelivery
+  errorData: Awaited<ReturnType<typeof parseSdkError>>
+  messageId: string
+  createdAt: Date
+}) {
+  const {
+    clientId,
+    contactInbox,
+    conversation,
+    delivery,
+    errorData,
+    messageId,
+    createdAt,
+  } = input
+  const code = errorData.code === -1 ? undefined : errorData.code
+  const subcode = errorData.subcode === -1 ? undefined : errorData.subcode
+  const statusCode = errorData.statusCode < 0 ? undefined : errorData.statusCode
+  const updatedAt = new Date().toISOString()
+  const safeDetails = sanitizeDeliveryErrorDetails(errorData.details)
+  const nextDelivery: MessageDelivery = {
+    ...delivery,
+    revision: delivery.revision + 1,
+    status:
+      delivery.parts.some((part) => part.status === "failed") ||
+      errorData.source === "provider" ||
+      // A webchat send is one publication call: if it fails, the visitor's
+      // widget never received the message, so "Sin enviar" is accurate and the
+      // retry control applies.
+      contactInbox.channel === "webchat"
+        ? "failed"
+        : "unknown",
+    updatedAt,
+    error: {
+      source: errorData.source ?? "local",
+      provider: contactInbox.channel,
+      ...(code === undefined ? {} : { code }),
+      ...(subcode === undefined ? {} : { subcode }),
+      ...(statusCode === undefined ? {} : { httpStatus: statusCode }),
+      message: errorData.message.slice(0, 4000),
+      ...(safeDetails && Object.keys(safeDetails).length > 0
+        ? { details: safeDetails }
+        : {}),
+    },
+  }
+  await messageService.updateDelivery({
+    contactInboxId: contactInbox.id,
+    conversationId: conversation.id,
+    createdAt,
+    delivery: nextDelivery,
+    expected: { attemptId: delivery.attemptId, revision: delivery.revision },
+    id: messageId,
+    workspaceId: conversation.workspaceId,
+  })
+  await broadcastMessageDeliveryUpdated({
+    workspaceId: conversation.workspaceId,
+    messageId,
+    conversationId: conversation.id,
+    inboxId: contactInbox.inboxId,
+    delivery: nextDelivery,
+  })
+  const error = errorData.message.slice(0, MAX_SEND_ERROR_LENGTH)
+  await broadcastChatEvent(conversation.workspaceId, {
+    eventType: RealtimeEventType.messageFailed,
+    data: { messageId, clientId, error },
+  })
+}
 
 export async function recordMessageSendError(
   messageId: string | undefined,
@@ -532,6 +861,7 @@ export async function sendFlowStepToChannel({
   richResponse,
   messageId,
   messageCreatedAt,
+  delivery,
   sendFrom,
   commentAnchor,
 }: {
@@ -545,6 +875,7 @@ export async function sendFlowStepToChannel({
   richResponse?: ChatJobSendFlowStep["data"]["richResponse"]
   messageId?: string
   messageCreatedAt?: Date
+  delivery?: MessageDelivery
   sendFrom?: "inbox"
   commentAnchor?: CommentAnchor
 }): Promise<{ messageIds: string[] }> {
@@ -602,6 +933,17 @@ export async function sendFlowStepToChannel({
     messageCreatedAt,
     result,
   )
+  await markMessageDeliverySent({
+    contactInbox,
+    conversation,
+    delivery,
+    message: {
+      id: messageId,
+      createdAt: messageCreatedAt,
+      contentAttributes: delivery ? { delivery } : null,
+    },
+    messageIds: result.messageIds,
+  })
   await contactInboxService.recordOutboundMessageSent({
     contactInboxId: contactInbox.id,
     contactId: contactInbox.contactId,

@@ -13,6 +13,8 @@ export const parsedErrorSchema = z.object({
   category: z.string().optional(),
   isRetryable: z.boolean().optional(),
   isPermanent: z.boolean().optional(),
+  source: z.enum(["provider", "transport", "local"]).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 })
 
 export type ParsedError = z.infer<typeof parsedErrorSchema>

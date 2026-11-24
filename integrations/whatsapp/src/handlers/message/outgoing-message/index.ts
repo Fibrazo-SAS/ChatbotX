@@ -12,6 +12,7 @@ import {
   contentTypes,
   type MessageHandlers,
   type OutgoingMessage,
+  parseSdkError,
 } from "@chatbotx.io/sdk"
 import { Audio, Document, Image, Text, Video } from "whatsapp-api-js/messages"
 import type {
@@ -202,6 +203,7 @@ async function postRawMessage(props: {
   phoneNumberId: string
   recipientParams: ReturnType<typeof resolveRecipientParams>
   message: ClientMessage | RawWhatsappMessage
+  callbackData?: string
 }): Promise<ServerErrorResponse | ServerSentMessageResponse> {
   const messageBody = toRawMessageBody(props.message)
   logger.debug(
@@ -224,6 +226,9 @@ async function postRawMessage(props: {
         recipient_type: "individual",
         ...props.recipientParams,
         ...messageBody,
+        ...(props.callbackData
+          ? { biz_opaque_callback_data: props.callbackData }
+          : {}),
       }),
     },
   )
@@ -246,19 +251,41 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
   async (props) => {
     const {
       ctx,
-      data: { contact, message },
+      data: { contact, message, deliveryTracking },
     } = props
     const whatsappClient = getWhatsappClient(ctx.auth)
     const messageIds: string[] = []
+    const previouslyTrackedParts = message.contentAttributes?.delivery?.parts
     const recipientParams = resolveRecipientParams(contact)
     const isBsuidKeyedRecipient = isBsuidRecipient(recipientParams)
 
     try {
-      for (const whatsappMessage of convertMessageToWhatsappMessage(message)) {
+      const whatsappMessages = Array.from(
+        convertMessageToWhatsappMessage(message),
+      )
+      for (const [partIndex, whatsappMessage] of whatsappMessages.entries()) {
         if (!whatsappMessage) {
           logger.error(message, "Unable to parse outgoing message")
           continue
         }
+        const partId = `part-${partIndex + 1}`
+        const previousPart = previouslyTrackedParts?.find(
+          (part) => part.id === partId,
+        )
+        if (
+          previousPart &&
+          previousPart.status !== "failed" &&
+          previousPart.status !== "not_dispatched"
+        ) {
+          if (
+            previousPart.providerMessageId &&
+            ["accepted", "delivered", "read"].includes(previousPart.status)
+          ) {
+            messageIds.push(previousPart.providerMessageId)
+          }
+          continue
+        }
+        await deliveryTracking?.reportPart({ id: partId, status: "sending" })
 
         logger.debug(
           {
@@ -268,18 +295,31 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
           },
           "sendMessage: dispatching outgoing message",
         )
-        const sendResponse = isBsuidKeyedRecipient
-          ? await postRawMessage({
-              client: whatsappClient,
-              phoneNumberId: ctx.auth.metadata.phoneNumber.id,
-              recipientParams,
-              message: whatsappMessage,
-            })
-          : await whatsappClient.sendMessage(
-              ctx.auth.metadata.phoneNumber.id,
-              contact.sourceId,
-              whatsappMessage,
-            )
+        let sendResponse: ServerErrorResponse | ServerSentMessageResponse
+        try {
+          const callbackData = deliveryTracking?.callbackDataForPart?.(partId)
+          sendResponse = isBsuidKeyedRecipient
+            ? await postRawMessage({
+                client: whatsappClient,
+                phoneNumberId: ctx.auth.metadata.phoneNumber.id,
+                recipientParams,
+                message: whatsappMessage,
+                callbackData,
+              })
+            : await whatsappClient.sendMessage(
+                ctx.auth.metadata.phoneNumber.id,
+                contact.sourceId,
+                whatsappMessage,
+                ...(callbackData ? [undefined, callbackData] : []),
+              )
+        } catch (error) {
+          const parsedError = await parseSdkError(error)
+          await deliveryTracking?.reportPart({
+            id: partId,
+            status: parsedError.source === "provider" ? "failed" : "unknown",
+          })
+          throw error
+        }
 
         const serverError = sendResponse as ServerErrorResponse
 
@@ -288,13 +328,23 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
             serverError.error,
             `Failed to send message of type ${whatsappMessage._type}`,
           )
-          throw mapToChannelError(serverError.error)
+          const mappedError = mapToChannelError(serverError.error)
+          await deliveryTracking?.reportPart({
+            id: partId,
+            status: "failed",
+          })
+          throw mappedError
         }
 
         const messageId = (sendResponse as ServerSentMessageResponse)
           ?.messages?.[0]?.id
         if (messageId) {
           messageIds.push(messageId)
+          await deliveryTracking?.reportPart({
+            id: partId,
+            status: "accepted",
+            providerMessageId: messageId,
+          })
           logger.info(
             {
               messageId,
@@ -309,6 +359,10 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
           sendResponse,
           `Message of type ${whatsappMessage._type} could not be sent`,
         )
+        await deliveryTracking?.reportPart({
+          id: partId,
+          status: "unknown",
+        })
       }
     } catch (error) {
       logger.error(error, "An error occurred while sending the message")

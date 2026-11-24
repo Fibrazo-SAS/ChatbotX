@@ -107,6 +107,7 @@ export const instagramMessageSchema = z.object({
 export type InstagramMessage = z.infer<typeof instagramMessageSchema>
 
 export const instagramReadSchema = z.object({
+  mid: z.string().optional(),
   watermark: z.number().optional(),
 })
 

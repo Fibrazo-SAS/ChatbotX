@@ -7,6 +7,7 @@ import { SdkException, UNKNOWN_ERROR } from "./exception"
 
 export type ChannelErrorOptions = {
   code?: string | number
+  details?: Record<string, unknown>
   httpStatusCode?: number
   subCode?: string | number | null
   type?: string
@@ -16,6 +17,16 @@ export class ChannelError extends SdkException {
   readonly category: ChannelErrorCategory
   readonly isRetryable: boolean
   readonly isPermanent: boolean
+  readonly source = "provider" as const
+  readonly details?: Record<string, unknown>
+
+  override async getErrorData() {
+    return {
+      ...(await super.getErrorData()),
+      source: this.source,
+      ...(this.details ? { details: this.details } : {}),
+    }
+  }
 
   constructor(
     message: string,
@@ -35,5 +46,6 @@ export class ChannelError extends SdkException {
     this.category = category
     this.isRetryable = RETRYABLE_CATEGORIES.has(category)
     this.isPermanent = PERMANENT_CATEGORIES.has(category)
+    this.details = options.details
   }
 }

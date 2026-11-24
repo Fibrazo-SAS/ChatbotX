@@ -24,6 +24,7 @@ export type GuestSessionStoreProviderProps = {
   children: ReactNode
   config: WebchatClientConfig
   accessToken?: string | null
+  receiptCapability?: string | null
   serverGuestConversationId: string
   /** Resolved server-side; see GuestSessionState.workspaceLogoUrl. */
   workspaceLogoUrl?: string
@@ -33,6 +34,7 @@ export const GuestSessionStoreProvider = ({
   children,
   config,
   accessToken = null,
+  receiptCapability,
   serverGuestConversationId,
   workspaceLogoUrl,
 }: GuestSessionStoreProviderProps) => {
@@ -46,8 +48,10 @@ export const GuestSessionStoreProvider = ({
   }
 
   useEffect(() => {
-    storeRef.current?.getState().initGuestSession(serverGuestConversationId)
-  }, [serverGuestConversationId])
+    storeRef.current
+      ?.getState()
+      .initGuestSession(serverGuestConversationId, receiptCapability)
+  }, [serverGuestConversationId, receiptCapability])
 
   return (
     <GuestSessionStoreContext.Provider value={storeRef.current}>

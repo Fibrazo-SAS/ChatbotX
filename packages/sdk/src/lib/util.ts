@@ -21,7 +21,16 @@ export async function parseSdkError(
     return await error.getErrorData()
   }
 
-  console.error("parseSdkError: Unknown error", error)
+  if (error instanceof Error) {
+    return {
+      ...UNKNOWN_ERROR,
+      message: error.message || UNKNOWN_ERROR.message,
+      source: "local",
+    }
+  }
 
-  return UNKNOWN_ERROR
+  return {
+    ...UNKNOWN_ERROR,
+    source: "local",
+  }
 }

@@ -27,12 +27,15 @@ export const isMessagingWindowExpired = (input: {
     return false
   }
   if (!input.lastIncomingMessageAt) {
-    return false
+    return true
   }
   const lastIncomingTs = new Date(input.lastIncomingMessageAt).getTime()
   if (!Number.isFinite(lastIncomingTs)) {
-    return false
+    return true
   }
   const nowTs = (input.now ?? new Date()).getTime()
+  if (!Number.isFinite(nowTs) || lastIncomingTs > nowTs) {
+    return true
+  }
   return nowTs - lastIncomingTs > windowSeconds * 1000
 }

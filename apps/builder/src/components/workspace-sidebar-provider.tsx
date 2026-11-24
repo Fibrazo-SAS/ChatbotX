@@ -4,6 +4,8 @@ import { SidebarProvider } from "@chatbotx.io/ui/components/ui/sidebar"
 import { usePathname } from "next/navigation"
 import { type CSSProperties, type ReactNode, useState } from "react"
 
+const INBOX_PATH_PATTERN = /^\/space\/[^/]+\/inbox(?:\/|$)/
+
 export function WorkspaceSidebarProvider({
   children,
   defaultOpen,
@@ -12,7 +14,7 @@ export function WorkspaceSidebarProvider({
   defaultOpen: boolean
 }) {
   const pathname = usePathname()
-  const isInbox = /^\/space\/[^/]+\/inbox(?:\/|$)/.test(pathname ?? "")
+  const isInbox = INBOX_PATH_PATTERN.test(pathname ?? "")
   const [workspaceOpen, setWorkspaceOpen] = useState(defaultOpen)
   const [inboxOpen, setInboxOpen] = useState(true)
 

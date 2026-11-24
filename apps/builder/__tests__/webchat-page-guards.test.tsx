@@ -147,6 +147,29 @@ describe("WebchatPage", () => {
     )
   })
 
+  test("does not issue a receipt capability for an id supplied in the URL", async () => {
+    setReferer(null)
+    const element = await WebchatPage({
+      searchParams: Promise.resolve({
+        ...searchParams,
+        guestConversationId: "ws-1:attacker-selected",
+      }),
+    })
+    const props = (element as { props: Record<string, unknown> }).props
+    expect(props.serverGuestConversationId).toBe("ws-1:attacker-selected")
+    expect(props.receiptCapability).toBeUndefined()
+  })
+
+  test("issues a receipt capability for a new server-generated guest", async () => {
+    setReferer(null)
+    const element = await WebchatPage({
+      searchParams: Promise.resolve(searchParams),
+    })
+    const props = (element as { props: Record<string, unknown> }).props
+    expect(props.serverGuestConversationId).toBe("workspace-1:guest-1")
+    expect(typeof props.receiptCapability).toBe("string")
+  })
+
   test("renders the chat for a first-party referer matching the app host", async () => {
     setReferer("https://app.chatbotx.io/some/path")
 

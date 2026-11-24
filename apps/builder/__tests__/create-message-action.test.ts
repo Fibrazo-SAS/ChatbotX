@@ -210,6 +210,67 @@ describe("createMessage", () => {
     expect(conversationSet.adminRepliedAt).toBe(messageInput.createdAt)
   })
 
+  test("initializes delivery tracking on the outgoing message before enqueue", async () => {
+    await createMessage({
+      conversation: conversation as never,
+      contactInbox: {
+        ...contactInbox,
+        channel: "whatsapp",
+        lastIncomingMessageAt: new Date(),
+      } as never,
+      parsedInput: { text: "hello", clientId: "client-1" },
+      user: { id: "user-1" } as never,
+    })
+
+    const messageInput = mockRepositoryCreate.mock.calls[0]?.[0] as {
+      contentAttributes: {
+        delivery: {
+          attemptId: string
+          channel: string
+          revision: number
+          status: string
+          updatedAt: string
+          version: number
+        }
+      }
+      createdAt: Date
+    }
+
+    expect(messageInput.contentAttributes.delivery).toEqual({
+      attemptId: expect.any(String),
+      channel: "whatsapp",
+      revision: 0,
+      status: "queued",
+      parts: [],
+      updatedAt: messageInput.createdAt.toISOString(),
+      version: 1,
+    })
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "sendChannelMessage",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          message: expect.objectContaining({
+            contentAttributes: messageInput.contentAttributes,
+          }),
+        }),
+      }),
+    )
+  })
+
+  test("fails closed for a WhatsApp send without a valid incoming timestamp", async () => {
+    await expect(
+      createMessage({
+        conversation: conversation as never,
+        contactInbox: { ...contactInbox, channel: "whatsapp" } as never,
+        parsedInput: { text: "hello", clientId: "client-1" },
+        user: { id: "user-1" } as never,
+      }),
+    ).rejects.toThrow("WhatsApp messaging window is closed")
+
+    expect(mockRepositoryCreate).not.toHaveBeenCalled()
+    expect(mockChatQueueAdd).not.toHaveBeenCalled()
+  })
+
   test("updates contact inbox lastMessageAt from the created message timestamp", async () => {
     await createMessage({
       conversation: conversation as never,
@@ -310,7 +371,13 @@ describe("sendSavedReplyParts", () => {
     expect(mockRepositoryCreateWithAttachments).toHaveBeenCalledWith(
       expect.objectContaining({
         text: "edited caption",
-        contentAttributes: { savedReplyImageCaption: true },
+        contentAttributes: expect.objectContaining({
+          savedReplyImageCaption: true,
+          delivery: expect.objectContaining({
+            status: "queued",
+            channel: "webchat",
+          }),
+        }),
       }),
       expect.any(Array),
     )

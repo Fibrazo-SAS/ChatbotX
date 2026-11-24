@@ -3,6 +3,10 @@ import type {
   ConversationBotCategory,
   ConversationStatus,
 } from "@chatbotx.io/database/partials"
+import type {
+  RealtimeEventMessageDeliveryUpdated,
+  RealtimeMessageDelivery,
+} from "@chatbotx.io/partysocket-config"
 import ky from "ky"
 import { createStore } from "zustand/vanilla"
 import type { ContactFilterRequest } from "@/features/contact-filter/schema"
@@ -123,6 +127,7 @@ export type ChatActions = {
     conversationIds: string[],
   ) => Promise<void>
   reconcileConversations: (workspaceId: string) => Promise<void>
+  reconcileMessages: (workspaceId: string) => Promise<void>
 
   // Message actions
   appendMessage: (message: MessageResourceWithRelations) => void
@@ -152,6 +157,9 @@ export type ChatActions = {
   ) => void
   loadMoreMessages: (workspaceId: string, perPage: number) => Promise<void>
   handleNewMessage: (message: MessageResourceWithRelations) => void
+  updateMessageDelivery: (
+    event: RealtimeEventMessageDeliveryUpdated["data"],
+  ) => void
   setReplyToMessage: (
     message: MessageResourceWithRelations | null,
     isPrivate?: boolean,
@@ -200,11 +208,85 @@ const shouldAutoSelectConversation = ({
 }) =>
   !(activeConversationId || hasUrlConversationId) && conversations.length > 0
 
+const getMessageDelivery = (
+  message: MessageResourceWithRelations,
+): RealtimeMessageDelivery | undefined => {
+  const attributes = message.contentAttributes
+  if (!attributes || typeof attributes !== "object") {
+    return
+  }
+  const delivery = (attributes as Record<string, unknown>).delivery
+  return delivery && typeof delivery === "object"
+    ? (delivery as RealtimeMessageDelivery)
+    : undefined
+}
+
+const getNewerDelivery = (
+  current: RealtimeMessageDelivery | undefined,
+  incoming: RealtimeMessageDelivery | undefined,
+) => {
+  if (!incoming) {
+    return current
+  }
+  if (!current || incoming.revision > current.revision) {
+    return incoming
+  }
+  // A revision belongs to one attempt. At equal revision, retain the current
+  // record rather than letting a duplicate or conflicting snapshot replace it.
+  return current
+}
+
+const withDelivery = (
+  message: MessageResourceWithRelations,
+  delivery: RealtimeMessageDelivery | undefined,
+): MessageResourceWithRelations => {
+  if (!delivery) {
+    return message
+  }
+  const attributes =
+    message.contentAttributes && typeof message.contentAttributes === "object"
+      ? message.contentAttributes
+      : {}
+  return {
+    ...message,
+    contentAttributes: {
+      ...attributes,
+      delivery,
+    },
+  }
+}
+
+const MAX_PENDING_DELIVERY_UPDATES = 100
+
 export const createChatStore = () => {
   // Realtime bursts (several messages in a row) collapse into one summary
   // request. Scoped per store instance, so a remounted inbox gets a clean timer.
   let summaryRefreshTimer: ReturnType<typeof setTimeout> | null = null
   let reconcileTimer: ReturnType<typeof setTimeout> | null = null
+  // Workspace events can beat messageCreated. Keep a small per-store buffer so
+  // an early event can be applied when its matching message snapshot arrives.
+  const pendingDeliveryUpdates = new Map<
+    string,
+    RealtimeEventMessageDeliveryUpdated["data"]
+  >()
+
+  const mergeDeliveryEvent = (
+    message: MessageResourceWithRelations,
+    event: RealtimeEventMessageDeliveryUpdated["data"] | undefined,
+  ) => {
+    if (
+      !event ||
+      message.id !== event.messageId ||
+      message.conversationId !== event.conversationId
+    ) {
+      return message
+    }
+    const delivery = getNewerDelivery(
+      getMessageDelivery(message),
+      event.delivery,
+    )
+    return withDelivery(message, delivery)
+  }
 
   return createStore<ChatStore>((set, get, store) => ({
     // default conversation state
@@ -630,6 +712,67 @@ export const createChatStore = () => {
       get().refreshConversationSummary(workspaceId)
     },
 
+    reconcileMessages: async (workspaceId: string) => {
+      const { activeConversationId } = get()
+      if (!activeConversationId) {
+        return
+      }
+
+      try {
+        const { data } = await ky
+          .get<ListMessagesResponse>(
+            `/api/workspaces/${workspaceId}/messages`,
+            {
+              searchParams: {
+                perPage: 20,
+                cursor: "",
+                conversationId: activeConversationId,
+              },
+            },
+          )
+          .json()
+
+        set((state) => {
+          if (state.activeConversationId !== activeConversationId) {
+            return state
+          }
+          const activeConversation = state.conversations.find(
+            (conversation) => conversation.id === activeConversationId,
+          )
+          const freshById = new Map(
+            data.map((message) => [message.id, message]),
+          )
+          return {
+            messages: state.messages.map((message) => {
+              const fresh = freshById.get(message.id)
+              if (!fresh || fresh.conversationId !== activeConversationId) {
+                return message
+              }
+              const delivery = getNewerDelivery(
+                getMessageDelivery(message),
+                getMessageDelivery(fresh),
+              )
+              const merged = withDelivery({ ...message, ...fresh }, delivery)
+              const pending = pendingDeliveryUpdates.get(message.id)
+              const pendingInboxMatches =
+                activeConversation?.contactInboxes?.some(
+                  (contactInbox) => contactInbox.inboxId === pending?.inboxId,
+                )
+              if (pendingInboxMatches) {
+                pendingDeliveryUpdates.delete(message.id)
+              }
+              return pendingInboxMatches
+                ? mergeDeliveryEvent(merged, pending)
+                : merged
+            }),
+          }
+        })
+      } catch {
+        // Reconnect reconciliation is best effort; keep the currently rendered
+        // messages and let a later reconnect or reload fill the gap.
+      }
+    },
+
     setAssignee: (value: string | null) => {
       const { conversations, activeConversationId } = get()
       const conversationIndex = conversations.findIndex(
@@ -908,7 +1051,6 @@ export const createChatStore = () => {
 
     handleNewMessage: async (message: MessageResourceWithRelations) => {
       const {
-        messages,
         activeConversationId,
         appendMessage,
         updateConversationViaMessage,
@@ -951,23 +1093,61 @@ export const createChatStore = () => {
         return
       }
 
+      const pendingUpdate = pendingDeliveryUpdates.get(message.id)
+      const pendingConversation = get().conversations.find(
+        (conversation) => conversation.id === message.conversationId,
+      )
+      const pendingMatches =
+        Boolean(pendingUpdate) &&
+        (!pendingConversation ||
+          Boolean(
+            pendingConversation.contactInboxes?.some(
+              (contactInbox) => contactInbox.inboxId === pendingUpdate?.inboxId,
+            ),
+          ))
+      const snapshotWithPending = pendingMatches
+        ? mergeDeliveryEvent(message, pendingUpdate)
+        : message
+      if (pendingMatches) {
+        pendingDeliveryUpdates.delete(message.id)
+      }
+
+      const messages = get().messages
       // If the message contains the clientId, it can be sent from this tab itself.
-      if (message.clientId) {
+      if (snapshotWithPending.clientId) {
         const messageIndex = messages.findIndex(
-          (m) => m.clientId === message.clientId,
+          (m) => m.clientId === snapshotWithPending.clientId,
         )
 
         // let replace the returned content if found
         if (messageIndex > -1) {
           const newMessages = [...messages]
+          const existingMessage = newMessages[messageIndex]
+          const delivery = getNewerDelivery(
+            getMessageDelivery(existingMessage),
+            getMessageDelivery(snapshotWithPending),
+          )
           newMessages[messageIndex] = {
-            ...newMessages[messageIndex],
-            ...message,
+            ...existingMessage,
+            ...snapshotWithPending,
+            ...(delivery
+              ? {
+                  contentAttributes: {
+                    ...(snapshotWithPending.contentAttributes &&
+                    typeof snapshotWithPending.contentAttributes === "object"
+                      ? snapshotWithPending.contentAttributes
+                      : {}),
+                    delivery,
+                  },
+                }
+              : {}),
             // messageCreated's payload is captured before the async send job
             // runs, so its sendError is always null at broadcast time — keep
             // a sendError already recorded by markMessageFailed instead of
             // letting this stale snapshot clobber it.
-            sendError: newMessages[messageIndex].sendError ?? message.sendError,
+            sendError:
+              newMessages[messageIndex].sendError ??
+              snapshotWithPending.sendError,
           }
           set({
             messages: newMessages,
@@ -976,19 +1156,81 @@ export const createChatStore = () => {
           // New conversation, we'll need basic details
           const newMessage = await ky
             .get<MessageResourceWithRelations>(
-              `/api/workspaces/${message.workspaceId}/messages/${message.id}`,
+              `/api/workspaces/${snapshotWithPending.workspaceId}/messages/${snapshotWithPending.id}`,
               {
                 searchParams: {
-                  createdAt: new Date(message.createdAt).toISOString(),
+                  createdAt: new Date(
+                    snapshotWithPending.createdAt,
+                  ).toISOString(),
                 },
               },
             )
             .json()
-          appendMessage(newMessage)
+          appendMessage(mergeDeliveryEvent(newMessage, pendingUpdate))
         }
       } else {
         // just append the messages to the end of messages list
-        appendMessage(message)
+        appendMessage(snapshotWithPending)
+      }
+    },
+
+    updateMessageDelivery: (event) => {
+      if (
+        !(event.messageId && event.conversationId && event.inboxId) ||
+        event.attemptId !== event.delivery.attemptId ||
+        event.revision !== event.delivery.revision
+      ) {
+        return
+      }
+      const state = get()
+      const conversation = state.conversations.find(
+        (candidate) => candidate.id === event.conversationId,
+      )
+      const inboxMatches = conversation?.contactInboxes?.some(
+        (contactInbox) => contactInbox.inboxId === event.inboxId,
+      )
+      const message = state.messages.find(
+        (candidate) =>
+          candidate.id === event.messageId &&
+          candidate.conversationId === event.conversationId,
+      )
+
+      if (message && inboxMatches) {
+        const current = getMessageDelivery(message)
+        if (current && event.revision <= current.revision) {
+          return
+        }
+        set((currentState) => ({
+          messages: currentState.messages.map((candidate) =>
+            candidate.id === event.messageId &&
+            candidate.conversationId === event.conversationId
+              ? withDelivery(candidate, event.delivery)
+              : candidate,
+          ),
+        }))
+        return
+      }
+
+      // The message may not have been created/loaded yet. Do not cache events
+      // for a known conversation with a mismatched inbox.
+      if (conversation && !inboxMatches) {
+        return
+      }
+      const previous = pendingDeliveryUpdates.get(event.messageId)
+      if (
+        previous &&
+        previous.conversationId === event.conversationId &&
+        previous.revision >= event.revision
+      ) {
+        return
+      }
+      pendingDeliveryUpdates.delete(event.messageId)
+      pendingDeliveryUpdates.set(event.messageId, event)
+      if (pendingDeliveryUpdates.size > MAX_PENDING_DELIVERY_UPDATES) {
+        const oldestMessageId = pendingDeliveryUpdates.keys().next().value
+        if (oldestMessageId) {
+          pendingDeliveryUpdates.delete(oldestMessageId)
+        }
       }
     },
 

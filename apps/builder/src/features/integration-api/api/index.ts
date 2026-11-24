@@ -1,5 +1,8 @@
 import { ChatbotXException } from "@chatbotx.io/business/errors"
-import { incomingApiMessageSchema } from "@chatbotx.io/integration-api"
+import {
+  incomingApiMessageSchema,
+  sanitizeApiReceiptError,
+} from "@chatbotx.io/integration-api"
 import { enqueueIntegrationJob } from "@chatbotx.io/worker-config"
 import { z } from "zod"
 import { logger } from "@/lib/log"
@@ -7,6 +10,7 @@ import { checkChannelApiRateLimit } from "@/lib/rate-limit/channel-api-rate-limi
 import { channelApiTokenAPI } from "@/orpc"
 
 const TOO_MANY_REQUESTS_STATUS = 429
+const API_DELIVERY_CORRELATION = /^cx1:\d{1,19}:\d{1,16}:[^:]{1,128}:part-1$/
 
 const assertNotRateLimited = async (inboxId: string): Promise<void> => {
   const { limited, retryAfter } = await checkChannelApiRateLimit({ inboxId })
@@ -112,7 +116,7 @@ export const channelApiAPIs = {
       path: "/v1/channels/api/delivery-status",
       summary: "Report delivery status for an outbound message",
       description:
-        "`messageId` correlates to the id ChatbotX received back in the outbound callback response, if one was supplied.",
+        "Echo `deliveryCorrelation` from the signed outbound callback as `callbackData`. Without it, the receipt is acknowledged but cannot update a message.",
       tags: ["API Channel"],
       successStatus: 204,
     })
@@ -121,20 +125,46 @@ export const channelApiAPIs = {
         messageId: z.string().min(1),
         status: z.enum(["delivered", "failed", "read"]),
         timestamp: z.string(),
+        callbackData: z
+          .string()
+          .max(512)
+          .regex(API_DELIVERY_CORRELATION)
+          .optional(),
         error: z.unknown().optional(),
       }),
     )
     .handler(async ({ context, input }) => {
+      if (
+        context.inbox.channel !== "api" ||
+        context.inbox.workspaceId !== context.workspace.id ||
+        context.integrationApi.workspaceId !== context.workspace.id ||
+        context.integrationApi.inboxId !== context.inbox.id
+      ) {
+        throw new ChatbotXException("Invalid API inbox", "forbidden", 403)
+      }
       await assertNotRateLimited(context.inbox.id)
 
-      await enqueueIntegrationJob({
-        type: "messageStatus",
-        data: {
-          integrationType: "api",
-          integrationIdentifier: context.inbox.id,
-          payload: input,
+      if (!input.callbackData) {
+        return
+      }
+
+      await enqueueIntegrationJob(
+        {
+          type: "messageStatus",
+          data: {
+            integrationType: "api",
+            integrationIdentifier: context.inbox.id,
+            payload: {
+              ...input,
+              error:
+                input.status === "failed"
+                  ? sanitizeApiReceiptError(input.error)
+                  : undefined,
+            },
+          },
         },
-      })
+        { attempts: 12, backoff: { type: "fixed", delay: 5000 } },
+      )
     }),
 
   getChannelApiMe: channelApiTokenAPI

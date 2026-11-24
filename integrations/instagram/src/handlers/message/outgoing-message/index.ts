@@ -106,7 +106,7 @@ export const sendMessage: MessageHandlers<InstagramAuthValue>["sendMessage"] =
   async (props) => {
     const {
       ctx,
-      data: { contact, message, quickReplies, sendFrom },
+      data: { contact, message, quickReplies, sendFrom, deliveryTracking },
     } = props
 
     const policy = resolveInstagramMessagingPolicy({ contact, sendFrom })
@@ -118,11 +118,32 @@ export const sendMessage: MessageHandlers<InstagramAuthValue>["sendMessage"] =
         lastMessage.quick_replies =
           convertCanonicalInstagramQuickReplies(quickReplies)
       }
-      for (const instagramMessage of instagramMessages) {
+      for (const [index, instagramMessage] of instagramMessages.entries()) {
+        const partId = `part-${index + 1}`
+        const previous = message.contentAttributes?.delivery?.parts?.find(
+          (part) => part.id === partId,
+        )
+        if (
+          previous &&
+          !["failed", "not_dispatched"].includes(previous.status)
+        ) {
+          if (previous.providerMessageId) {
+            messageIds.push(previous.providerMessageId)
+          }
+          continue
+        }
+        await deliveryTracking?.reportPart({ id: partId, status: "sending" })
         const payload = buildMessagePayload(contact, instagramMessage, policy)
         const response = await sendInstagramMessage(ctx.auth, payload)
         if (response.message_id) {
           messageIds.push(response.message_id)
+          await deliveryTracking?.reportPart({
+            id: partId,
+            status: "accepted",
+            providerMessageId: response.message_id,
+          })
+        } else {
+          await deliveryTracking?.reportPart({ id: partId, status: "unknown" })
         }
         logger.info(`Message sent for IGSID: ${contact.sourceId}`)
       }

@@ -25,6 +25,7 @@ export type {
   Pagination,
   PaginationCursor,
   UpdateAttachmentParams,
+  UpdateMessageDeliveryParams,
 } from "./message-repository"
 export * from "./message-repository.factory"
 

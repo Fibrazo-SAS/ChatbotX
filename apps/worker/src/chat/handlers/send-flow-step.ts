@@ -62,6 +62,7 @@ import { normalizeError } from "universal-error-normalizer"
 import { logger } from "../../lib/logger"
 import {
   recordMessageSendError,
+  recordStructuredMessageSendError,
   sendFlowStepToChannel,
   sendMessageToChannel,
 } from "./send-message"
@@ -526,6 +527,15 @@ export async function sendFlowStep({
         nodeId: resolvedStep.nodeId,
         flowId,
         flowVersionId,
+        delivery: {
+          version: 1,
+          channel: targetContactInbox.channel,
+          attemptId: createId(),
+          revision: 0,
+          status: "queued",
+          parts: [],
+          updatedAt: new Date().toISOString(),
+        },
       }
 
     const canonicalQuickReplies =
@@ -727,6 +737,7 @@ export async function sendFlowStep({
           quickReplies: canonicalQuickReplies,
           messageId: message?.id,
           messageCreatedAt: message?.createdAt,
+          delivery: message?.contentAttributes?.delivery,
           sendFrom,
           // Comment-anchored private replies are supported on Messenger and
           // Instagram (both variants collapse to the "instagram" channel),
@@ -844,13 +855,29 @@ export async function sendFlowStep({
       willRetry: false,
     })
 
-    await recordMessageSendError(
-      message?.id,
-      undefined,
-      conversation.workspaceId,
-      message?.createdAt,
-      parsedError.message,
-    )
+    if (
+      message?.id &&
+      message.createdAt &&
+      message.contentAttributes?.delivery
+    ) {
+      await recordStructuredMessageSendError({
+        clientId: undefined,
+        contactInbox: targetContactInbox,
+        conversation,
+        delivery: message.contentAttributes.delivery,
+        errorData: parsedError,
+        messageId: message.id,
+        createdAt: message.createdAt,
+      })
+    } else {
+      await recordMessageSendError(
+        message?.id,
+        undefined,
+        conversation.workspaceId,
+        message?.createdAt,
+        parsedError.message,
+      )
+    }
 
     if (trackingContext) {
       await emit("analytics:dashboard", {
@@ -963,6 +990,15 @@ export const sendChatMessage = async (
       text: messageText,
       contentAttributes: {
         metadata,
+        delivery: {
+          version: 1 as const,
+          channel: contactInbox.channel,
+          attemptId: createId(),
+          revision: 0,
+          status: "queued" as const,
+          parts: [],
+          updatedAt: new Date().toISOString(),
+        },
         ...(quickReplies && quickReplies.length > 0
           ? {
               type: "template" as const,

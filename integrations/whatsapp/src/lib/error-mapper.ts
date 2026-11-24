@@ -184,6 +184,17 @@ function mapApiFields(fields: ChannelErrorSource): ChannelError {
       httpStatusCode: fields.httpStatusCode ?? defaultHttpStatus(category),
       subCode: fields.subCode,
       type: fields.type,
+      details: {
+        ...(fields.userTitle === undefined
+          ? {}
+          : { userTitle: fields.userTitle }),
+        ...(fields.userMessage === undefined
+          ? {}
+          : { userMessage: fields.userMessage }),
+        ...(fields.fbtraceId === undefined
+          ? {}
+          : { fbtraceId: fields.fbtraceId }),
+      },
     },
   )
 

@@ -63,6 +63,7 @@ afterEach(() => {
 })
 
 const AVATAR_URL = "https://cdn.example.com/logo.png"
+const TIME_TEXT_PATTERN = /^\d{2}:\d{2}$/
 
 const makeMessage = (overrides: Partial<MessageResourceWithRelations> = {}) =>
   ({
@@ -119,5 +120,88 @@ describe("MessageItem avatar (guest widget showLogo)", () => {
     )
 
     expect(el.querySelector('[data-slot="avatar-image"]')).toBeNull()
+  })
+
+  test("shows delivery status and a retry control only in the advisor inbox", () => {
+    const onRetryMessage = vi.fn()
+    const message = makeMessage({
+      contentAttributes: {
+        delivery: {
+          status: "failed",
+          error: {
+            provider: "whatsapp",
+            code: 987_654_321,
+            message: "Provider supplied explanation",
+          },
+        },
+      } as never,
+    })
+    const el = renderComponent(
+      <MessageItem message={message} onRetryMessage={onRetryMessage} />,
+    )
+
+    expect(el.textContent).toContain("delivery.failed")
+    expect(el.textContent).toContain("delivery.retry")
+    expect(el.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2024-01-01T00:00:00.000Z",
+    )
+    expect(el.querySelector("time")?.textContent).toMatch(TIME_TEXT_PATTERN)
+    const retryButton = Array.from(el.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("delivery.retry"),
+    )
+    expect(retryButton).toBeDefined()
+    act(() => retryButton?.click())
+    expect(onRetryMessage).toHaveBeenCalledWith({
+      id: "msg-1",
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+    })
+  })
+
+  test.each([
+    { status: "sent", label: "delivery.sent", icon: "lucide-check" },
+    {
+      status: "delivered",
+      label: "delivery.delivered",
+      icon: "lucide-check-check",
+    },
+    { status: "read", label: "delivery.read", icon: "lucide-check-check" },
+  ])("shows the $status checkmark indicator", ({ status, label, icon }) => {
+    const message = makeMessage({
+      contentAttributes: { delivery: { status } } as never,
+    })
+    const el = renderComponent(<MessageItem message={message} />)
+    const statusIndicator = Array.from(el.querySelectorAll("span")).find(
+      (span) => span.textContent === label,
+    )
+
+    expect(statusIndicator).toBeDefined()
+    expect(
+      statusIndicator?.querySelector("svg")?.classList.contains(icon),
+    ).toBe(true)
+    if (status === "read") {
+      expect(statusIndicator?.className).toContain("text-sky-600")
+    }
+  })
+
+  test("shows customer message time without outgoing delivery marks", () => {
+    const el = renderComponent(
+      <MessageItem message={makeMessage({ messageType: "incoming" })} />,
+    )
+
+    expect(el.querySelector("time")?.textContent).toMatch(TIME_TEXT_PATTERN)
+    expect(el.textContent).not.toContain("delivery.sent")
+    expect(el.textContent).not.toContain("delivery.read")
+  })
+
+  test("does not expose advisor delivery controls in the guest widget", () => {
+    const message = makeMessage({
+      contentAttributes: {
+        delivery: { status: "failed" },
+      } as never,
+    })
+    const el = renderComponent(<MessageItem guestDisplay message={message} />)
+
+    expect(el.textContent).not.toContain("delivery.failed")
+    expect(el.textContent).not.toContain("delivery.retry")
   })
 })

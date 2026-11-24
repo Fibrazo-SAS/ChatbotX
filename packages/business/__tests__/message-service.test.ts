@@ -134,6 +134,29 @@ describe("messageService", () => {
     expect(result).toBe(message)
   })
 
+  test("findByIdWithAttachments reads one message with attachments through the repository", async () => {
+    const message = {
+      id: "msg-1",
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      workspaceId: "ws-1",
+      attachments: [{ id: "attachment-1", fileType: "image" }],
+    }
+    mocks.repo.findById.mockResolvedValue(message)
+
+    const result = await messageService.findByIdWithAttachments({
+      id: "msg-1",
+      createdAt: message.createdAt,
+      workspaceId: "ws-1",
+    })
+
+    expect(mocks.repo.findById).toHaveBeenCalledWith({
+      id: "msg-1",
+      createdAt: message.createdAt,
+      workspaceId: "ws-1",
+    })
+    expect(result).toBe(message)
+  })
+
   test("listIncomingTextsByContactInbox delegates to the repository", async () => {
     const sinceTime = new Date("2025-01-01")
     mocks.repo.listIncomingTextsByContactInbox.mockResolvedValue([

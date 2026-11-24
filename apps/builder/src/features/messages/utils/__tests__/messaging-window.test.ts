@@ -36,14 +36,31 @@ describe("isMessagingWindowExpired", () => {
     ).toBe(true)
   })
 
-  test("returns false when the last incoming message is missing", () => {
+  test("treats a missing last incoming message as a closed window", () => {
     expect(
       isMessagingWindowExpired({
         channel: "messenger",
         lastIncomingMessageAt: null,
         now,
       }),
-    ).toBe(false)
+    ).toBe(true)
+  })
+
+  test("treats an invalid or future last incoming timestamp as a closed window", () => {
+    expect(
+      isMessagingWindowExpired({
+        channel: "whatsapp",
+        lastIncomingMessageAt: "not-a-date",
+        now,
+      }),
+    ).toBe(true)
+    expect(
+      isMessagingWindowExpired({
+        channel: "whatsapp",
+        lastIncomingMessageAt: new Date("2026-11-02T12:01:00Z"),
+        now,
+      }),
+    ).toBe(true)
   })
 
   test("returns false for unknown channels", () => {

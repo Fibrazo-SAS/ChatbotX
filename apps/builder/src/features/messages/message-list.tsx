@@ -12,8 +12,10 @@ import { ConversationInfo } from "../conversations/components/conversation-info"
 import { changeMessageAttributesAction } from "./actions/change-message-attributes.action"
 import { deleteMessageAction } from "./actions/delete-message.action"
 import { editMessageAction } from "./actions/edit-message.action"
+import { retryMessageAction } from "./actions/retry-message.action"
 import { MessageItem } from "./components/message-item"
 import type { MessageResourceWithRelations } from "./schema/resource"
+import { isMessagingWindowExpired } from "./utils/messaging-window"
 
 const MESSAGE_LIST_PER_PAGE = 20
 const START_INDEX = 100_000
@@ -28,6 +30,7 @@ export function MessageList() {
     isLoadMoreMessage,
     hasNextMessagePage,
     activeConversationId,
+    conversations,
     setReplyToMessage,
     markMessagesDeleted,
     markMessagesRestored,
@@ -44,6 +47,27 @@ export function MessageList() {
       onError: ({ error, input }) => {
         markMessagesRestored([input.id])
         toast.error(error.serverError)
+      },
+    },
+  )
+
+  const [retryResult, setRetryResult] = useState<{
+    id: string
+    status: "queued" | "failed"
+  } | null>(null)
+  const [windowNow, setWindowNow] = useState(() => new Date())
+  useEffect(() => {
+    const interval = setInterval(() => setWindowNow(new Date()), 60_000)
+    return () => clearInterval(interval)
+  }, [])
+  const { execute: retryMessage, isExecuting: isRetryingMessage } = useAction(
+    retryMessageAction,
+    {
+      onError: ({ input }) => {
+        setRetryResult({ id: input.id, status: "failed" })
+      },
+      onSuccess: ({ input }) => {
+        setRetryResult({ id: input.id, status: "queued" })
       },
     },
   )
@@ -247,24 +271,71 @@ export function MessageList() {
         firstItemIndex={firstItemIndex}
         followOutput
         initialTopMostItemIndex={{ index: "LAST" }}
-        itemContent={(_, message) => (
-          <MessageItem
-            key={message.id}
-            message={message}
-            onChangeHide={() => handleChangeHideState(message)}
-            onChangeLike={() => handleChangeLikeState(message)}
-            onDelete={() => {
-              handleDeleteComment({
-                id: message.id,
-                createdAt: message.createdAt,
-              })
-            }}
-            onEdit={handleEditMessage}
-            onPrivateReply={handlePrivateReplyComment}
-            onReply={handleReplyComment}
-            selectedButtonLabel={getSelectedButtonLabel(messages, message)}
-          />
-        )}
+        itemContent={(_, message) => {
+          const activeConversation = conversations.find(
+            (item) => item.id === activeConversationId,
+          )
+          const contactInbox = activeConversation?.contactInboxes.find(
+            (item) => item.id === message.contactInboxId,
+          )
+          const lastLoadedIncomingMessage = messages
+            .filter(
+              (item) =>
+                item.contactInboxId === message.contactInboxId &&
+                item.messageType === "incoming",
+            )
+            .reduce<Date | null>(
+              (latest, item) =>
+                !latest || new Date(item.createdAt) > latest
+                  ? new Date(item.createdAt)
+                  : latest,
+              null,
+            )
+          const lastIncomingMessageAt =
+            lastLoadedIncomingMessage &&
+            (!contactInbox?.lastIncomingMessageAt ||
+              lastLoadedIncomingMessage >
+                new Date(contactInbox.lastIncomingMessageAt))
+              ? lastLoadedIncomingMessage
+              : (contactInbox?.lastIncomingMessageAt ?? null)
+          const retryWindowClosed =
+            (
+              message.contentAttributes as {
+                delivery?: { channel?: string }
+              } | null
+            )?.delivery?.channel === "whatsapp" &&
+            (!contactInbox ||
+              isMessagingWindowExpired({
+                channel: "whatsapp",
+                lastIncomingMessageAt,
+                now: windowNow,
+              }))
+
+          return (
+            <MessageItem
+              key={message.id}
+              message={message}
+              onChangeHide={() => handleChangeHideState(message)}
+              onChangeLike={() => handleChangeLikeState(message)}
+              onDelete={() => {
+                handleDeleteComment({
+                  id: message.id,
+                  createdAt: message.createdAt,
+                })
+              }}
+              onEdit={handleEditMessage}
+              onPrivateReply={handlePrivateReplyComment}
+              onReply={handleReplyComment}
+              onRetryMessage={retryMessage}
+              retryPending={isRetryingMessage}
+              retryResult={
+                retryResult?.id === message.id ? retryResult.status : undefined
+              }
+              retryWindowClosed={retryWindowClosed}
+              selectedButtonLabel={getSelectedButtonLabel(messages, message)}
+            />
+          )
+        }}
         startReached={loadMoreItems}
       />
     </div>
