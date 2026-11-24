@@ -39,7 +39,9 @@ function NavItemContent({
       {item.icon && <item.icon className="size-5 shrink-0" />}
       <span
         className={
-          compactIconSidebar ? "group-data-[collapsible=icon]:hidden" : undefined
+          compactIconSidebar
+            ? "group-data-[collapsible=icon]:hidden"
+            : undefined
         }
       >
         {item.title}
@@ -55,8 +57,8 @@ function NavItemContent({
     // Cross-zone: use <a> to force full navigation outside the Next router
     return (
       <a
-        className={className}
         aria-label={compactIconSidebar ? item.title : undefined}
+        className={className}
         href={item.url}
         rel="noopener noreferrer"
         target="_blank"
@@ -97,7 +99,9 @@ export function NavMain({
       {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
       <SidebarMenu
         className={
-          compactIconSidebar ? "group-data-[collapsible=icon]:items-center" : undefined
+          compactIconSidebar
+            ? "group-data-[collapsible=icon]:items-center"
+            : undefined
         }
       >
         {items.map((item) => {

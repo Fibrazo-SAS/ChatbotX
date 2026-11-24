@@ -3,10 +3,12 @@ import { type MessageType, messageTypes } from "@chatbotx.io/database/partials"
 import {
   createMessageRepository,
   type MessageWithAttachments,
+  type UpdateMessageDeliveryParams,
 } from "@chatbotx.io/database/repositories"
 import type { MessageModel } from "@chatbotx.io/database/types"
 import { withCache } from "@chatbotx.io/redis"
 import { BaseService } from "../base.service"
+import { ChatbotXException } from "../errors"
 
 type FindByProps = {
   conversationId: string
@@ -108,6 +110,40 @@ class MessageService extends BaseService {
       createdAt,
       workspaceId,
     })
+  }
+
+  async findByIdWithAttachments(props: {
+    tx?: DatabaseClient
+    id: string
+    createdAt: Date
+    workspaceId: string
+  }): Promise<MessageWithAttachments | null> {
+    const { tx = db, id, createdAt, workspaceId } = props
+    const repo = await createMessageRepository(tx)
+    return await repo.findById({
+      id,
+      createdAt,
+      workspaceId,
+    })
+  }
+
+  async updateDelivery(
+    props: UpdateMessageDeliveryParams,
+  ): Promise<{ id: string }> {
+    const updated = await this.tryUpdateDelivery(props)
+    if (!updated) {
+      throw new ChatbotXException(
+        "Message delivery state changed or message was not found",
+      )
+    }
+    return updated
+  }
+
+  async tryUpdateDelivery(
+    props: UpdateMessageDeliveryParams,
+  ): Promise<{ id: string } | null> {
+    const repo = await createMessageRepository()
+    return await repo.updateMessageDelivery(props)
   }
 
   async listLastMessages(props: {

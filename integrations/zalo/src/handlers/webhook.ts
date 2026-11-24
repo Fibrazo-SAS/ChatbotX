@@ -13,6 +13,49 @@ import {
 
 const TAG_EVENT_NAME_SET = new Set<string>(TAG_EVENT_NAMES)
 
+const statusMessageIds = (event: ZaloWebhookEvent): string[] => {
+  const ids = (event.message?.msg_ids ?? []).filter(
+    (id): id is string => typeof id === "string" && id.length > 0,
+  )
+  if (ids.length > 0) {
+    return ids
+  }
+  return event.message?.msg_id ? [event.message.msg_id] : []
+}
+
+/**
+ * Routes a per-message delivery/read receipt into the shared status pipeline.
+ * Zalo sends receipt events with `sender` = Official Account and `recipient` =
+ * follower, the reverse of `user_send_*` events.
+ */
+const enqueueZaloStatus = async (
+  queue: ContextQueue,
+  event: ZaloWebhookEvent,
+  status: "delivered" | "read",
+) => {
+  const messageIds = statusMessageIds(event)
+  const customerId = event.recipient?.id
+  const oaId = event.sender?.id
+  if (messageIds.length === 0 || !(customerId && oaId)) {
+    return
+  }
+  for (const messageId of messageIds) {
+    await queue.add("messageStatus", {
+      type: "messageStatus",
+      data: {
+        integrationType: "zalo",
+        integrationIdentifier: oaId,
+        payload: {
+          messageId,
+          status,
+          timestamp: event.timestamp ?? new Date().toISOString(),
+          customerId,
+        },
+      },
+    })
+  }
+}
+
 const _verifyWebhookSignature = async (
   payload: ZaloWebhookEvent,
   signature: string,
@@ -87,11 +130,11 @@ const handleWebhookEvent = async (
       throw new SdkException("Missing sender/recipient in message event")
     }
 
-    // Delivery receipts carry only the delivered msg_id — no text or
-    // attachments — so routing them to incomingMessage makes the handler
-    // throw "No content found" and the job retry forever. There is no
-    // delivered-status pipeline yet; ack and drop.
+    // Delivery/read receipts carry only the provider msg ids — no text or
+    // attachments — so they must never reach `incomingMessage`. Every id is
+    // reported to the shared per-message delivery pipeline instead.
     if (webhookData.event_name === "user_received_message") {
+      await enqueueZaloStatus(queue, webhookData, "delivered")
       return
     }
 
@@ -105,6 +148,7 @@ const handleWebhookEvent = async (
           payload: webhookData,
         },
       })
+      await enqueueZaloStatus(queue, webhookData, "read")
     } else {
       const integrationIdentifier = webhookData.event_name.includes("user_send")
         ? webhookData.recipient.id

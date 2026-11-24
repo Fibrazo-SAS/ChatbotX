@@ -202,6 +202,28 @@ const handleWebhookEvent = async (
           ],
         }
 
+        // Meta reports delivery per message id (`mids`), unlike read receipts
+        // which only carry a watermark. Each id goes to the shared per-message
+        // delivery pipeline.
+        if (messagingEvent.delivery) {
+          for (const mid of messagingEvent.delivery.mids) {
+            await queue?.add("messageStatus", {
+              type: "messageStatus",
+              data: {
+                integrationType: "messenger",
+                integrationIdentifier: entry.id,
+                payload: {
+                  messageId: mid,
+                  status: "delivered",
+                  timestamp: new Date(messagingEvent.timestamp).toISOString(),
+                  customerId: messagingEvent.sender.id,
+                },
+              },
+            })
+          }
+          continue
+        }
+
         if (messagingEvent.read) {
           await queue?.add("contactMarkAsRead", {
             type: "contactMarkAsRead",

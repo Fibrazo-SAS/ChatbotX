@@ -91,6 +91,18 @@ export type MessageHandlers<
         quickReplies?: MessageButtonTemplate[]
         metadata?: MetadataPayload
         sendFrom?: "inbox"
+        /**
+         * Runtime-only progress callback for persisted, multi-part sends.
+         * Constructed by the worker after dequeuing; never serialized in a job.
+         */
+        deliveryTracking?: {
+          callbackDataForPart?: (partId: string) => string
+          reportPart: (part: {
+            id: string
+            status: "sending" | "accepted" | "failed" | "unknown"
+            providerMessageId?: string
+          }) => Promise<void>
+        }
       }
     },
     {

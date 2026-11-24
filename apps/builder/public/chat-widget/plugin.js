@@ -76,6 +76,19 @@
       // Otherwise every page view would spin up a webchat contact even if
       // the visitor never notices or clicks the bubble.
       let container = null
+      const iframeOrigin = new URL(csmChatWidget.webchatUrl).origin
+
+      function sendVisibility() {
+        const frame = container?.querySelector("iframe")
+        frame?.contentWindow?.postMessage(
+          {
+            type: "ahc:visibility",
+            open: container.classList.contains("ahc-iframe-container--open"),
+            visible: document.visibilityState === "visible",
+          },
+          iframeOrigin,
+        )
+      }
 
       btn.addEventListener("click", () => {
         if (!container) {
@@ -87,19 +100,26 @@
         }
         const isOpen = container.classList.toggle("ahc-iframe-container--open")
         btn.classList.toggle("ahc-btn--open", isOpen)
+        sendVisibility()
       })
 
-      const iframeOrigin = new URL(csmChatWidget.webchatUrl).origin
-
       window.addEventListener("message", (event) => {
-        if (event.origin !== iframeOrigin) {
+        if (
+          !sameOrigin(event.origin, iframeOrigin) ||
+          event.source !== container?.querySelector("iframe")?.contentWindow
+        ) {
           return
+        }
+        if (event.data?.type === "ahc:visibility-ready") {
+          sendVisibility()
         }
         if (event.data?.type === "ahc:hide") {
           container?.classList.remove("ahc-iframe-container--open")
           btn.classList.remove("ahc-btn--open")
+          sendVisibility()
         }
       })
+      document.addEventListener("visibilitychange", sendVisibility)
     },
   }
 
@@ -167,6 +187,26 @@
     }
 
     return value.startsWith("https://") || value.startsWith("http://")
+  }
+
+  function sameOrigin(candidate, expected) {
+    try {
+      if (candidate === "null" || expected === "null") {
+        return false
+      }
+      if (typeof globalThis.Origin !== "undefined") {
+        return globalThis.Origin.from(candidate).isSameOrigin(
+          globalThis.Origin.from(expected),
+        )
+      }
+      const candidateOrigin = new URL(candidate).origin
+      return (
+        candidateOrigin !== "null" &&
+        candidateOrigin === new URL(expected).origin
+      )
+    } catch {
+      return false
+    }
   }
 
   window.csmChatWidget = csmChatWidget

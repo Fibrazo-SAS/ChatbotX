@@ -58,6 +58,7 @@ export class SdkException extends Error {
       category: this.category,
       isRetryable: this.isRetryable,
       isPermanent: this.isPermanent,
+      source: this.code === UNKNOWN_ERROR.code ? "local" : "provider",
     })
   }
 

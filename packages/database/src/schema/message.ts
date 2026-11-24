@@ -13,6 +13,7 @@ import {
 import {
   type ContentType,
   contentTypes,
+  type MessageDelivery,
   type MessageType,
   messageTypes,
   type SenderType,
@@ -67,6 +68,7 @@ export const messageModel = pgTable(
     workspaceId: bigintAsString().notNull(),
     text: text(),
     contentAttributes: jsonb().$type<{
+      delivery?: MessageDelivery
       richResponse?: RichResponseContentAttributes
       [x: string]: unknown
     }>(),

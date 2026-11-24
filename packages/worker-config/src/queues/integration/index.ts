@@ -139,8 +139,10 @@ export type IntegrationJobMessageStatus = {
     integrationIdentifier: string
     payload: {
       messageId: string
-      status: "delivered" | "failed" | "read"
+      status: "sent" | "delivered" | "failed" | "read"
       timestamp: string
+      callbackData?: string
+      customerId?: string
       error?: unknown
     }
   }
@@ -247,6 +249,7 @@ export type IntegrationJobContactMarkAsRead = {
     integrationIdentifier: string
     sourceConversationId: string
     payload: unknown
+    instagramReceiptOnly?: true
   }
 }
 

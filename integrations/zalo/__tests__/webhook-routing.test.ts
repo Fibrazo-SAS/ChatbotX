@@ -22,7 +22,7 @@ const buildProps = (
   }) as unknown as HandleRequestProps<ZaloConfig>
 
 describe("zalo webhookHandler event routing", () => {
-  test("acks user_received_message delivery receipts without enqueueing", async () => {
+  test("routes user_received_message delivery receipts to the status queue", async () => {
     const queueAdd = vi.fn()
 
     const result = await webhookHandler(
@@ -39,7 +39,43 @@ describe("zalo webhookHandler event routing", () => {
     )
 
     expect(result).toBe("ok")
-    expect(queueAdd).not.toHaveBeenCalled()
+    expect(queueAdd).toHaveBeenCalledWith(
+      "messageStatus",
+      expect.objectContaining({
+        type: "messageStatus",
+        data: expect.objectContaining({
+          integrationType: "zalo",
+          integrationIdentifier: "oa-1",
+          payload: expect.objectContaining({
+            messageId: "m-1",
+            status: "delivered",
+            customerId: "user-1",
+          }),
+        }),
+      }),
+    )
+  })
+
+  test("enqueues one status receipt per msg_ids entry", async () => {
+    const queueAdd = vi.fn()
+
+    await webhookHandler(
+      buildProps(
+        {
+          app_id: APP_ID,
+          event_name: "user_received_message",
+          sender: { id: "oa-1" },
+          recipient: { id: "user-1" },
+          message: { msg_ids: ["m-1", "m-2"] },
+        },
+        queueAdd,
+      ),
+    )
+
+    const messageIds = queueAdd.mock.calls
+      .filter(([name]) => name === "messageStatus")
+      .map(([, job]) => job.data.payload.messageId)
+    expect(messageIds).toEqual(["m-1", "m-2"])
   })
 
   test("routes user_send_text to the incomingMessage queue", async () => {

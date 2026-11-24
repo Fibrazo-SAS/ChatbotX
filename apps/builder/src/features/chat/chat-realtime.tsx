@@ -27,6 +27,8 @@ export function ChatRealtime() {
     refreshConversationSummary,
     refreshSysbrazoTicketStatuses,
     reconcileConversations,
+    reconcileMessages,
+    updateMessageDelivery,
   } = useChatStore((state) => state)
 
   usePartySocket({
@@ -48,6 +50,7 @@ export function ChatRealtime() {
       // Reconnects can miss events: realtime delivery is best effort. Pull the
       // current page and the counters again instead of trusting the gap.
       reconcileConversations(workspaceId).catch(() => undefined)
+      reconcileMessages(workspaceId).catch(() => undefined)
     },
     onMessage(e) {
       try {
@@ -65,6 +68,9 @@ export function ChatRealtime() {
             break
           case RealtimeEventType.messageFailed:
             markMessageFailed(data.messageId, data.clientId, data.error)
+            break
+          case RealtimeEventType.messageDeliveryUpdated:
+            updateMessageDelivery(data)
             break
           case RealtimeEventType.messageUpdated:
             updateMessageText(data.messageId, data.newText, {

@@ -274,6 +274,20 @@ export const createMessage = async (props: {
     return null
   }
 
+  if (
+    contactInbox.channel === "whatsapp" &&
+    isMessagingWindowExpired({
+      channel: contactInbox.channel,
+      lastIncomingMessageAt: contactInbox.lastIncomingMessageAt,
+    })
+  ) {
+    throw new ChatbotXException(
+      "WhatsApp messaging window is closed",
+      "messagingWindowClosed",
+      403,
+    )
+  }
+
   const { storageUrl } = await resolveTenantSettings({
     workspaceId: conversation.workspaceId,
   })
@@ -369,9 +383,23 @@ export const createMessage = async (props: {
       ? ("comment" as const)
       : ("message" as const),
     parentId,
-    contentAttributes: savedReplyImageCaption
-      ? { savedReplyImageCaption: true }
-      : (parsedInput.isPrivateReply && { isPrivateReply: true }) || null,
+    contentAttributes: {
+      ...(savedReplyImageCaption ? { savedReplyImageCaption: true } : {}),
+      ...(parsedInput.isPrivateReply ? { isPrivateReply: true } : {}),
+      ...(parentId
+        ? {}
+        : {
+            delivery: {
+              version: 1 as const,
+              channel: contactInbox.channel,
+              attemptId: createId(),
+              revision: 0,
+              status: "queued" as const,
+              parts: [],
+              updatedAt: now.toISOString(),
+            },
+          }),
+    },
   }
 
   const attachmentInputs = uploadedFiles.map((file) => ({

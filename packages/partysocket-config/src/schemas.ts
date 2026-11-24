@@ -4,6 +4,7 @@ export const RealtimeEventType = {
   messageUpdated: "messageUpdated",
   messageIdAssigned: "messageIdAssigned",
   messageFailed: "messageFailed",
+  messageDeliveryUpdated: "messageDeliveryUpdated",
   typing: "typing",
   contactBlocked: "contactBlocked",
   contactUnblocked: "contactUnblocked",
@@ -55,6 +56,65 @@ export type RealtimeEventMessageFailed = {
     messageId: string
     clientId?: string
     error: string | null
+  }
+}
+
+export type RealtimeMessageDeliveryError = {
+  source: "provider" | "transport" | "local"
+  provider: string
+  code?: string | number
+  subcode?: string | number
+  httpStatus?: number
+  message: string
+  details?: Record<string, string | number | boolean | null>
+}
+
+export type RealtimeMessageDeliveryPart = {
+  id: string
+  status:
+    | "not_dispatched"
+    | "sending"
+    | "accepted"
+    | "delivered"
+    | "read"
+    | "failed"
+    | "unknown"
+  providerMessageId?: string
+  updatedAt?: string
+  error?: RealtimeMessageDeliveryError
+}
+
+/**
+ * Safe, bounded projection of the persisted delivery record. Realtime events
+ * must not carry raw provider payloads or exception objects.
+ */
+export type RealtimeMessageDelivery = {
+  version: 1
+  channel: string
+  attemptId: string
+  revision: number
+  status:
+    | "queued"
+    | "sending"
+    | "sent"
+    | "delivered"
+    | "read"
+    | "failed"
+    | "unknown"
+  parts: RealtimeMessageDeliveryPart[]
+  updatedAt: string
+  error?: RealtimeMessageDeliveryError
+}
+
+export type RealtimeEventMessageDeliveryUpdated = {
+  eventType: typeof RealtimeEventType.messageDeliveryUpdated
+  data: {
+    messageId: string
+    conversationId: string
+    inboxId: string
+    attemptId: string
+    revision: number
+    delivery: RealtimeMessageDelivery
   }
 }
 
@@ -144,6 +204,7 @@ export type RealtimeEventData =
   | RealtimeEventMessageIdAssigned
   | RealtimeEventMessageUpdated
   | RealtimeEventMessageFailed
+  | RealtimeEventMessageDeliveryUpdated
   | RealtimeEventContactCommon
   | RealtimeEventContactCustomFieldChanged
   | RealtimeEventConversationAssigned

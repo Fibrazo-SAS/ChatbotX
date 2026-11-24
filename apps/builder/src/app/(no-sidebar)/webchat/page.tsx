@@ -19,7 +19,7 @@ import {
   getHostFromOrigin,
   isOriginAuthorized,
 } from "@/features/integration-webchat/lib/authorized-domain"
-import { createGuestConversationId } from "@/features/integration-webchat/lib/guest-conversation-id"
+import { createReceiptGuestSession } from "@/features/integration-webchat/lib/receipt-capability"
 import { createWebchatAccessToken } from "@/features/integration-webchat/lib/webchat-access-token"
 import { CustomWidgetStyle } from "@/features/integration-webchat/lib/widget-css"
 import { GuestSessionStoreProvider } from "@/features/integration-webchat/providers/store/guest-session-provider"
@@ -119,9 +119,17 @@ export default async function WebchatPage(props: WebchatPageProps) {
   // not bound to a guestConversationId — see webchat-access-token.ts. So a
   // returning visitor's persisted id is trusted as-is whenever the client
   // presents one; only a brand-new visitor gets a freshly minted id.
+  const newReceiptSession = data.guestConversationId
+    ? null
+    : await createReceiptGuestSession(
+        targetWebchat.workspaceId,
+        targetWebchat.id,
+      )
   const guestConversationId =
-    data.guestConversationId ??
-    createGuestConversationId(targetWebchat.workspaceId)
+    data.guestConversationId ?? newReceiptSession?.guestConversationId
+  if (!guestConversationId) {
+    return notFound()
+  }
 
   const accessToken = await createWebchatAccessToken({
     origin: embeddingOrigin,
@@ -154,6 +162,7 @@ export default async function WebchatPage(props: WebchatPageProps) {
     <GuestSessionStoreProvider
       accessToken={accessToken}
       config={config}
+      receiptCapability={newReceiptSession?.receiptCapability}
       serverGuestConversationId={guestConversationId}
       workspaceLogoUrl={workspaceLogoUrl}
     >

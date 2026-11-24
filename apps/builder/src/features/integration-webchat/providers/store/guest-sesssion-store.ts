@@ -11,7 +11,9 @@ import { getWebchatProfileFields } from "../../browser-profile-fields"
 import { getClientEmbeddingOrigin } from "../../lib/authorized-domain"
 import {
   buildGuestStorageKey,
+  buildReceiptStorageKey,
   readLegacyGuestId,
+  readReceiptCapability,
   safeStorageGet,
   safeStorageSet,
 } from "./lib/guest-session"
@@ -24,6 +26,7 @@ export type GuestSessionState = {
   guestConversationId: string | null
   isNewGuestSession: boolean
   accessToken: string | null
+  receiptCapability: string | null
   /**
    * Resolved workspace logo URL, already gated server-side on
    * `config.showLogo` (undefined when the flag is off or no logo is set).
@@ -45,7 +48,10 @@ export type GuestSessionState = {
 
 export type GuestSessionActions = {
   setGuestUser: (user: UserResource) => void
-  initGuestSession: (serverGuestConversationId: string) => void
+  initGuestSession: (
+    serverGuestConversationId: string,
+    receiptCapability?: string | null,
+  ) => void
 
   // messages
   appendMessage: (message: Partial<MessageResource>) => MessageResource
@@ -73,6 +79,7 @@ export const createGuestSessionStore = (
     guestConversationId: null,
     isNewGuestSession: false,
     accessToken,
+    receiptCapability: null,
     workspaceLogoUrl,
     user: null,
     config: props,
@@ -85,7 +92,7 @@ export const createGuestSessionStore = (
 
     isTyping: false,
 
-    initGuestSession: (serverGuestConversationId: string) => {
+    initGuestSession: (serverGuestConversationId, newReceiptCapability) => {
       const { guestConversationId, config } = get()
       if (guestConversationId) {
         return
@@ -94,7 +101,15 @@ export const createGuestSessionStore = (
       const scopedKey = buildGuestStorageKey(config.workspaceId, config.id)
       const scopedGuestId = safeStorageGet(scopedKey)
       if (scopedGuestId) {
-        set({ guestConversationId: scopedGuestId, isNewGuestSession: false })
+        set({
+          guestConversationId: scopedGuestId,
+          isNewGuestSession: false,
+          receiptCapability: readReceiptCapability(
+            config.workspaceId,
+            config.id,
+            scopedGuestId,
+          ),
+        })
         return
       }
 
@@ -106,9 +121,19 @@ export const createGuestSessionStore = (
       }
 
       safeStorageSet(scopedKey, serverGuestConversationId)
+      if (newReceiptCapability) {
+        safeStorageSet(
+          buildReceiptStorageKey(config.workspaceId, config.id),
+          JSON.stringify({
+            guestConversationId: serverGuestConversationId,
+            receiptCapability: newReceiptCapability,
+          }),
+        )
+      }
       set({
         guestConversationId: serverGuestConversationId,
         isNewGuestSession: true,
+        receiptCapability: newReceiptCapability ?? null,
       })
     },
 
@@ -121,7 +146,6 @@ export const createGuestSessionStore = (
         isLoadMoreMessage,
         hasNextMessagePage,
         nextCursorMessage,
-        messages,
         config,
         accessToken,
       } = get()
@@ -156,12 +180,20 @@ export const createGuestSessionStore = (
           )
           .json()
 
-        set({
-          messages: [...data.reverse(), ...messages],
+        set((state) => ({
+          messages: [
+            ...data
+              .reverse()
+              .filter(
+                (message) =>
+                  !state.messages.some((current) => current.id === message.id),
+              ),
+            ...state.messages,
+          ],
           nextCursorMessage: nextCursor,
           hasNextMessagePage: Boolean(nextCursor),
           isLoadMoreMessage: false,
-        })
+        }))
       } catch (error) {
         set({ isLoadMoreMessage: false })
         console.error("Failed to load more messages:", error)

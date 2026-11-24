@@ -21,6 +21,7 @@ import {
   MessageShardUnavailableError,
 } from "../../../errors"
 import { logger } from "../../../logger"
+import { messageDeliverySchema } from "../../../partials"
 import { getSafeSinceTime } from "../../../repositories"
 import type {
   AttachmentLookupRow,
@@ -50,6 +51,7 @@ import type {
   PaginatedMessages,
   PaginationCursor,
   UpdateAttachmentParams,
+  UpdateMessageDeliveryParams,
 } from "../../../repositories/message/message-repository"
 import type { RichResponseContentAttributes } from "../../../schema"
 import type { AttachmentModel, MessageModel } from "../../../types"
@@ -759,6 +761,67 @@ export class ShardedMessageRepository implements IMessageRepository {
       "updateSendError",
       createdAt,
     )
+  }
+
+  async updateMessageDelivery({
+    contactInboxId,
+    conversationId,
+    createdAt,
+    delivery: unvalidatedDelivery,
+    expected,
+    id,
+    workspaceId,
+  }: UpdateMessageDeliveryParams): Promise<{ id: string } | null> {
+    const delivery = messageDeliverySchema.parse(unvalidatedDelivery)
+    const timeRangeShards = await this.getShardsForRange(createdAt, createdAt)
+    const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+    const shards = this.mergeWriteShard(timeRangeShards, writeShard)
+
+    for (const shardInfo of shards) {
+      const client = await this.shardManager.getShardClient(shardInfo.shard)
+      const deliveryPath = sql`${messageModel.contentAttributes}->'delivery'`
+      const expectedDelivery = expected
+        ? and(
+            sql`${deliveryPath}->>'attemptId' = ${expected.attemptId}`,
+            sql`${deliveryPath}->>'revision' = ${String(expected.revision)}`,
+          )
+        : sql`${deliveryPath} IS NULL`
+      const [updated] = await withShardRetry(async () =>
+        client
+          .update(messageModel)
+          .set({
+            contentAttributes: sql`
+              jsonb_set(
+                COALESCE(${messageModel.contentAttributes}, '{}'::jsonb),
+                '{delivery}',
+                ${JSON.stringify(delivery)}::jsonb,
+                true
+              )
+            `,
+            sendError:
+              delivery.status === "failed"
+                ? (delivery.error?.message ?? null)
+                : null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(messageModel.id, id),
+              eq(messageModel.workspaceId, workspaceId),
+              eq(messageModel.conversationId, conversationId),
+              eq(messageModel.contactInboxId, contactInboxId),
+              eq(messageModel.createdAt, createdAt),
+              expectedDelivery,
+            ),
+          )
+          .returning({ id: messageModel.id }),
+      )
+      if (updated) {
+        return updated
+      }
+    }
+
+    return null
   }
 
   updateSourceId(
@@ -1841,6 +1904,44 @@ export class ShardedMessageRepository implements IMessageRepository {
     }
 
     return null
+  }
+
+  async findByDeliveryProviderId(params: {
+    workspaceId: string
+    conversationId: string
+    contactInboxId: string
+    channel: string
+    providerMessageId: string
+  }): Promise<MessageModel[]> {
+    const shards = this.mergeWriteShard(
+      await this.getShardsForRange(
+        new Date("0001-01-01T00:00:00.000Z"),
+        new Date("9999-12-31T23:59:59.999Z"),
+      ),
+      await this.shardManager.getWriteShardInfo(params.workspaceId),
+    )
+    const matches: MessageModel[] = []
+    for (const shard of shards) {
+      const client = await this.shardManager.getShardClient(shard.shard)
+      const rows = await withShardRetry(() =>
+        client
+          .select()
+          .from(messageModel)
+          .where(
+            and(
+              eq(messageModel.workspaceId, params.workspaceId),
+              eq(messageModel.conversationId, params.conversationId),
+              eq(messageModel.contactInboxId, params.contactInboxId),
+              eq(messageModel.messageType, "outgoing"),
+              sql`${messageModel.contentAttributes}->'delivery'->>'channel' = ${params.channel}`,
+              sql`${messageModel.contentAttributes}->'delivery'->'parts' @> ${JSON.stringify([{ providerMessageId: params.providerMessageId }])}::jsonb`,
+            ),
+          )
+          .limit(2),
+      )
+      matches.push(...rows)
+    }
+    return matches
   }
 
   async findBySourceId(

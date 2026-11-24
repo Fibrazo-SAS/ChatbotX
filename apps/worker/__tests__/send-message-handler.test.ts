@@ -12,6 +12,8 @@ const {
   mockRecordOutboundMessageSent,
   mockRecordSendFailure,
   mockChatQueueAdd,
+  mockMessageServiceUpdateDelivery,
+  mockParseSdkError,
 } = vi.hoisted(() => {
   const updateChain = {
     set: vi.fn().mockReturnThis(),
@@ -37,6 +39,10 @@ const {
     mockRecordOutboundMessageSent: vi.fn().mockResolvedValue(undefined),
     mockRecordSendFailure: vi.fn().mockResolvedValue(undefined),
     mockChatQueueAdd: vi.fn().mockResolvedValue(undefined),
+    mockMessageServiceUpdateDelivery: vi
+      .fn()
+      .mockResolvedValue({ id: "msg-1" }),
+    mockParseSdkError: vi.fn().mockResolvedValue({ message: "sdk error" }),
   }
 })
 
@@ -46,6 +52,7 @@ vi.mock("@chatbotx.io/business", () => ({
     recordSendFailure: mockRecordSendFailure,
   },
   contactService: { unblockIfBlocked: mockContactUnblockIfBlocked },
+  messageService: { updateDelivery: mockMessageServiceUpdateDelivery },
 }))
 
 vi.mock("@chatbotx.io/database/client", () => ({
@@ -72,7 +79,7 @@ vi.mock("@chatbotx.io/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@chatbotx.io/sdk")>()
   return {
     ...actual,
-    parseSdkError: vi.fn().mockResolvedValue({ message: "sdk error" }),
+    parseSdkError: mockParseSdkError,
   }
 })
 
@@ -115,6 +122,7 @@ describe("chat send-message handlers", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockRunChannelHandler.mockResolvedValue({ messageIds: ["mid-1"] })
+    mockParseSdkError.mockResolvedValue({ message: "sdk error" })
     mockContactUnblockIfBlocked.mockResolvedValue(null)
     mockResolveIntegrationContextFromContactInbox.mockResolvedValue({
       ctx: { workspaceId: "ws-1" },
@@ -156,6 +164,291 @@ describe("chat send-message handlers", () => {
       workspaceId: "ws-1",
       at: expect.any(Date),
     })
+  })
+
+  test.each([
+    "messenger",
+    "instagram",
+    "telegram",
+  ])("broadcasts the persisted sent status to the open $channel chat", async (channel) => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+
+    if (channel === "instagram") {
+      mockCreateMessageRepository.mockResolvedValueOnce({
+        findById: vi.fn().mockResolvedValue({
+          conversationId: "conv-1",
+          contactInboxId: "ci-1",
+          contentAttributes: {
+            delivery: {
+              version: 1,
+              channel,
+              attemptId: "attempt-1",
+              revision: 0,
+              status: "queued",
+              parts: [],
+              updatedAt: createdAt.toISOString(),
+            },
+          },
+        }),
+      })
+    }
+    await sendMessageToChannel({
+      conversation: conversation as never,
+      contactInbox: { ...contactInbox, channel } as never,
+      message: {
+        id: "msg-1",
+        workspaceId: "ws-1",
+        conversationId: "conv-1",
+        contactInboxId: "ci-1",
+        contentType: "text",
+        messageType: "outgoing",
+        senderType: "user",
+        text: "hello",
+        createdAt,
+        contentAttributes: {
+          delivery: {
+            version: 1,
+            channel,
+            attemptId: "attempt-1",
+            revision: 0,
+            status: "queued",
+            parts: [],
+            updatedAt: createdAt.toISOString(),
+          },
+        },
+      } as never,
+    })
+
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "broadcastEvent",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          workspaceId: "ws-1",
+          event: expect.objectContaining({
+            eventType: "messageDeliveryUpdated",
+            data: expect.objectContaining({
+              messageId: "msg-1",
+              conversationId: "conv-1",
+              inboxId: "inbox-1",
+              delivery: expect.objectContaining({
+                revision: 1,
+                status: "sent",
+              }),
+            }),
+          }),
+        }),
+      }),
+    )
+  })
+
+  test("does not dispatch an Instagram job while the current attempt is sending", async () => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    const delivery = {
+      version: 1,
+      channel: "instagram",
+      attemptId: "attempt-1",
+      revision: 1,
+      status: "sending",
+      parts: [{ id: "part-1", status: "sending" }],
+      updatedAt: createdAt.toISOString(),
+    }
+    mockCreateMessageRepository.mockResolvedValueOnce({
+      findById: vi.fn().mockResolvedValue({
+        conversationId: "conv-1",
+        contactInboxId: "ci-1",
+        contentAttributes: { delivery },
+      }),
+    })
+    await sendMessageToChannel({
+      conversation: conversation as never,
+      contactInbox: { ...contactInbox, channel: "instagram" } as never,
+      message: {
+        id: "msg-1",
+        createdAt,
+        contentAttributes: { delivery: { ...delivery, status: "queued" } },
+      } as never,
+    })
+    expect(mockRunChannelHandler).not.toHaveBeenCalled()
+    expect(mockMessageServiceUpdateDelivery).not.toHaveBeenCalled()
+  })
+
+  test("persists the Instagram provider ID with its originating attempt", async () => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    const delivery = {
+      version: 1,
+      channel: "instagram",
+      attemptId: "attempt-1",
+      revision: 0,
+      status: "queued",
+      parts: [],
+      updatedAt: createdAt.toISOString(),
+    }
+    mockCreateMessageRepository.mockResolvedValueOnce({
+      findById: vi.fn().mockResolvedValue({
+        conversationId: "conv-1",
+        contactInboxId: "ci-1",
+        contentAttributes: { delivery },
+      }),
+    })
+    mockRunChannelHandler.mockImplementationOnce(
+      async (_channel, _method, props) => {
+        await props.data.deliveryTracking.reportPart({
+          id: "part-1",
+          status: "sending",
+        })
+        await props.data.deliveryTracking.reportPart({
+          id: "part-1",
+          status: "accepted",
+          providerMessageId: "ig-mid",
+        })
+        return { messageIds: ["ig-mid"] }
+      },
+    )
+    await sendMessageToChannel({
+      conversation: conversation as never,
+      contactInbox: { ...contactInbox, channel: "instagram" } as never,
+      message: {
+        id: "msg-1",
+        createdAt,
+        contentAttributes: { delivery },
+      } as never,
+    })
+    expect(mockMessageServiceUpdateDelivery).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        expected: { attemptId: "attempt-1", revision: 1 },
+        delivery: expect.objectContaining({
+          parts: [
+            expect.objectContaining({
+              id: "part-1",
+              status: "accepted",
+              providerMessageId: "ig-mid",
+              attemptId: "attempt-1",
+            }),
+          ],
+        }),
+      }),
+    )
+  })
+
+  test("does not retry a provider send when realtime delivery enqueue fails", async () => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    mockChatQueueAdd.mockRejectedValueOnce(
+      new Error("realtime queue unavailable"),
+    )
+
+    await expect(
+      sendMessageToChannel({
+        conversation: conversation as never,
+        contactInbox: contactInbox as never,
+        message: {
+          id: "msg-1",
+          workspaceId: "ws-1",
+          conversationId: "conv-1",
+          contactInboxId: "ci-1",
+          contentType: "text",
+          messageType: "outgoing",
+          senderType: "user",
+          text: "hello",
+          createdAt,
+          contentAttributes: {
+            delivery: {
+              version: 1,
+              channel: "messenger",
+              attemptId: "attempt-1",
+              revision: 0,
+              status: "queued",
+              parts: [],
+              updatedAt: createdAt.toISOString(),
+            },
+          },
+        } as never,
+      }),
+    ).resolves.toEqual({ messageIds: ["mid-1"] })
+
+    expect(mockRunChannelHandler).toHaveBeenCalledTimes(1)
+  })
+
+  test("does not resend after delivery persistence loses a receipt race", async () => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    mockMessageServiceUpdateDelivery.mockRejectedValueOnce(
+      new Error("Message delivery state changed"),
+    )
+
+    await expect(
+      sendMessageToChannel({
+        conversation: conversation as never,
+        contactInbox: contactInbox as never,
+        message: {
+          id: "msg-1",
+          createdAt,
+          contentAttributes: {
+            delivery: {
+              version: 1,
+              channel: "messenger",
+              attemptId: "attempt-1",
+              revision: 0,
+              status: "queued",
+              parts: [],
+              updatedAt: createdAt.toISOString(),
+            },
+          },
+        } as never,
+      }),
+    ).resolves.toEqual({ messageIds: ["mid-1"] })
+
+    expect(mockRunChannelHandler).toHaveBeenCalledTimes(1)
+    expect(mockChatQueueAdd).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    { channel: "webchat", expected: "sent" },
+    { channel: "telegram", expected: "unknown" },
+  ])("records $expected when $channel succeeds without a provider message id", async ({
+    channel,
+    expected,
+  }) => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    mockRunChannelHandler.mockResolvedValueOnce({ messageIds: [] })
+
+    await sendMessageToChannel({
+      conversation: conversation as never,
+      contactInbox: { ...contactInbox, channel } as never,
+      message: {
+        id: "msg-1",
+        createdAt,
+        contentAttributes: {
+          delivery: {
+            version: 1,
+            channel,
+            attemptId: "attempt-1",
+            revision: 0,
+            status: "queued",
+            parts: [],
+            updatedAt: createdAt.toISOString(),
+          },
+        },
+      } as never,
+    })
+
+    expect(mockMessageServiceUpdateDelivery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        delivery: expect.objectContaining({ status: expected }),
+      }),
+    )
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "broadcastEvent",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          event: expect.objectContaining({
+            eventType: "messageDeliveryUpdated",
+            data: expect.objectContaining({
+              delivery: expect.objectContaining({ status: expected }),
+            }),
+          }),
+        }),
+      }),
+    )
   })
 
   test("persists provider message id as sourceId for a bot outgoing message", async () => {
@@ -401,6 +694,81 @@ describe("chat send-message handlers", () => {
 
     expect(mockUpdateSendError).not.toHaveBeenCalled()
     expect(mockChatQueueAdd).not.toHaveBeenCalled()
+  })
+
+  test("persists unlisted provider error details on the message delivery record", async () => {
+    const createdAt = new Date("2026-07-09T08:37:21.108Z")
+    const errorData = {
+      code: 987_654_321,
+      details: { userMessage: "A provider-specific explanation" },
+      message: "Provider rejected the message",
+      source: "provider" as const,
+      statusCode: 400,
+      subcode: -1,
+    }
+    mockParseSdkError.mockResolvedValueOnce(errorData)
+    mockRunChannelHandler.mockRejectedValueOnce(
+      new ChannelError(errorData.message, ChannelErrorCategory.UNKNOWN, {
+        code: errorData.code,
+      }),
+    )
+
+    await sendMessageToChannel({
+      conversation: conversation as never,
+      contactInbox: { ...contactInbox, channel: "whatsapp" } as never,
+      message: {
+        id: "msg-1",
+        clientId: "client-1",
+        createdAt,
+        contentAttributes: {
+          delivery: {
+            version: 1,
+            channel: "whatsapp",
+            attemptId: "attempt-1",
+            revision: 0,
+            status: "queued",
+            parts: [],
+            updatedAt: createdAt.toISOString(),
+          },
+        },
+      } as never,
+    })
+
+    expect(mockMessageServiceUpdateDelivery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expected: { attemptId: "attempt-1", revision: 0 },
+        delivery: expect.objectContaining({
+          status: "failed",
+          error: expect.objectContaining({
+            code: 987_654_321,
+            message: errorData.message,
+            provider: "whatsapp",
+            source: "provider",
+            details: { userMessage: "A provider-specific explanation" },
+          }),
+        }),
+      }),
+    )
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "broadcastEvent",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          workspaceId: "ws-1",
+          event: expect.objectContaining({
+            eventType: "messageDeliveryUpdated",
+            data: expect.objectContaining({
+              messageId: "msg-1",
+              conversationId: "conv-1",
+              inboxId: "inbox-1",
+              delivery: expect.objectContaining({
+                status: "failed",
+                error: expect.objectContaining({ code: 987_654_321 }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    )
   })
 
   test("clears a prior sendError when a retry (attemptsMade > 0) succeeds", async () => {

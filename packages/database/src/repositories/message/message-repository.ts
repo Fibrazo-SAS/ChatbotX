@@ -1,3 +1,4 @@
+import type { MessageDelivery } from "../../partials"
 import type { RichResponseContentAttributes } from "../../schema"
 import type { AttachmentModel, MessageModel } from "../../types"
 
@@ -197,6 +198,16 @@ export interface UpdateAttachmentParams {
   workspaceId: string
 }
 
+export interface UpdateMessageDeliveryParams {
+  contactInboxId: string
+  conversationId: string
+  createdAt: Date
+  delivery: MessageDelivery
+  expected: { attemptId: string; revision: number } | null
+  id: string
+  workspaceId: string
+}
+
 export interface DistributedLock {
   runExclusive<T>(params: {
     key: string
@@ -270,6 +281,14 @@ export interface IMessageRepository {
     params: FindAttachmentByIdParams,
   ): Promise<AttachmentLookupRow | null>
 
+  findByDeliveryProviderId(params: {
+    workspaceId: string
+    conversationId: string
+    contactInboxId: string
+    channel: string
+    providerMessageId: string
+  }): Promise<MessageModel[]>
+
   findById(
     params: FindMessageByIdParams,
   ): Promise<MessageWithAttachments | null>
@@ -327,6 +346,10 @@ export interface IMessageRepository {
     workspaceId: string,
     attributes: { liked: boolean; hidden: boolean },
     createdAt: Date,
+  ): Promise<{ id: string } | null>
+
+  updateMessageDelivery(
+    params: UpdateMessageDeliveryParams,
   ): Promise<{ id: string } | null>
 
   updateMessageText(

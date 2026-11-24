@@ -11,7 +11,7 @@ import { logger } from "../../lib/logger"
 import type { ApiAuthValue } from "../../schema"
 
 const messageStatusPayloadSchema = z.object({
-  messageSourceId: z.string().min(1),
+  messageId: z.string().min(1),
   status: z.string(),
 })
 
@@ -20,12 +20,21 @@ export const sendMessage: MessageHandlers<ApiAuthValue>["sendMessage"] = async (
 ) => {
   const {
     ctx,
-    data: { contact, message, quickReplies },
+    data: { contact, message, quickReplies, deliveryTracking },
   } = props
 
   if (!ctx.auth.callbackUrl) {
     // Inbound-only channels (no callback URL configured) are valid, not an error.
     return { messageIds: [] }
+  }
+
+  const callbackData = deliveryTracking?.callbackDataForPart?.("part-1")
+  if (callbackData) {
+    await deliveryTracking?.reportPart({
+      id: "part-1",
+      status: "sending",
+      providerMessageId: undefined,
+    })
   }
 
   const response = await postSignedEnvelope({
@@ -36,6 +45,7 @@ export const sendMessage: MessageHandlers<ApiAuthValue>["sendMessage"] = async (
       timestamp: new Date().toISOString(),
       contact: { id: contact.id, sourceId: contact.sourceId },
       conversation: { id: message.conversationId },
+      ...(callbackData ? { deliveryCorrelation: callbackData } : {}),
       message: {
         id: message.id,
         text: message.text,
@@ -173,7 +183,7 @@ export const handleMessageStatus: NonNullable<
 
   return Promise.resolve({
     message: {
-      sourceId: validated.messageSourceId,
+      sourceId: validated.messageId,
       messageType: "outgoing",
       contentType: contentTypes.enum.text,
       contentAttributes: { deliveryStatus: validated.status },

@@ -6,7 +6,10 @@ import {
 } from "@chatbotx.io/business"
 import { type NextRequest, NextResponse } from "next/server"
 import { getTranslations } from "next-intl/server"
+import { z } from "zod"
 import { isOriginAuthorized } from "@/features/integration-webchat/lib/authorized-domain"
+import { verifyReceiptCapability } from "@/features/integration-webchat/lib/receipt-capability"
+import { recordWebchatReceipt } from "@/features/integration-webchat/lib/record-receipt"
 import { verifyWebchatAccessToken } from "@/features/integration-webchat/lib/webchat-access-token"
 import { findIntegrationWebchat } from "@/features/integration-webchat/queries"
 import { handleCreateWebchatMessage } from "@/features/messages/actions/create-webchat-message.action"
@@ -21,8 +24,9 @@ import {
 
 const corsHeaders = (origin: string | null, authorized: boolean) => {
   const headers = new Headers({
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Authorization, X-Webchat-Receipt",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     Vary: "Origin",
   })
   // Bearer-token auth (not cookie-based), so no Access-Control-Allow-Credentials.
@@ -205,5 +209,102 @@ export async function POST(req: NextRequest) {
     )
   } catch (e) {
     return serverErrorHandler(e, corsHeaders(requestOrigin, false))
+  }
+}
+
+const receiptRequest = z
+  .object({
+    workspaceId: z.string().regex(/^\d+$/).max(32),
+    webchatId: z.string().regex(/^\d+$/).max(32),
+    guestConversationId: z.string().min(1).max(128),
+    parentOrigin: z.string().max(2048).nullish(),
+    id: z.string().regex(/^\d+$/).max(32),
+    attemptId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    createdAt: z.iso.datetime(),
+    status: z.enum(["delivered", "read"]),
+  })
+  .strict()
+
+export async function PATCH(req: NextRequest) {
+  const requestOrigin = req.headers.get("origin")
+  try {
+    const input = receiptRequest.parse(await req.json())
+    const rateLimit = await checkGuestRateLimit({
+      clientIp: getGuestClientIp(req.headers),
+      guestConversationId: input.guestConversationId,
+      webchatId: input.webchatId,
+    })
+    if (rateLimit.limited) {
+      return await rateLimitResponse(
+        corsHeaders(requestOrigin, false),
+        rateLimit.retryAfter,
+      )
+    }
+    const workspace = await workspaceService.find({
+      where: { id: input.workspaceId },
+    })
+    if (!workspace || isWorkspaceScheduledForDeletion(workspace)) {
+      return await forbiddenResponse(corsHeaders(requestOrigin, false))
+    }
+    const webchat = await findIntegrationWebchat({
+      id: input.webchatId,
+      workspaceId: input.workspaceId,
+    })
+    const { authorized: tokenAuthorized } = await verifyWebchatAccessToken({
+      token: getBearerToken(req),
+      origin: input.parentOrigin,
+      workspaceId: input.workspaceId,
+      webchatId: input.webchatId,
+    })
+    const capabilityAuthorized = await verifyReceiptCapability({
+      token: req.headers.get("x-webchat-receipt"),
+      workspaceId: input.workspaceId,
+      webchatId: input.webchatId,
+      guestConversationId: input.guestConversationId,
+      scope: input.status === "read" ? "message:read" : "message:delivered",
+    })
+    const authorized =
+      tokenAuthorized &&
+      capabilityAuthorized &&
+      (webchat.authorizedDomains.length === 0 ||
+        isOriginAuthorized(input.parentOrigin, webchat.authorizedDomains))
+    const headers = corsHeaders(requestOrigin, authorized)
+    if (!authorized) {
+      return await forbiddenResponse(headers)
+    }
+    const contactInbox = await contactInboxService.findLatestBySource({
+      inboxId: webchat.inboxId,
+      sourceId: input.guestConversationId,
+      workspaceId: input.workspaceId,
+    })
+    if (contactInbox?.channel !== "webchat") {
+      return await forbiddenResponse(headers)
+    }
+    const conversation = await conversationService.findBy({
+      where: {
+        workspaceId: input.workspaceId,
+        contactId: contactInbox.contactId,
+      },
+    })
+    if (!conversation) {
+      return await forbiddenResponse(headers)
+    }
+    const result = await recordWebchatReceipt({
+      id: input.id,
+      attemptId: input.attemptId,
+      createdAt: new Date(input.createdAt),
+      status: input.status,
+      workspaceId: input.workspaceId,
+      conversationId: conversation.id,
+      contactInboxId: contactInbox.id,
+      inboxId: webchat.inboxId,
+    })
+    const statusCode = { ok: 200, conflict: 409, unavailable: 404 }[result]
+    return NextResponse.json(
+      { ok: result === "ok" },
+      { headers, status: statusCode },
+    )
+  } catch (error) {
+    return serverErrorHandler(error, corsHeaders(requestOrigin, false))
   }
 }

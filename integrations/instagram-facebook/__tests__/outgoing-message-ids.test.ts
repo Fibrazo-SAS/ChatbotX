@@ -41,6 +41,99 @@ describe("instagram-facebook outgoing handlers return provider message ids", () 
     expect(result).toEqual({ messageIds: ["ig_provider-1"] })
   })
 
+  test("tracks accepted parts and never resends an accepted part", async () => {
+    const reportPart = vi.fn().mockResolvedValue(undefined)
+    await sendMessage({
+      ctx,
+      data: {
+        contact,
+        message: { id: "msg-1", contentType: "text", text: "hello" },
+        deliveryTracking: { reportPart },
+      },
+    } as never)
+    expect(reportPart.mock.calls).toEqual([
+      [{ id: "part-1", status: "sending" }],
+      [
+        {
+          id: "part-1",
+          status: "accepted",
+          providerMessageId: "ig_provider-1",
+        },
+      ],
+    ])
+
+    mockSendInstagramMessage.mockClear()
+    reportPart.mockClear()
+    const result = await sendMessage({
+      ctx,
+      data: {
+        contact,
+        message: {
+          id: "msg-1",
+          contentType: "text",
+          text: "hello",
+          contentAttributes: {
+            delivery: {
+              parts: [
+                {
+                  id: "part-1",
+                  status: "accepted",
+                  providerMessageId: "ig_provider-1",
+                },
+              ],
+            },
+          },
+        },
+        deliveryTracking: { reportPart },
+      },
+    } as never)
+    expect(result.messageIds).toEqual(["ig_provider-1"])
+    expect(mockSendInstagramMessage).not.toHaveBeenCalled()
+    expect(reportPart).not.toHaveBeenCalled()
+  })
+
+  test("sends only the outstanding part of a multipart retry", async () => {
+    const reportPart = vi.fn().mockResolvedValue(undefined)
+    const result = await sendMessage({
+      ctx,
+      data: {
+        contact,
+        message: {
+          contentType: "text",
+          text: "hello",
+          attachments: [
+            { fileType: "image", url: "https://example.com/image.png" },
+          ],
+          contentAttributes: {
+            delivery: {
+              parts: [
+                {
+                  id: "part-1",
+                  status: "accepted",
+                  providerMessageId: "old-mid",
+                },
+                { id: "part-2", status: "not_dispatched" },
+              ],
+            },
+          },
+        },
+        deliveryTracking: { reportPart },
+      },
+    } as never)
+    expect(mockSendInstagramMessage).toHaveBeenCalledOnce()
+    expect(result.messageIds).toEqual(["old-mid", "ig_provider-1"])
+    expect(reportPart.mock.calls).toEqual([
+      [{ id: "part-2", status: "sending" }],
+      [
+        {
+          id: "part-2",
+          status: "accepted",
+          providerMessageId: "ig_provider-1",
+        },
+      ],
+    ])
+  })
+
   test("sendFlowStep (sendText) returns the Send API message_id", async () => {
     const result = await sendFlowStep({
       ctx,

@@ -19,6 +19,7 @@ const {
   mockConvertButtons,
   mockParseSdkError,
   mockRecordSendFailure,
+  mockRecordStructuredDeliveryFailure,
   mockDbSet,
   mockEnqueueIntegrationJob,
   mockFindSendableBroadcast,
@@ -84,6 +85,7 @@ const {
     mockConvertButtons: vi.fn().mockReturnValue([]),
     mockParseSdkError: vi.fn().mockResolvedValue({ message: "sdk error" }),
     mockRecordSendFailure: vi.fn().mockResolvedValue(undefined),
+    mockRecordStructuredDeliveryFailure: vi.fn().mockResolvedValue(undefined),
     mockDbSet,
     mockEnqueueIntegrationJob: vi.fn().mockResolvedValue(undefined),
     mockFindSendableBroadcast: vi.fn().mockResolvedValue({ id: "broadcast-1" }),
@@ -193,6 +195,7 @@ vi.mock("../src/lib/logger", () => ({
 }))
 
 vi.mock("../src/chat/handlers/send-message", () => ({
+  recordStructuredMessageSendError: mockRecordStructuredDeliveryFailure,
   sendFlowStepToChannel: mockSendFlowStep,
 }))
 
@@ -491,6 +494,16 @@ describe("processWhatsappTemplate", () => {
     ).resolves.toBeUndefined()
 
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockRecordStructuredDeliveryFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageId: "msg-created",
+        delivery: expect.objectContaining({
+          channel: "whatsapp",
+          status: "queued",
+        }),
+        errorData: expect.objectContaining({ message: "sdk error" }),
+      }),
+    )
     expect(mockEmit).toHaveBeenCalledWith(
       "message:failed",
       expect.objectContaining({ occurredAt: expect.any(Date) }),
@@ -521,6 +534,9 @@ describe("processWhatsappTemplate", () => {
     ).rejects.toBe(error)
 
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockRecordStructuredDeliveryFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: "msg-created" }),
+    )
   })
 
   test("template-not-found failure emits message:failed with inboxId in context", async () => {

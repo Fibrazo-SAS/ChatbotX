@@ -24,6 +24,19 @@ type AutomaticEventPayload = {
   wabaId: string
   payload: WhatsappAutomaticEventPayload
 }
+type WhatsappStatusPayload = {
+  phoneNumberId: string
+  payload: {
+    phoneID: string
+    phone: string
+    recipientUserId?: string
+    messageId: string
+    status: string
+    timestamp: string
+    callbackData?: string
+    error?: unknown
+  }
+}
 type WebhookQueue = HandleRequestProps<WhatsappConfig>["queue"]
 
 /**
@@ -89,6 +102,89 @@ const readWebhookEntries = (rawBody: unknown): unknown[] => {
 
   const entries = (rawBody as { entry?: unknown }).entry
   return Array.isArray(entries) ? entries : []
+}
+
+export const extractWhatsappStatusPayloads = (
+  rawBody: unknown,
+): WhatsappStatusPayload[] => {
+  const payloads: WhatsappStatusPayload[] = []
+  for (const entry of readWebhookEntries(rawBody)) {
+    if (typeof entry !== "object" || entry === null) {
+      continue
+    }
+    const changes = (entry as { changes?: unknown }).changes
+    if (!Array.isArray(changes)) {
+      continue
+    }
+    for (const change of changes) {
+      if (typeof change !== "object" || change === null) {
+        continue
+      }
+      const field = (change as { field?: unknown }).field
+      const value = (change as { value?: unknown }).value
+      if (field !== "messages" || typeof value !== "object" || value === null) {
+        continue
+      }
+      const typedValue = value as {
+        metadata?: { phone_number_id?: unknown }
+        statuses?: unknown
+      }
+      const phoneNumberId = typedValue.metadata?.phone_number_id
+      if (
+        typeof phoneNumberId !== "string" ||
+        !Array.isArray(typedValue.statuses)
+      ) {
+        continue
+      }
+      for (const statusEntry of typedValue.statuses) {
+        if (typeof statusEntry !== "object" || statusEntry === null) {
+          continue
+        }
+        const status = statusEntry as {
+          id?: unknown
+          recipient_id?: unknown
+          status?: unknown
+          timestamp?: unknown
+          biz_opaque_callback_data?: unknown
+          errors?: unknown
+        }
+        if (
+          typeof status.id !== "string" ||
+          typeof status.status !== "string" ||
+          typeof status.timestamp !== "string"
+        ) {
+          continue
+        }
+        const recipientId =
+          typeof status.recipient_id === "string" ? status.recipient_id : ""
+        const recipientUserId = extractWhatsappStatusRecipientUserId({
+          entry: [
+            {
+              changes: [{ value: { statuses: [statusEntry] } }],
+            },
+          ],
+        })
+        payloads.push({
+          phoneNumberId,
+          payload: {
+            phoneID: phoneNumberId,
+            phone: recipientId,
+            ...(recipientUserId ? { recipientUserId } : {}),
+            messageId: status.id,
+            status: status.status,
+            timestamp: status.timestamp,
+            ...(typeof status.biz_opaque_callback_data === "string"
+              ? { callbackData: status.biz_opaque_callback_data }
+              : {}),
+            ...(Array.isArray(status.errors) && status.errors[0]
+              ? { error: status.errors[0] }
+              : {}),
+          },
+        })
+      }
+    }
+  }
+  return payloads
 }
 
 type AutomaticEventFieldExtractor = (props: {
@@ -225,16 +321,19 @@ const readVerifiedPostPayloads = async (
   rawBodyBuffer: ArrayBuffer
   coexistPayloads: CoexistPayload[]
   automaticEventPayloads: AutomaticEventPayload[]
+  statusPayloads: WhatsappStatusPayload[]
 }> => {
   let rawBodyBuffer = new ArrayBuffer(0)
   let rawBodyText = ""
   let coexistPayloads: CoexistPayload[] = []
   let automaticEventPayloads: AutomaticEventPayload[] = []
+  let statusPayloads: WhatsappStatusPayload[] = []
   try {
     rawBodyBuffer = await req.arrayBuffer()
     rawBodyText = new TextDecoder().decode(rawBodyBuffer)
     const rawBody = JSON.parse(rawBodyText) as unknown
     coexistPayloads = extractCoexistPayloads(rawBody)
+    statusPayloads = extractWhatsappStatusPayloads(rawBody)
     try {
       automaticEventPayloads = extractAutomaticEventPayloads(rawBody)
     } catch (err) {
@@ -247,7 +346,12 @@ const readVerifiedPostPayloads = async (
     logger.debug("Whatsapp webhook raw body was not JSON; continuing")
   }
 
-  return { rawBodyBuffer, coexistPayloads, automaticEventPayloads }
+  return {
+    rawBodyBuffer,
+    coexistPayloads,
+    automaticEventPayloads,
+    statusPayloads,
+  }
 }
 
 const capturePostResult = async (input: {
@@ -360,6 +464,7 @@ const dispatchWebhookResult = async (
     | { type: "message"; data: OnMessageArgs }
     | { type: "status"; data: OnStatusArgs }
     | null,
+  dispatchStatus = true,
 ): Promise<void> => {
   if (result?.type === "message" && result.data.message) {
     await queue?.add("incomingMessage", {
@@ -372,7 +477,7 @@ const dispatchWebhookResult = async (
     })
   }
 
-  if (result?.type === "status") {
+  if (dispatchStatus && result?.type === "status") {
     const statusData = result.data
 
     if (
@@ -402,6 +507,25 @@ const dispatchWebhookResult = async (
   }
 }
 
+const enqueueWhatsappStatusPayloads = async (
+  queue: WebhookQueue,
+  payloads: WhatsappStatusPayload[],
+): Promise<void> => {
+  for (const { phoneNumberId, payload } of payloads) {
+    if (!["sent", "delivered", "read", "failed"].includes(payload.status)) {
+      continue
+    }
+    await queue?.add("messageStatus", {
+      type: "messageStatus",
+      data: {
+        integrationIdentifier: phoneNumberId,
+        integrationType: "whatsapp",
+        payload,
+      },
+    })
+  }
+}
+
 export const webhookHandler = async (
   props: HandleRequestProps<WhatsappConfig>,
 ) => {
@@ -423,8 +547,12 @@ export const webhookHandler = async (
       // Using arrayBuffer() preserves the exact bytes for HMAC verification;
       // text() would silently re-encode, risking a signature mismatch on
       // non-ASCII payloads. We decode to string only for JSON parsing.
-      const { rawBodyBuffer, coexistPayloads, automaticEventPayloads } =
-        await readVerifiedPostPayloads(props.req)
+      const {
+        rawBodyBuffer,
+        coexistPayloads,
+        automaticEventPayloads,
+        statusPayloads,
+      } = await readVerifiedPostPayloads(props.req)
       const result = await capturePostResult({
         req: props.req,
         rawBodyBuffer,
@@ -432,7 +560,12 @@ export const webhookHandler = async (
       })
       await enqueueCoexistPayloads(props.queue, coexistPayloads)
       await enqueueAutomaticEventPayloads(props.queue, automaticEventPayloads)
-      await dispatchWebhookResult(props.queue, result)
+      await enqueueWhatsappStatusPayloads(props.queue, statusPayloads)
+      await dispatchWebhookResult(
+        props.queue,
+        result,
+        statusPayloads.length === 0,
+      )
 
       return "ok"
     } catch {

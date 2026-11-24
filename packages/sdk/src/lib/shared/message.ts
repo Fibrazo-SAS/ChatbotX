@@ -100,7 +100,23 @@ export type OutgoingMessage = {
   id: string
   workspaceId: string
   additionalAttributes?: { [x: string]: unknown }
-  contentAttributes?: { [x: string]: unknown } | null
+  contentAttributes?: {
+    [x: string]: unknown
+    delivery?: {
+      parts?: Array<{
+        id: string
+        status:
+          | "not_dispatched"
+          | "sending"
+          | "accepted"
+          | "delivered"
+          | "read"
+          | "failed"
+          | "unknown"
+        providerMessageId?: string
+      }>
+    }
+  } | null
   conversationId: string
   contentType: ContentType
   text: string | null
