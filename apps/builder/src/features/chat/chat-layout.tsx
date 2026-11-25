@@ -36,6 +36,7 @@ import { QuickRepliesPanel } from "../saved-replies/quick-replies-panel"
 import type { SavedReplyResource } from "../saved-replies/schema/resource"
 import { ChatRealtime } from "./chat-realtime"
 import { useChatStore } from "./store/chat-store-provider"
+import { selectActiveConversation } from "./store/chat-store-selectors"
 
 type ChatLayoutProps = {
   canManageSavedReplies?: boolean
@@ -56,7 +57,6 @@ export const ChatLayout = (props: ChatLayoutProps) => {
   } = props
 
   const {
-    conversations,
     isFirstLoadConversation,
     isLoadingConversation,
     isBootstrappingUrlConversation,
@@ -64,8 +64,14 @@ export const ChatLayout = (props: ChatLayoutProps) => {
     updateConversation,
   } = useChatStore((state) => state)
 
-  const [activeConversation, setActiveConversation] =
-    useState<ConversationResource | null>(null)
+  const selectedConversation = useChatStore(selectActiveConversation)
+  const activeConversation: ConversationResource | null = selectedConversation
+    ? {
+        ...selectedConversation,
+        additionalAttributes:
+          selectedConversation.additionalAttributes as ConversationAttributes,
+      }
+    : null
   const [activeTab, setActiveTab] = useState<"chat" | "quickReplies">("chat")
   const [contactCollapsed, setContactCollapsed] = useState(false)
   const collapseButtonRef = useRef<HTMLButtonElement>(null)
@@ -84,9 +90,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
     isFirstLoadConversation ||
     isBootstrappingUrlConversation
   )
-  const selectedContact = conversations.find(
-    (conversation) => conversation.id === activeConversationId,
-  )?.contact
+  const selectedContact = selectedConversation?.contact
   const contactInitials = (selectedContact?.fullName ?? "")
     .trim()
     .split(WHITESPACE_PATTERN)
@@ -125,21 +129,6 @@ export const ChatLayout = (props: ChatLayoutProps) => {
       },
     },
   )
-
-  useEffect(() => {
-    const selectedConversation = conversations.find(
-      (c) => c.id === activeConversationId,
-    )
-    if (selectedConversation) {
-      setActiveConversation({
-        ...selectedConversation,
-        additionalAttributes:
-          selectedConversation.additionalAttributes as ConversationAttributes,
-      })
-    } else {
-      setActiveConversation(null)
-    }
-  }, [activeConversationId, conversations])
 
   return (
     <div className="flex h-dvh min-h-0 min-w-0 bg-background">

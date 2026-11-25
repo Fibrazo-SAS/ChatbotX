@@ -8,18 +8,18 @@ import Link from "next/link"
 import { useLocale, useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
+import { selectActiveConversation } from "@/features/chat/store/chat-store-selectors"
 import { useWorkspaceId } from "@/hooks/routing"
 
 export function ConversationInfo() {
   const t = useTranslations()
   const locale = useLocale()
   const workspaceId = useWorkspaceId()
-  const { activePost, loadActivePost, activeConversationId, conversations } =
-    useChatStore((state) => state)
-
-  const activeConversation = conversations.find(
-    (c) => c.id === activeConversationId,
+  const { activePost, loadActivePost, activeConversationId } = useChatStore(
+    (state) => state,
   )
+
+  const activeConversation = useChatStore(selectActiveConversation)
   const channel = activeConversation?.contactInboxes?.[0]?.channel as
     | ChannelType
     | undefined

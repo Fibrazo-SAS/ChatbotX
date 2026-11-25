@@ -168,6 +168,22 @@ it; `chat-realtime.tsx` triggers it on `messageCreated`,
 reloaded, so rows never move under the agent. Failures are swallowed and keep
 the previous summary.
 
+Ticket #15945 adds targeted assignment membership reconciliation. The
+session-authenticated `POST /workspaces/{workspaceId}/conversations/membership`
+checks up to 100 conversation IDs against the same server filter builder,
+independently of cursor position. The store removes rows that stop matching
+"Mías" or another assignee filter and adds matching recipient rows that were
+absent from the loaded page. Selection and pagination cursors are preserved.
+
+The open detail is retained separately in `activeConversationDetail`, so the
+sender still sees the blocked transfer state after the row leaves "Mías".
+Missing-row insertion on a subsequent message also checks assignment-filter
+membership; it cannot silently put the transferred chat back in the sender's
+personal inbox. A filter/reset epoch discards previous-view responses;
+per-conversation mutation versions refetch changed targets without losing
+unrelated assignment updates. See `conversation-assignment.md` for the
+transition and notice rules.
+
 ## Sysbrazo ticket updates
 
 Sysbrazo pushes `client.incident.detected` / `client.incident.resolved` (batches

@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   executeAsync: vi.fn(),
   setAssignee: vi.fn(),
   refreshConversationSummary: vi.fn(),
-  refreshConversationAssignment: vi.fn(),
+  refreshConversationAssignment: vi.fn().mockResolvedValue(undefined),
+  reconcileConversationMembership: vi.fn().mockResolvedValue(undefined),
   success: vi.fn(),
   error: vi.fn(),
   warning: vi.fn(),
@@ -33,8 +34,8 @@ vi.mock("next-safe-action/hooks", () => ({
     isPending: mocks.pending,
   }),
 }))
-vi.mock("@/features/conversations/actions/assign-conversation.action", () => ({
-  assignConversationAction: vi.fn(),
+vi.mock("@/features/conversations/actions/take-conversation.action", () => ({
+  takeConversationAction: vi.fn(),
 }))
 vi.mock("@/features/chat/store/chat-store-provider", () => ({
   useChatStore: (select: (state: typeof mocks) => unknown) => select(mocks),
@@ -165,8 +166,9 @@ describe("TakeChatAction", () => {
     await click("Take")
     await click("confirm")
     expect(mocks.executeAsync).toHaveBeenCalledExactlyOnceWith({
-      contactIds: ["contact"],
-      assignedId: "u_me",
+      conversationId: "chat",
+      expectedAssignedUserId: "other",
+      expectedAssignedInboxTeamId: null,
     })
     expect(mocks.setAssignee).toHaveBeenCalledWith("u_me", "chat")
     expect(mocks.refreshConversationSummary).toHaveBeenCalledWith("workspace")
@@ -181,6 +183,10 @@ describe("TakeChatAction", () => {
     await click("Take")
     await click("confirm")
     expect(mocks.error).toHaveBeenCalledWith("Rejected")
+    expect(mocks.refreshConversationAssignment).toHaveBeenCalledWith(
+      "workspace",
+      "chat",
+    )
     expect(mocks.setAssignee).not.toHaveBeenCalled()
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   })
@@ -191,7 +197,42 @@ describe("TakeChatAction", () => {
     await click("Take")
     await click("confirm")
     expect(mocks.error).toHaveBeenCalledWith("assignmentChanged")
+    expect(mocks.refreshConversationAssignment).toHaveBeenCalledWith(
+      "workspace",
+      "chat",
+    )
     expect(mocks.setAssignee).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "rejection",
+    "network",
+  ])("keeps a failed %s take blocked even when assignment recovery is offline", async (kind) => {
+    if (kind === "rejection") {
+      mocks.executeAsync.mockResolvedValue({ serverError: "Rejected" })
+    } else {
+      mocks.executeAsync.mockRejectedValue(new Error("offline"))
+    }
+    mocks.refreshConversationAssignment.mockRejectedValue(
+      new Error("refresh offline"),
+    )
+    render()
+    await click("Take")
+    await click("confirm")
+    expect(mocks.setAssignee).not.toHaveBeenCalled()
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+
+  test("keeps a confirmed take successful when membership reconciliation fails", async () => {
+    mocks.reconcileConversationMembership.mockRejectedValueOnce(
+      new Error("offline"),
+    )
+    render(conversation(null))
+    await click("Take")
+    expect(mocks.setAssignee).toHaveBeenCalledWith("u_me", "chat")
+    expect(mocks.success).toHaveBeenCalled()
+    expect(mocks.error).not.toHaveBeenCalled()
   })
 
   test.each([

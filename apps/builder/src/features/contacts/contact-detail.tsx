@@ -33,6 +33,7 @@ import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
+import { selectConversationById } from "../chat/store/chat-store-selectors"
 import { getBrowserTimezone } from "../contact-filter/lib/timezone"
 import type { ContactInboxResource } from "../contact-inboxes/schema/resource"
 import { ContactCustomFieldManage } from "../custom-fields/contact-custom-field-manage"
@@ -204,7 +205,9 @@ export const ContactDetail = ({
   const t = useTranslations()
 
   const workspaceId = useWorkspaceId()
-  const { conversations } = useChatStore((state) => state)
+  const conversation = useChatStore((state) =>
+    selectConversationById(state, activeConversationId),
+  )
   const [timezone, setTimezone] = useState("UTC")
 
   const [selectedField, setSelectedField] =
@@ -321,10 +324,6 @@ export const ContactDetail = ({
 
   useEffect(() => {
     if (activeConversationId && initializedCustomFields) {
-      const conversation = conversations.find(
-        (item) => item.id === activeConversationId,
-      )
-
       if (conversation?.contact) {
         const activeContactInbox = conversation.contactInboxes[0]
         const channelContactId = activeContactInbox?.sourceId
@@ -457,7 +456,7 @@ export const ContactDetail = ({
     }
   }, [
     activeConversationId,
-    conversations,
+    conversation,
     initializedCustomFields,
     contact,
     customFieldMap,

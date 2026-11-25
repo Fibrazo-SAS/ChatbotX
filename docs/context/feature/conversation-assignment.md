@@ -17,9 +17,9 @@ The rule is shared across channels. Taking a chat does not reopen an expired pro
 
 `TakeChatAction` provides the header button and the item in the three-dot menu's attention group. Both use the same confirmation and action logic.
 
-The component calls the existing `assignConversationAction` with the contact id and `u_<currentUserId>`. The server derives the actor from the authenticated user and validates the assignee's workspace membership.
+The component calls `takeConversationAction` with the conversation ID and the user/team assignment the advisor reviewed. The server derives the actor from the authenticated user and validates enabled workspace membership and inbox access.
 
-Assignment remains contact-wide: all conversations of the contact are assigned, not just the open conversation. No message is created or sent to the customer.
+Individual header/menu taking is conversation-scoped after #15945. Generic contact assignment through `assignConversationAction`, bulk operations, and public APIs retain their existing contact-wide scope. Taking or transferring does not create a customer message.
 
 After success, the component updates the source conversation, clears its takeover notice, refreshes the summary counters, and shows a success toast. A delayed action targets the original conversation id even if the advisor has switched chats.
 
@@ -49,6 +49,34 @@ Rejections use `conversationAssignedToAnotherAgent` with HTTP status 403. The bu
 
 The guard does not change public/workspace-token API sends, guest webchat, bot/flow jobs, or channel workers. It checks ownership at request validation; it is not a lock spanning assignment changes and provider dispatch.
 
+## Transferring a chat
+
+`TransferChatAction` adds "Transferir a un asesor" to the attention group. It is enabled only for the current responsible advisor. The dialog fetches other enabled workspace members with inbox access, supports one selected recipient and a case-insensitive name search, and displays initials and server-calculated workload counts.
+
+`conversationService.listTransferAdvisors` counts non-archived conversations directly assigned to each eligible member in the workspace. It does not use the browser's loaded page, active filters, or one query per advisor. Missing groups display zero; a request failure remains an error.
+
+`transferConversationAction` calls `conversationService.transferToAdvisor`. The shared `advisor-assignment.ts` business module validates membership and applies a transaction-owned conditional update, scoped by workspace, conversation, and the expected user/team assignment. A stale assignment returns `assignmentChanged` with status 409. `takeForAdvisor` uses the same transition mechanism. Same-contact sibling conversations are unchanged.
+
+The transaction commits before cache invalidation, realtime events, domain/analytics events, and notification enqueueing. Post-commit transport failures are logged independently and do not turn an already-committed transfer into a rejected action. Generic assignment keeps its existing mutation entry point.
+
+Scoped events add optional `assignmentKind` and `eventId` fields. Older producers and clients remain compatible. Push job IDs include the scoped transition ID so a later legitimate transfer back to the same advisor is not suppressed by a retained earlier job. Taking never sends a push to oneself.
+
+The recipient gets an in-app toast for a transfer event even if the conversation is absent from the loaded list. The realtime adapter keeps a bounded event-ID deduplication set; a new transfer ID produces a new notice. Push still depends on existing Expo configuration and registered devices. Neither channel is a delivery-receipt system.
+
+The sender sees "Chat transferido a {advisor}" with the approved fallback "El chat ya está asignado a {advisor}. Ya no está en tu bandeja." This confirms assignment without claiming notification receipt.
+
+## Filtered membership and retained detail
+
+`POST /workspaces/{workspaceId}/conversations/membership` is session-authenticated and checks at most 100 IDs against the same server-side filter builder as the conversation list. It ignores cursor pagination for those IDs. Workspace-token APIs are unchanged.
+
+The store reconciles only the requested rows: remove non-matches, replace matches, and prepend matching missing recipient rows without changing selection or the existing cursor. Assignment-scoped inboxes also check membership on reconnect and before inserting a missing row for a new message. A filter/reset epoch rejects responses from a previous view. Per-conversation mutation versions refetch changed targets without dropping unrelated chats or overwriting newer messages/read state. Reset also invalidates in-flight page requests.
+
+`activeConversationDetail` holds one authorized open snapshot separately from filtered list membership. `selectActiveConversation` and `selectConversationById` serve detail consumers, including header, composer, message retries/actions, saved replies, contact panels, notes, and flow selection. A transferred row can leave "Mías" while its blocked detail remains open. Confirmed forbidden/not-found detail refreshes remove it; transient transport errors retain it.
+
+Session-local `transferNotices` select "Transferiste este chat a {advisor}" and "Para volver a responder, toma el chat de nuevo." Retaking clears the transfer notice and restores the assignment state. After a reload without transfer context, the generic other-advisor block applies.
+
+The per-chat assignee selector is read-only while another advisor owns the conversation, so self-assignment or unassignment there cannot bypass "Tomar chat". Generic administrative/bulk assignment is unchanged. Taking does not reopen an expired provider messaging window.
+
 ## Files
 
 - Ownership helpers: `apps/builder/src/features/conversations/utils/assignment.ts`
@@ -58,12 +86,15 @@ The guard does not change public/workspace-token API sends, guest webchat, bot/f
 - Server guard: `apps/builder/src/features/messages/utils/assignment-guard.ts`
 - Client-safe error identifier: `apps/builder/src/features/messages/utils/assignment-error.ts`
 - Assignment state: `apps/builder/src/features/chat/store/chat-store.ts`
+- Detail selectors: `apps/builder/src/features/chat/store/chat-store-selectors.ts`
+- Transfer UI: `apps/builder/src/features/conversations/components/transfer-chat-action.tsx`
+- Conditional transitions and counts: `packages/business/src/conversation/advisor-assignment.ts`
 - Realtime adapter: `apps/builder/src/features/chat/chat-realtime.tsx`
 - Server event: `packages/business/src/conversation/service.ts`
 - Event contract: `packages/partysocket-config/src/schemas.ts`
 
 ## Verification
 
-The implementation record and exact check results are in `spec/feature/15947/context.md`. The two-user manual QA script is in `spec/feature/15947/spec.md`.
+The original take-chat implementation record is in `spec/feature/15947/context.md`. Transfer changes, verification results, and remaining two-user QA are in `spec/feature/15945/context.md`.
 
 No migration, dependency, feature flag, or new permission is required.

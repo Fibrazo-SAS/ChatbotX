@@ -154,6 +154,8 @@ export type RealtimeEventConversationAssigned = {
     assignedUserId: string | null
     assignedInboxTeamId: string | null
     assignedBy?: string | null
+    assignmentKind?: "transfer" | "take"
+    eventId?: string
   }
 }
 

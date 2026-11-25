@@ -36,6 +36,7 @@ import { useState } from "react"
 import { MediaLibraryTrigger } from "@/features/media-library/components/media-library-trigger"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../../chat/store/chat-store-provider"
+import { selectActiveConversation } from "../../chat/store/chat-store-selectors"
 import type { MessageResourceWithRelations } from "../schema/resource"
 
 type NewAttachment = {
@@ -277,10 +278,7 @@ export const MessageActions = ({
   const t = useTranslations()
   const [open, setOpen] = useState(false)
 
-  const { conversations, activeConversationId } = useChatStore((state) => state)
-  const activeConversation = conversations.find(
-    (c) => c.id === activeConversationId,
-  )
+  const activeConversation = useChatStore(selectActiveConversation)
   const channel = activeConversation?.contactInboxes?.[0]?.channel
 
   const isDeleted = message.deletedAt != null

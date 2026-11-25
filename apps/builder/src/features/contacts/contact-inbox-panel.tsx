@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { client } from "@/lib/orpc/orpc"
 import type { ContactAppointmentResource } from "../appointments/schema/resource"
 import { useChatStore } from "../chat/store/chat-store-provider"
+import { selectConversationById } from "../chat/store/chat-store-selectors"
 import { ContactNotesManage } from "../contact-notes/contact-notes-manage"
 import type { ContactOnSequenceWithRelations } from "../contact-sequences/schema"
 import UpdateContactSequenceField from "../contact-sequences/update-contact-sequence-field"
@@ -37,14 +38,12 @@ export const ContactInboxPanel = ({
 }) => {
   const t = useTranslations()
 
-  const { conversations } = useChatStore((state) => state)
   const customFieldChangeSignal = useChatStore(
     (state) => state.customFieldChangeSignal,
   )
 
-  const activeConversation = useMemo(
-    () => conversations.find((c) => c.id === activeConversationId) ?? null,
-    [conversations, activeConversationId],
+  const activeConversation = useChatStore((state) =>
+    selectConversationById(state, activeConversationId),
   )
   const storeContact = activeConversation?.contact ?? null
 

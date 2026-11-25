@@ -4,7 +4,10 @@ import {
   type RealtimeEventData,
   RealtimeEventType,
 } from "@chatbotx.io/partysocket-config"
+import { useTranslations } from "next-intl"
 import usePartySocket from "partysocket/react"
+import { useRef } from "react"
+import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
 import { authClient } from "@/lib/auth/auth-client"
 import type { MessageResourceWithRelations } from "../messages/schema/resource"
@@ -12,6 +15,8 @@ import { useTenantSettings } from "../tenant"
 import { useChatStore } from "./store/chat-store-provider"
 
 export function ChatRealtime() {
+  const t = useTranslations()
+  const seenAssignments = useRef(new Set<string>())
   const workspaceId = useWorkspaceId()
   const { wsUrl } = useTenantSettings()
   const { data: session } = authClient.useSession()
@@ -30,6 +35,7 @@ export function ChatRealtime() {
     reconcileConversations,
     reconcileMessages,
     updateMessageDelivery,
+    reconcileConversationMembership,
   } = useChatStore((state) => state)
 
   usePartySocket({
@@ -111,6 +117,32 @@ export function ChatRealtime() {
               currentUserId: session?.user.id,
             })
             refreshConversationSummary(workspaceId)
+            reconcileConversationMembership(
+              workspaceId,
+              data.conversationIds,
+            ).catch(() => undefined)
+            if (
+              data.assignmentKind === "transfer" &&
+              data.eventId &&
+              data.assignedUserId === session?.user.id &&
+              data.assignedBy !== session?.user.id
+            ) {
+              const key = `${workspaceId}-${data.eventId}`
+              if (!seenAssignments.current.has(key)) {
+                seenAssignments.current.add(key)
+                if (seenAssignments.current.size > 100) {
+                  const oldest = seenAssignments.current.values().next().value
+                  if (oldest) {
+                    seenAssignments.current.delete(oldest)
+                  }
+                }
+                toast.success(t("transferChat.receivedTitle"), {
+                  description: t("transferChat.receivedDescription", {
+                    contact: t("takeChat.contactFallback"),
+                  }),
+                })
+              }
+            }
             break
           case RealtimeEventType.conversationCreated:
             refreshConversationSummary(workspaceId)
