@@ -691,7 +691,12 @@ class ConversationService extends BaseService {
     })
     await this.broadcastConversationEvent(workspaceId, {
       eventType: RealtimeEventType.conversationAssigned,
-      data: { conversationIds: ids, assignedUserId, assignedInboxTeamId },
+      data: {
+        conversationIds: ids,
+        assignedUserId,
+        assignedInboxTeamId,
+        assignedBy: props.assignedBy ?? null,
+      },
     })
 
     if (assignedUserId && assignedUserId !== props.assignedBy) {
@@ -1136,6 +1141,7 @@ class ConversationService extends BaseService {
             conversationIds: string[]
             assignedUserId: string | null
             assignedInboxTeamId: string | null
+            assignedBy?: string | null
           }
         },
   ): Promise<void> {

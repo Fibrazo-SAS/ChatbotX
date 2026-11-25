@@ -44,6 +44,7 @@ import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../../chat/store/chat-store-provider"
 import { createMessageAction } from "../actions/create-message.action"
 import { createMessageRequest } from "../schema/mutation"
+import { CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE } from "../utils/assignment-error"
 import { CHANNEL_WINDOW_SECONDS } from "../utils/messaging-window"
 import { FileUploadPreview } from "./file-upload"
 import { InputMenu } from "./input-menu"
@@ -92,6 +93,7 @@ export const MessageInput = ({
     messages,
     composerDraftFiles,
     setComposerDraftFiles,
+    refreshConversationAssignment,
   } = useChatStore((state) => state)
 
   const lastContactComment = useMemo(() => {
@@ -144,6 +146,22 @@ export const MessageInput = ({
       zodResolver(createMessageRequest),
       {
         actionProps: {
+          onError: ({ error }) => {
+            if (
+              error.serverError ===
+              CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE
+            ) {
+              toast.error(t("takeChat.assignedToAnotherAgentError"))
+              if (conversation) {
+                refreshConversationAssignment(
+                  conversation.workspaceId,
+                  conversation.id,
+                ).catch(() => undefined)
+              }
+            } else if (error.serverError) {
+              toast.error(error.serverError)
+            }
+          },
           onExecute: ({ input }: { input: unknown }) => {
             if (
               typeof input === "object" &&

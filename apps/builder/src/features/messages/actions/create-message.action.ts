@@ -43,6 +43,7 @@ import {
   type CreateMessageRequest,
   createMessageRequest,
 } from "../schema/mutation"
+import { assertAdvisorCanSend } from "../utils/assignment-guard"
 import { isMessagingWindowExpired } from "../utils/messaging-window"
 
 export const createMessageAction = workspaceActionClient
@@ -62,6 +63,11 @@ export const createMessageAction = workspaceActionClient
         workspaceId,
       },
       message: "Conversation not found",
+    })
+
+    assertAdvisorCanSend({
+      assignedUserId: conversation.assignedUserId,
+      currentUserId: ctx.user.id,
     })
 
     if (parsedInput.savedReplyId) {
@@ -128,6 +134,7 @@ export const createMessageAction = workspaceActionClient
       contactInbox,
       parsedInput,
       user: ctx.user,
+      advisorUserId: ctx.user.id,
     })
   })
 
@@ -248,6 +255,7 @@ export const createMessage = async (props: {
   contactInbox: ContactInboxModel
   parsedInput: CreateMessageRequest
   user?: UserModel
+  advisorUserId?: string
   savedReplyImageCaption?: boolean
   requireChannelEnqueue?: boolean
 }) => {
@@ -255,6 +263,7 @@ export const createMessage = async (props: {
     conversation,
     parsedInput,
     user,
+    advisorUserId,
     contactInbox,
     savedReplyImageCaption,
     requireChannelEnqueue,
@@ -288,10 +297,6 @@ export const createMessage = async (props: {
     )
   }
 
-  const { storageUrl } = await resolveTenantSettings({
-    workspaceId: conversation.workspaceId,
-  })
-
   // A private reply is a DM to the commenter, not a reply within the
   // post/comment thread — Meta delivers it to the contact's inbox, not the
   // post. Route the outgoing message row (and its conversation-scoped side
@@ -304,6 +309,17 @@ export const createMessage = async (props: {
         sourceId: null,
       })
     : conversation
+
+  if (advisorUserId !== undefined) {
+    assertAdvisorCanSend({
+      assignedUserId: targetConversation.assignedUserId,
+      currentUserId: advisorUserId,
+    })
+  }
+
+  const { storageUrl } = await resolveTenantSettings({
+    workspaceId: conversation.workspaceId,
+  })
 
   let uploadedFiles: UploadedFile[] = []
   if ("files" in parsedInput && parsedInput.files.length > 0) {

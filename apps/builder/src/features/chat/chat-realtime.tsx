@@ -14,6 +14,7 @@ import { useChatStore } from "./store/chat-store-provider"
 export function ChatRealtime() {
   const workspaceId = useWorkspaceId()
   const { wsUrl } = useTenantSettings()
+  const { data: session } = authClient.useSession()
 
   const {
     handleNewMessage,
@@ -22,7 +23,7 @@ export function ChatRealtime() {
     assignMessageCommentId,
     updateMessageText,
     updateContact,
-    updateConversations,
+    applyConversationAssignment,
     notifyContactCustomFieldChanged,
     refreshConversationSummary,
     refreshSysbrazoTicketStatuses,
@@ -105,9 +106,9 @@ export function ChatRealtime() {
             ).catch(() => undefined)
             break
           case RealtimeEventType.conversationAssigned:
-            updateConversations(data.conversationIds, {
-              assignedUserId: data.assignedUserId,
-              assignedInboxTeamId: data.assignedInboxTeamId,
+            applyConversationAssignment({
+              ...data,
+              currentUserId: session?.user.id,
             })
             refreshConversationSummary(workspaceId)
             break

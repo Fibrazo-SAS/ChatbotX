@@ -44,8 +44,8 @@ vi.mock("@/features/messages/message-head", () => ({ default: () => null }))
 vi.mock("@/features/messages/message-list", () => ({
   MessageList: () => <div data-testid="message-list">Chat messages</div>,
 }))
-vi.mock("@/features/messages/components/message-input", () => ({
-  MessageInput: () => <div>Message composer</div>,
+vi.mock("@/features/messages/components/message-composer", () => ({
+  MessageComposer: () => <div>Message composer</div>,
 }))
 vi.mock("@/features/saved-replies/quick-replies-panel", () => ({
   QuickRepliesPanel: () => null,

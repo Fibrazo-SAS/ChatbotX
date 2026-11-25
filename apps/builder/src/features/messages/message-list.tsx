@@ -7,14 +7,17 @@ import { useEffect, useRef, useState } from "react"
 import { type GridComponents, Virtuoso } from "react-virtuoso"
 import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
+import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { ConversationInfo } from "../conversations/components/conversation-info"
+import { resolveConversationAssignment } from "../conversations/utils/assignment"
 import { changeMessageAttributesAction } from "./actions/change-message-attributes.action"
 import { deleteMessageAction } from "./actions/delete-message.action"
 import { editMessageAction } from "./actions/edit-message.action"
 import { retryMessageAction } from "./actions/retry-message.action"
 import { MessageItem } from "./components/message-item"
 import type { MessageResourceWithRelations } from "./schema/resource"
+import { CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE } from "./utils/assignment-error"
 import { isMessagingWindowExpired } from "./utils/messaging-window"
 
 const MESSAGE_LIST_PER_PAGE = 20
@@ -23,6 +26,7 @@ const START_INDEX = 100_000
 export function MessageList() {
   const workspaceId = useWorkspaceId()
   const t = useTranslations()
+  const { data: session } = authClient.useSession()
 
   const {
     messages,
@@ -36,6 +40,7 @@ export function MessageList() {
     markMessagesRestored,
     updateMessageText,
     updateMessageAttributes,
+    refreshConversationAssignment,
   } = useChatStore((state) => state)
 
   const { execute: deleteMessage } = useAction(
@@ -61,10 +66,24 @@ export function MessageList() {
     return () => clearInterval(interval)
   }, [])
   const { execute: retryMessage, isExecuting: isRetryingMessage } = useAction(
-    retryMessageAction,
+    retryMessageAction.bind(null, workspaceId),
     {
-      onError: ({ input }) => {
+      onError: ({ error, input }) => {
         setRetryResult({ id: input.id, status: "failed" })
+        if (
+          error.serverError === CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE
+        ) {
+          toast.error(t("takeChat.assignedToAnotherAgentError"))
+          const message = messages.find((item) => item.id === input.id)
+          if (message) {
+            refreshConversationAssignment(
+              workspaceId,
+              message.conversationId,
+            ).catch(() => undefined)
+          }
+        } else if (error.serverError) {
+          toast.error(error.serverError)
+        }
       },
       onSuccess: ({ input }) => {
         setRetryResult({ id: input.id, status: "queued" })
@@ -278,6 +297,10 @@ export function MessageList() {
           const contactInbox = activeConversation?.contactInboxes.find(
             (item) => item.id === message.contactInboxId,
           )
+          const handledByAnotherAdvisor =
+            !(session?.user.id && activeConversation) ||
+            resolveConversationAssignment(activeConversation, session.user.id)
+              .kind === "another-user"
           const lastLoadedIncomingMessage = messages
             .filter(
               (item) =>
@@ -326,7 +349,9 @@ export function MessageList() {
               onEdit={handleEditMessage}
               onPrivateReply={handlePrivateReplyComment}
               onReply={handleReplyComment}
-              onRetryMessage={retryMessage}
+              onRetryMessage={
+                handledByAnotherAdvisor ? undefined : retryMessage
+              }
               retryPending={isRetryingMessage}
               retryResult={
                 retryResult?.id === message.id ? retryResult.status : undefined

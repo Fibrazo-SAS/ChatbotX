@@ -9,7 +9,7 @@ import {
 import { ChatbotXException } from "@chatbotx.io/business/errors"
 import type { MessageDelivery } from "@chatbotx.io/database/partials"
 import type { MessageWithAttachments } from "@chatbotx.io/database/repositories"
-import { createId } from "@chatbotx.io/utils"
+import { createId, zodBigintAsString } from "@chatbotx.io/utils"
 import {
   ChatJobAction,
   type ChatJobSendChannelMessage,
@@ -17,6 +17,7 @@ import {
 } from "@chatbotx.io/worker-config"
 import { z } from "zod"
 import { workspaceActionClient } from "@/lib/safe-action"
+import { assertAdvisorCanSend } from "../utils/assignment-guard"
 import { isMessagingWindowExpired } from "../utils/messaging-window"
 
 const retryMessageRequest = z.object({
@@ -26,6 +27,7 @@ const retryMessageRequest = z.object({
 
 type RetryMessageProps = {
   workspaceId: string
+  userId: string
   parsedInput: z.infer<typeof retryMessageRequest>
 }
 
@@ -116,6 +118,7 @@ const queueRetryAttempt = async (
 
 export const retryMessage = async ({
   workspaceId,
+  userId,
   parsedInput,
 }: RetryMessageProps) => {
   const message = await messageService.findByIdWithAttachments({
@@ -149,6 +152,11 @@ export const retryMessage = async ({
   ) {
     throw new ChatbotXException("Message is not eligible for retry")
   }
+  assertAdvisorCanSend({
+    assignedUserId: conversation.assignedUserId,
+    currentUserId: userId,
+  })
+
   const inbox = await inboxService.find({
     where: { id: contactInbox.inboxId, workspaceId },
   })
@@ -248,10 +256,12 @@ export const retryMessage = async ({
 }
 
 export const retryMessageAction = workspaceActionClient
+  .bindArgsSchemas([zodBigintAsString()])
   .inputSchema(retryMessageRequest)
   .action(async ({ ctx, parsedInput }) =>
     retryMessage({
       workspaceId: ctx.workspace.id,
+      userId: ctx.user.id,
       parsedInput,
     }),
   )

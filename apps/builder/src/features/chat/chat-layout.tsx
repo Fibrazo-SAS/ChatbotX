@@ -29,7 +29,7 @@ import {
   BOT_DISABLE_DURATION_MS,
   isConversationActive,
 } from "../conversations/utils/bot-state"
-import { MessageInput } from "../messages/components/message-input"
+import { MessageComposer } from "../messages/components/message-composer"
 import MessageHead from "../messages/message-head"
 import { MessageList } from "../messages/message-list"
 import { QuickRepliesPanel } from "../saved-replies/quick-replies-panel"
@@ -231,7 +231,7 @@ export const ChatLayout = (props: ChatLayoutProps) => {
                         </Button>
                       )}
                       <MessageList />
-                      <MessageInput
+                      <MessageComposer
                         key={activeConversation.id}
                         onManageQuickReplies={() =>
                           setActiveTab("quickReplies")
