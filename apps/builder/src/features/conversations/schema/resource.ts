@@ -38,6 +38,8 @@ export const conversationResource = createSelectSchema(conversationModel, {
   id: z.string(),
   contactId: z.string(),
   workspaceId: z.string(),
+  assignedUserId: z.string().nullable(),
+  assignedInboxTeamId: z.string().nullable(),
 })
 export type ConversationResource = z.infer<typeof conversationResource>
 

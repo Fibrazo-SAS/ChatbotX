@@ -4,6 +4,7 @@ import type {
   ConversationStatus,
 } from "@chatbotx.io/database/partials"
 import type {
+  RealtimeEventConversationAssigned,
   RealtimeEventMessageDeliveryUpdated,
   RealtimeMessageDelivery,
 } from "@chatbotx.io/partysocket-config"
@@ -21,6 +22,7 @@ import type {
   ListConversationItemResource,
   ListConversationsResponse,
 } from "@/features/conversations/schema/resource"
+import { shouldRecordTakeoverNotice } from "@/features/conversations/utils/assignment"
 import type { ListMessagesResponse } from "@/features/messages/schema/query"
 import type {
   MessageResource,
@@ -56,6 +58,7 @@ export type ChatState = {
   // conversation list
   isFirstLoadConversation: boolean
   conversations: ListConversationsResponse["data"]
+  assignmentNotices: Record<string, string>
   nextCursorConversation: string | null
   isLoadingConversation: boolean
   isBootstrappingUrlConversation: boolean
@@ -112,6 +115,15 @@ export type ChatActions = {
     conversationIds: string[],
     data: Partial<ConversationResource>,
   ) => void
+  applyConversationAssignment: (
+    props: RealtimeEventConversationAssigned["data"] & {
+      currentUserId: string | null | undefined
+    },
+  ) => void
+  refreshConversationAssignment: (
+    workspaceId: string,
+    conversationId: string,
+  ) => Promise<void>
   updateConversationViaMessage: (message: MessageResource) => void
 
   deleteConversation: (conversationId: string) => void
@@ -119,7 +131,7 @@ export type ChatActions = {
 
   // Filter actions
   resetState: () => void
-  setAssignee: (value: string | null) => void
+  setAssignee: (value: string | null, conversationId?: string) => void
   setFilters: (filters: ConversationFilters) => void
   refreshConversationSummary: (workspaceId: string) => void
   refreshSysbrazoTicketStatuses: (
@@ -292,6 +304,7 @@ export const createChatStore = () => {
     // default conversation state
     isFirstLoadConversation: true,
     conversations: [],
+    assignmentNotices: {},
     nextCursorConversation: null,
     isLoadingConversation: false,
     isBootstrappingUrlConversation: false,
@@ -473,10 +486,12 @@ export const createChatStore = () => {
       set({ composerDraftFiles }),
 
     deleteConversation: (conversationId: string) => {
-      const { conversations, activeConversationId } = get()
+      const { conversations, activeConversationId, assignmentNotices } = get()
       const updatedConversations = conversations.filter(
         (c) => c.id !== conversationId,
       )
+      const updatedAssignmentNotices = { ...assignmentNotices }
+      delete updatedAssignmentNotices[conversationId]
       let newActiveConversationId = activeConversationId
       if (activeConversationId === conversationId) {
         newActiveConversationId =
@@ -484,6 +499,7 @@ export const createChatStore = () => {
       }
       set({
         conversations: updatedConversations,
+        assignmentNotices: updatedAssignmentNotices,
         activeConversationId: newActiveConversationId,
       })
     },
@@ -537,6 +553,7 @@ export const createChatStore = () => {
       set({
         isFirstLoadConversation: true,
         conversations: [],
+        assignmentNotices: {},
         nextCursorConversation: null,
         isLoadingConversation: false,
         isBootstrappingUrlConversation: false,
@@ -773,38 +790,128 @@ export const createChatStore = () => {
       }
     },
 
-    setAssignee: (value: string | null) => {
-      const { conversations, activeConversationId } = get()
-      const conversationIndex = conversations.findIndex(
-        (c) => c.id === activeConversationId,
-      )
+    setAssignee: (value, conversationId) => {
+      set((state) => {
+        const targetId = conversationId ?? state.activeConversationId
+        if (!(targetId && state.conversations.some((c) => c.id === targetId))) {
+          return state
+        }
+        const assignmentNotices = { ...state.assignmentNotices }
+        delete assignmentNotices[targetId]
 
-      if (conversationIndex > -1) {
-        const updatedConversations = [...conversations]
-        const conversation = { ...updatedConversations[conversationIndex] }
+        return {
+          assignmentNotices,
+          conversations: state.conversations.map((conversation) => {
+            if (conversation.id !== targetId) {
+              return conversation
+            }
+            if (value === null) {
+              return {
+                ...conversation,
+                assignedUser: null,
+                assignedUserId: null,
+                assignedInboxTeam: null,
+                assignedInboxTeamId: null,
+              }
+            }
+            if (value.startsWith("u_")) {
+              return {
+                ...conversation,
+                assignedUserId: value.slice(2),
+                assignedInboxTeamId: null,
+              }
+            }
+            if (value.startsWith("t_")) {
+              return {
+                ...conversation,
+                assignedUserId: null,
+                assignedInboxTeamId: value.slice(2),
+              }
+            }
+            return conversation
+          }),
+        }
+      })
+    },
 
-        try {
-          if (value === null) {
-            conversation.assignedUser = null
-            conversation.assignedUserId = null
-            conversation.assignedInboxTeam = null
-            conversation.assignedInboxTeamId = null
-          } else if (value.startsWith("u_")) {
-            const userId = value.slice(2)
-            conversation.assignedUserId = userId
-            conversation.assignedInboxTeamId = null
-          } else if (value.startsWith("t_")) {
-            const inboxTeamId = value.slice(2)
-            conversation.assignedInboxTeamId = inboxTeamId
-            conversation.assignedUserId = null
+    applyConversationAssignment: ({
+      conversationIds,
+      assignedUserId,
+      assignedInboxTeamId,
+      assignedBy,
+      currentUserId,
+    }) => {
+      if (conversationIds.length === 0) {
+        return
+      }
+
+      set((state) => {
+        const targets = new Set(conversationIds)
+        const assignmentNotices = { ...state.assignmentNotices }
+        for (const conversationId of targets) {
+          if (
+            !assignedUserId ||
+            assignedUserId === currentUserId ||
+            assignmentNotices[conversationId] !== assignedUserId
+          ) {
+            delete assignmentNotices[conversationId]
           }
-        } catch {
-          //
         }
 
-        updatedConversations[conversationIndex] = conversation
-        set({ conversations: updatedConversations })
-      }
+        const conversations = state.conversations.map((conversation) => {
+          if (!targets.has(conversation.id)) {
+            return conversation
+          }
+          if (
+            assignedUserId &&
+            shouldRecordTakeoverNotice({
+              previousAssignedUserId: conversation.assignedUserId,
+              assignedUserId,
+              assignedBy,
+              currentUserId,
+            })
+          ) {
+            assignmentNotices[conversation.id] = assignedUserId
+          }
+          return { ...conversation, assignedUserId, assignedInboxTeamId }
+        })
+
+        return { conversations, assignmentNotices }
+      })
+    },
+
+    refreshConversationAssignment: async (workspaceId, conversationId) => {
+      const { data } =
+        await client.conversationsAPI.findConversationAuthenticatedAPI({
+          workspaceId,
+          id: conversationId,
+        })
+
+      set((state) => {
+        const assignmentNotices = { ...state.assignmentNotices }
+        if (
+          !data.assignedUserId ||
+          assignmentNotices[conversationId] !== data.assignedUserId
+        ) {
+          delete assignmentNotices[conversationId]
+        }
+        return {
+          assignmentNotices,
+          conversations: state.conversations.map((conversation) =>
+            conversation.id === conversationId &&
+            conversation.workspaceId === workspaceId
+              ? {
+                  ...conversation,
+                  assignedUserId: data.assignedUserId,
+                  assignedInboxTeamId: data.assignedInboxTeamId,
+                  assignedUser: data.assignedUser,
+                  assignedInboxTeam: data.assignedInboxTeam,
+                }
+              : conversation,
+          ),
+        }
+      })
+      get().refreshConversationSummary(workspaceId)
     },
 
     setReplyToMessage: (message, isPrivate = false) =>

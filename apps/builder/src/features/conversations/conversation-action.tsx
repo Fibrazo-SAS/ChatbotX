@@ -4,7 +4,10 @@ import { Button } from "@chatbotx.io/ui/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@chatbotx.io/ui/components/ui/dropdown-menu"
 import {
@@ -16,6 +19,7 @@ import {
   StarOffIcon,
   TrashIcon,
   UserLockIcon,
+  UserPlusIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
@@ -30,6 +34,7 @@ import { followConversationAction } from "./actions/follow-conversation.action"
 import { unarchiveConversationAction } from "./actions/unarchive-conversation.action"
 import { unfollowConversationAction } from "./actions/unfollow-conversation.action"
 import { unreadConversationAction } from "./actions/unread-conversation.action"
+import { TakeChatAction } from "./components/take-chat-action"
 import type { ListConversationItemResource } from "./schema/resource"
 
 type ConversationActionProps = {
@@ -186,6 +191,39 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
         }
       />
       <DropdownMenuContent className="w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t("takeChat.menuGroup")}</DropdownMenuLabel>
+          <TakeChatAction
+            conversation={conversation}
+            key={conversation.id}
+            renderTrigger={({
+              onClick,
+              disabled,
+              isMine,
+              isOther,
+              advisorName,
+            }) => (
+              <DropdownMenuItem
+                className="items-start"
+                closeOnClick={false}
+                disabled={disabled}
+                onClick={onClick}
+              >
+                <UserPlusIcon aria-hidden="true" className="mt-0.5" />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium">{t("takeChat.action")}</span>
+                  <span className="text-muted-foreground text-xs leading-snug">
+                    {isMine && t("takeChat.menuHintMine")}
+                    {isOther &&
+                      t("takeChat.menuHint", { advisor: advisorName })}
+                    {!(isMine || isOther) && t("takeChat.menuHintAvailable")}
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            )}
+          />
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
         {conversation.followed ? (
           <DropdownMenuItem
             disabled={isRemovingFollowUp}

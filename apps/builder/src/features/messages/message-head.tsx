@@ -12,7 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@chatbotx.io/ui/components/ui/tooltip"
-import { BotIcon } from "lucide-react"
+import { BotIcon, UserPlusIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { toast } from "sonner"
@@ -20,6 +20,7 @@ import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { useAvatarUrl } from "../contacts/utils"
 import { enableBotAction } from "../conversations/actions/enable-bot.action"
+import { TakeChatAction } from "../conversations/components/take-chat-action"
 import { UpdateConversationAssignee } from "../conversations/components/update-conversation-assignee"
 import { ConversationAction } from "../conversations/conversation-action"
 import { isConversationActive } from "../conversations/utils/bot-state"
@@ -96,9 +97,24 @@ export default function MessageHead() {
           </div>
           <UpdateConversationAssignee
             conversation={activeConversation}
-            onChange={setAssignee}
+            onChange={(value) => setAssignee(value, activeConversation.id)}
           />
         </div>
+        <TakeChatAction
+          conversation={activeConversation}
+          key={activeConversation.id}
+          renderTrigger={({ onClick, disabled }) => (
+            <Button
+              disabled={disabled}
+              onClick={onClick}
+              size="sm"
+              type="button"
+            >
+              <UserPlusIcon aria-hidden="true" />
+              {t("takeChat.action")}
+            </Button>
+          )}
+        />
         {!isConversationActive(activeConversation) && (
           <Tooltip>
             <TooltipTrigger

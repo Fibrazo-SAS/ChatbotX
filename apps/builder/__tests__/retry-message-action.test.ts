@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, test, vi } from "vitest"
+import { z } from "zod"
+import { CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE } from "../src/features/messages/utils/assignment-error"
 
 const mocks = vi.hoisted(() => ({
   contactInboxFindBy: vi.fn(),
@@ -24,18 +26,19 @@ vi.mock("@chatbotx.io/business", () => ({
 vi.mock("@chatbotx.io/business/errors", () => ({
   ChatbotXException: class ChatbotXException extends Error {
     readonly code?: string
-    readonly statusCode?: number
+    readonly httpStatusCode?: number
 
-    constructor(message: string, code?: string, statusCode?: number) {
+    constructor(message: string, code?: string, httpStatusCode?: number) {
       super(message)
       this.code = code
-      this.statusCode = statusCode
+      this.httpStatusCode = httpStatusCode
     }
   },
 }))
 
 vi.mock("@chatbotx.io/utils", () => ({
   createId: mocks.createId,
+  zodBigintAsString: () => z.string(),
 }))
 
 vi.mock("@chatbotx.io/worker-config", () => ({
@@ -45,15 +48,19 @@ vi.mock("@chatbotx.io/worker-config", () => ({
 
 vi.mock("@/lib/safe-action", () => {
   const client = {
+    bindArgsSchemas: () => client,
     inputSchema: () => client,
     action: (handler: (props: unknown) => unknown) => handler,
   }
   return { workspaceActionClient: client }
 })
 
-const { retryMessage } = await import(
+const { retryMessage, retryMessageAction } = await import(
   "../src/features/messages/actions/retry-message.action"
 )
+const invokeRetryMessageAction = retryMessageAction as unknown as (
+  props: unknown,
+) => Promise<unknown>
 
 const createdAt = new Date("2026-01-01T00:00:00.000Z")
 const failedDelivery = {
@@ -102,6 +109,8 @@ const conversation = {
   id: "conversation-1",
   workspaceId: "workspace-1",
   contactId: "contact-1",
+  assignedUserId: null,
+  assignedTeamId: null,
 }
 
 const contactInbox = {
@@ -114,6 +123,7 @@ const contactInbox = {
 
 const input = {
   workspaceId: "workspace-1",
+  userId: "user-1",
   parsedInput: { id: "message-1", createdAt },
 }
 
@@ -277,5 +287,88 @@ describe("retryMessage", () => {
     )
     expect(mocks.tryUpdateDelivery).not.toHaveBeenCalled()
     expect(mocks.queueAdd).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "failed",
+    "queued",
+  ])("rejects another advisor before claiming or enqueueing a %s attempt", async (status) => {
+    mocks.conversationFindBy.mockResolvedValue({
+      ...conversation,
+      assignedUserId: "other-user",
+    })
+    mocks.messageFindByIdWithAttachments.mockResolvedValue({
+      ...originalMessage(),
+      contentAttributes: { delivery: { ...failedDelivery, status } },
+    })
+    mocks.contactInboxFindBy.mockResolvedValue({
+      ...contactInbox,
+      lastIncomingMessageAt: new Date(0),
+    })
+
+    await expect(
+      invokeRetryMessageAction({
+        ctx: {
+          user: { id: "user-1" },
+          workspace: { id: "workspace-1" },
+        },
+        parsedInput: input.parsedInput,
+      }),
+    ).rejects.toMatchObject({
+      message: CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE,
+      code: "conversationAssignedToAnotherAgent",
+      httpStatusCode: 403,
+    })
+    expect(mocks.messageFindByIdWithAttachments).toHaveBeenCalledWith({
+      ...input.parsedInput,
+      workspaceId: "workspace-1",
+    })
+    expect(mocks.conversationFindBy).toHaveBeenCalledWith({
+      where: { id: "conversation-1", workspaceId: "workspace-1" },
+    })
+    expect(mocks.inboxFind).not.toHaveBeenCalled()
+    expect(mocks.createId).not.toHaveBeenCalled()
+    expect(mocks.tryUpdateDelivery).not.toHaveBeenCalled()
+    expect(mocks.queueAdd).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["self", "user-1", null],
+    ["unassigned", null, null],
+    ["team", null, "team-1"],
+  ])("allows an action retry for a %s assignment using the authenticated user", async (_label, assignedUserId, assignedTeamId) => {
+    const assignedConversation = {
+      ...conversation,
+      assignedUserId,
+      assignedTeamId,
+    }
+    mocks.conversationFindBy.mockResolvedValue(assignedConversation)
+
+    await expect(
+      invokeRetryMessageAction({
+        ctx: {
+          user: { id: "user-1" },
+          workspace: { id: "workspace-1" },
+        },
+        parsedInput: { ...input.parsedInput, userId: "untrusted-user" },
+      }),
+    ).resolves.toEqual({ attemptId: "retry-attempt", queued: true })
+
+    expect(mocks.tryUpdateDelivery).toHaveBeenCalledOnce()
+    expect(mocks.queueAdd).toHaveBeenCalledWith(
+      "sendChannelMessage",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          conversation: assignedConversation,
+          contactInbox,
+          message: expect.objectContaining({
+            id: "message-1",
+            workspaceId: "workspace-1",
+            conversationId: "conversation-1",
+          }),
+        }),
+      }),
+      { jobId: `retry-message-1-${createdAt.getTime()}-retry-attempt` },
+    )
   })
 })
