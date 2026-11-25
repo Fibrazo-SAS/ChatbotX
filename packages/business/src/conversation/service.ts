@@ -43,6 +43,7 @@ import {
   emitConversationUnassigned,
 } from "@chatbotx.io/events"
 import {
+  type RealtimeEventConversationAssigned,
   type RealtimeEventConversationUpdatedChanges,
   RealtimeEventType,
 } from "@chatbotx.io/partysocket-config"
@@ -58,6 +59,10 @@ import { BaseService } from "../base.service"
 import { contactInboxService } from "../contact-inbox/service"
 import { notFoundException } from "../errors"
 import { logger } from "../logger"
+import {
+  listTransferAdvisors,
+  transitionAdvisorAssignment,
+} from "./advisor-assignment"
 
 export const BOT_DISABLE_DURATION_MS = 24 * 60 * 60 * 1000
 
@@ -667,11 +672,9 @@ class ConversationService extends BaseService {
     tx?: DatabaseClient
   }): Promise<ConversationModel[]> {
     const {
-      workspaceId,
       conversations,
       assignedUserId,
       assignedInboxTeamId,
-      triggerContext,
       tx = db,
     } = props
     const ids = conversations.map((c) => c.id)
@@ -680,7 +683,110 @@ class ConversationService extends BaseService {
       .set({ assignedUserId, assignedInboxTeamId })
       .where(inArray(conversationModel.id, ids))
       .returning()
-    await this.invalidate({ workspaceId, ids })
+    await this.publishAssignment(props)
+    return updated
+  }
+
+  listTransferAdvisors(props: { workspaceId: string; excludeUserId: string }) {
+    return listTransferAdvisors(props)
+  }
+
+  async transferToAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    recipientUserId: string
+  }) {
+    const conversation = await transitionAdvisorAssignment({
+      ...props,
+      kind: "transfer",
+    })
+    await this.publishAdvisorTransition(
+      conversation,
+      props.actorUserId,
+      "transfer",
+    )
+    return conversation
+  }
+
+  async takeForAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    expectedAssignedUserId: string | null
+    expectedAssignedInboxTeamId: string | null
+  }) {
+    const conversation = await transitionAdvisorAssignment({
+      ...props,
+      kind: "take",
+    })
+    await this.publishAdvisorTransition(conversation, props.actorUserId, "take")
+    return conversation
+  }
+
+  private async publishAdvisorTransition(
+    conversation: ConversationModel,
+    actorUserId: string,
+    assignmentKind: "transfer" | "take",
+  ) {
+    try {
+      await this.publishAssignment({
+        workspaceId: conversation.workspaceId,
+        conversations: [conversation],
+        assignedUserId: conversation.assignedUserId,
+        assignedInboxTeamId: conversation.assignedInboxTeamId,
+        assignedBy: actorUserId,
+        assignmentKind,
+        eventId: createId(),
+        triggerContext: {
+          triggerSource: "api",
+          triggerHandler:
+            assignmentKind === "transfer"
+              ? "transferConversation"
+              : "takeConversation",
+          triggerType: "conversation_assigned",
+        },
+      })
+    } catch (err) {
+      logger.warn(
+        { err, conversationId: conversation.id },
+        "assignment publication failed after commit",
+      )
+    }
+  }
+
+  private async publishAssignment(props: {
+    workspaceId: string
+    conversations: { id: string; contactId: string }[]
+    assignedUserId: string | null
+    assignedInboxTeamId: string | null
+    assignedBy?: string
+    triggerContext: TriggerContext
+    assignmentKind?: "transfer" | "take"
+    eventId?: string
+  }) {
+    const {
+      workspaceId,
+      conversations,
+      assignedUserId,
+      assignedInboxTeamId,
+      triggerContext,
+    } = props
+    const ids = conversations.map((conversation) => conversation.id)
+    const publish = async (operation: () => unknown) => {
+      try {
+        await operation()
+      } catch (err) {
+        if (!props.eventId) {
+          throw err
+        }
+        logger.warn(
+          { err, workspaceId, conversationIds: ids },
+          "post-commit assignment side effect failed",
+        )
+      }
+    }
+    await publish(() => this.invalidate({ workspaceId, ids }))
 
     await this.broadcastConversationEvent(workspaceId, {
       eventType: RealtimeEventType.conversationUpdated,
@@ -696,6 +802,9 @@ class ConversationService extends BaseService {
         assignedUserId,
         assignedInboxTeamId,
         assignedBy: props.assignedBy ?? null,
+        ...(props.assignmentKind
+          ? { assignmentKind: props.assignmentKind, eventId: props.eventId }
+          : {}),
       },
     })
 
@@ -708,7 +817,9 @@ class ConversationService extends BaseService {
               type: NotificationJobAction.notifyConversationAssigned,
               data: { workspaceId, conversationId: conv.id, assignedUserId },
             },
-            opts: { jobId: `notify-assigned-${conv.id}-${assignedUserId}` },
+            opts: {
+              jobId: `notify-assigned-${conv.id}-${assignedUserId}${props.eventId ? `-${props.eventId}` : ""}`,
+            },
           })),
         )
       } catch (err) {
@@ -722,39 +833,45 @@ class ConversationService extends BaseService {
     const assignedTo = assignedUserId || assignedInboxTeamId
     for (const conv of conversations) {
       if (assignedTo) {
-        await emitConversationAssigned(
-          workspaceId,
-          conv.contactId,
-          conv.id,
-          assignedTo,
-          props.assignedBy,
+        await publish(() =>
+          emitConversationAssigned(
+            workspaceId,
+            conv.contactId,
+            conv.id,
+            assignedTo,
+            props.assignedBy,
+          ),
         )
-        emit("analytics:dashboard", {
-          eventType: "conversation:assigned",
-          workspaceId,
-          conversationId: conv.id,
-          toAssignee: assignedTo,
-          occurredAt: new Date(),
-          metadata: { triggerContext },
-        })
+        await publish(() =>
+          emit("analytics:dashboard", {
+            eventType: "conversation:assigned",
+            workspaceId,
+            conversationId: conv.id,
+            toAssignee: assignedTo,
+            occurredAt: new Date(),
+            metadata: { triggerContext },
+          }),
+        )
       } else {
-        await emitConversationUnassigned(
-          workspaceId,
-          conv.contactId,
-          conv.id,
-          props.assignedBy,
+        await publish(() =>
+          emitConversationUnassigned(
+            workspaceId,
+            conv.contactId,
+            conv.id,
+            props.assignedBy,
+          ),
         )
-        emit("analytics:dashboard", {
-          eventType: "conversation:unassigned",
-          workspaceId,
-          conversationId: conv.id,
-          occurredAt: new Date(),
-          metadata: { triggerContext },
-        })
+        await publish(() =>
+          emit("analytics:dashboard", {
+            eventType: "conversation:unassigned",
+            workspaceId,
+            conversationId: conv.id,
+            occurredAt: new Date(),
+            metadata: { triggerContext },
+          }),
+        )
       }
     }
-
-    return updated
   }
 
   async updateBotEnabled(props: {
@@ -1137,12 +1254,7 @@ class ConversationService extends BaseService {
         }
       | {
           eventType: typeof RealtimeEventType.conversationAssigned
-          data: {
-            conversationIds: string[]
-            assignedUserId: string | null
-            assignedInboxTeamId: string | null
-            assignedBy?: string | null
-          }
+          data: RealtimeEventConversationAssigned["data"]
         },
   ): Promise<void> {
     try {

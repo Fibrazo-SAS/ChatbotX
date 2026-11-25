@@ -43,6 +43,24 @@ const postDetailsSchema = z.object({
 })
 
 export const conversationsAuthenticatedAPI = {
+  reconcileConversationMembershipAuthenticatedAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/conversations/membership",
+      summary: "Check conversation membership against current inbox filters",
+      tags: ["Conversations"],
+    })
+    .input(
+      listConversationsRequest.extend({
+        conversationIds: z.array(zodBigintAsString()).min(1).max(100),
+      }),
+    )
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(listConversationsResponse)
+    .handler(async ({ input }) =>
+      listConversations(input, input.conversationIds),
+    ),
+
   listConversationsAuthenticatedAPI: authorizedAPI
     .route({
       method: "POST",

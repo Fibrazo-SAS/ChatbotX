@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { z } from "zod"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
+import { selectActiveConversation } from "../chat/store/chat-store-selectors"
 import type { ContactResource } from "../contacts/schema/resource"
 import { AddContactForm } from "./add-contact-note-form"
 import { ContactNoteList } from "./contact-notes-list"
@@ -29,7 +30,7 @@ export function ContactNotesManage({
 
   const [mode, setMode] = useState<ContactNoteMode>(contactNoteModes.enum.list)
 
-  const { activeConversationId, conversations } = useChatStore((state) => state)
+  const conversation = useChatStore(selectActiveConversation)
   const [allContactNotes, setAllContactNotes] =
     useState<ContactNoteResource[]>(contactNotes)
   const [contact, setContact] = useState<ContactResource | null>(null)
@@ -43,20 +44,8 @@ export function ContactNotesManage({
   }, [contactNotes])
 
   useEffect(() => {
-    if (activeConversationId) {
-      const conversation = conversations.find(
-        (item) => item.id === activeConversationId,
-      )
-
-      if (conversation?.contact) {
-        setContact(conversation.contact)
-      } else {
-        setContact(null)
-      }
-    } else {
-      setContact(null)
-    }
-  }, [activeConversationId, conversations])
+    setContact(conversation?.contact ?? null)
+  }, [conversation])
 
   const updateNotes = (notes: ContactNoteResource[]) => {
     setAllContactNotes(notes)

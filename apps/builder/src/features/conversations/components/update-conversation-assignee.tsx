@@ -56,6 +56,13 @@ export function UpdateConversationAssignee({
     }
   }, [conversation.assignedUserId, conversation.assignedInboxTeamId])
 
+  if (
+    conversation.assignedUserId &&
+    conversation.assignedUserId !== session?.user.id
+  ) {
+    return <span className="text-gray-500 text-xs">{agentLabel}</span>
+  }
+
   return (
     <AssignConversationDialog
       assignedId={selectedId ?? undefined}

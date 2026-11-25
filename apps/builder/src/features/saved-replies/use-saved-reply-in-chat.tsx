@@ -5,6 +5,7 @@ import { useAction } from "next-safe-action/hooks"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
+import { selectActiveConversation } from "@/features/chat/store/chat-store-selectors"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useSavedReplyInChatAction } from "./actions/use-saved-reply-in-chat.action"
 import { QuickReplyConfirmUseDialog } from "./quick-reply-confirm-use-dialog"
@@ -27,9 +28,7 @@ export const useSavedReplyInChat = (): UseSavedReplyInChat => {
     (state) => state.activeConversationId,
   )
   const contactInboxId = useChatStore(
-    (state) =>
-      state.conversations.find((c) => c.id === state.activeConversationId)
-        ?.contactInboxes[0]?.id,
+    (state) => selectActiveConversation(state)?.contactInboxes[0]?.id,
   )
   const [pendingReply, setPendingReply] = useState<SavedReplyResource | null>(
     null,

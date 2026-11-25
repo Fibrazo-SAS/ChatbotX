@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
+import { selectActiveConversation } from "@/features/chat/store/chat-store-selectors"
 import { disableBotAction } from "@/features/conversations/actions/disable-bot.action"
 import {
   BOT_DISABLE_DURATION_MS,
@@ -66,13 +67,9 @@ export function SelectFlowDialog({
     return map
   }, [nodesSelectOptions])
 
-  const { activeConversationId, conversations, updateConversation } =
-    useChatStore((state) => state)
+  const { updateConversation } = useChatStore((state) => state)
 
-  const conversation = useMemo(
-    () => conversations.find((c) => c.id === activeConversationId) ?? null,
-    [conversations, activeConversationId],
-  )
+  const conversation = useChatStore(selectActiveConversation)
 
   const { execute: disableBot } = useAction(
     disableBotAction.bind(null, conversation?.workspaceId ?? ""),

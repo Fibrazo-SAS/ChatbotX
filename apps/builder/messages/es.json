@@ -300,6 +300,27 @@
     "contactFallback": "Contacto",
     "assignmentChanged": "La asignación cambió. Revisa quién atiende el chat y vuelve a intentarlo."
   },
+  "transferChat": {
+    "action": "Transferir a un asesor",
+    "title": "Transferir chat",
+    "description": "Lo atiendes tú. El asesor recibirá un aviso.",
+    "search": "Buscar agente",
+    "advisors": "Asesores disponibles",
+    "chatCount": "{count, plural, one {# chat} other {# chats}}",
+    "confirm": "Transferir a {advisor}",
+    "cancel": "Cancelar",
+    "loading": "Cargando asesores…",
+    "empty": "No se encontraron asesores.",
+    "loadFailed": "No se pudo cargar la lista de asesores.",
+    "retry": "Reintentar",
+    "transferFailed": "No se pudo transferir el chat. Revisa quién lo atiende e inténtalo de nuevo.",
+    "successTitle": "Chat transferido a {advisor}",
+    "successDescription": "El chat ya está asignado a {advisor}. Ya no está en tu bandeja.",
+    "blockedTitle": "Transferiste este chat a {advisor}",
+    "blockedBody": "Para volver a responder, toma el chat de nuevo.",
+    "receivedTitle": "Te transfirieron un chat",
+    "receivedDescription": "El chat de {contact} ahora está asignado a ti."
+  },
   "aiAgent": {
     "defaultAgent": "Agente predeterminado",
     "description": "Gestiona y configura agentes de IA para ampliar las capacidades de tu espacio de trabajo con automatizaciones y respuestas inteligentes.",

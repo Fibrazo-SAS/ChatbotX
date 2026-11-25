@@ -82,14 +82,18 @@ const mapSysbrazoTicketStatus = (
 
 export const listConversations = async (
   data: ListConversationsRequest,
+  conversationIds?: string[],
 ): Promise<ListConversationsResponse> => {
   const { workspaceId, ...input } = data
   await assertCurrentUserCanAccessChatbot(workspaceId)
 
-  const limit = input.perPage ?? DEFAULT_PER_PAGE
-  const cursor = input.cursor
-    ? decodeCursor(input.cursor, conversationCursorSchema)
-    : null
+  const limit = conversationIds
+    ? conversationIds.length
+    : (input.perPage ?? DEFAULT_PER_PAGE)
+  const cursor =
+    !conversationIds && input.cursor
+      ? decodeCursor(input.cursor, conversationCursorSchema)
+      : null
 
   // Inbox keyword search must not become an email/phone oracle for agents who
   // lack the emailAndPhone permission — resolve visibility from the member's
@@ -106,7 +110,15 @@ export const listConversations = async (
     currentUserId: userAndWorkspace?.user.id,
     now: new Date(),
   }
-  const where = buildConversationWhere(workspaceId, input, cursor, whereOptions)
+  const filterWhere = buildConversationWhere(
+    workspaceId,
+    input,
+    cursor,
+    whereOptions,
+  )
+  const where = conversationIds
+    ? { AND: [filterWhere, { id: { in: conversationIds } }] }
+    : filterWhere
   const summaryWheres = buildConversationFilterSummaryWheres(
     workspaceId,
     input,

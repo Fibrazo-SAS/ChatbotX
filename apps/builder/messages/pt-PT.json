@@ -300,6 +300,27 @@
     "contactFallback": "Contacto",
     "assignmentChanged": "A atribuição mudou. Verifique quem está a atender a conversa e tente novamente."
   },
+  "transferChat": {
+    "action": "Transferir para um assistente",
+    "title": "Transferir conversa",
+    "description": "Está a atender. O assistente receberá um aviso.",
+    "search": "Procurar assistente",
+    "advisors": "Assistentes disponíveis",
+    "chatCount": "{count, plural, one {# conversa} other {# conversas}}",
+    "confirm": "Transferir para {advisor}",
+    "cancel": "Cancelar",
+    "loading": "A carregar assistentes…",
+    "empty": "Nenhum assistente encontrado.",
+    "loadFailed": "Não foi possível carregar a lista de assistentes.",
+    "retry": "Tentar novamente",
+    "transferFailed": "Não foi possível transferir a conversa. Verifique quem está a atender e tente novamente.",
+    "successTitle": "Conversa transferida para {advisor}",
+    "successDescription": "A conversa está agora atribuída a {advisor}. Já não está na sua caixa de entrada.",
+    "blockedTitle": "Transferiu esta conversa para {advisor}",
+    "blockedBody": "Para voltar a responder, assuma a conversa novamente.",
+    "receivedTitle": "Foi-lhe transferida uma conversa",
+    "receivedDescription": "A conversa com {contact} está agora atribuída a si."
+  },
   "aiAgent": {
     "defaultAgent": "Agente predefinido",
     "description": "Faça a gestão e configuração dos agentes de IA para melhorar as capacidades do seu espaço de trabalho com automatização e respostas inteligentes.",

@@ -292,6 +292,27 @@
     "contactFallback": "Contact",
     "assignmentChanged": "The assignment changed. Check who's handling the chat and try again."
   },
+  "transferChat": {
+    "action": "Transfer to an advisor",
+    "title": "Transfer chat",
+    "description": "You're handling this chat. The advisor will be notified.",
+    "search": "Search agents",
+    "advisors": "Available advisors",
+    "chatCount": "{count, plural, one {# chat} other {# chats}}",
+    "confirm": "Transfer to {advisor}",
+    "cancel": "Cancel",
+    "loading": "Loading advisors…",
+    "empty": "No advisors found.",
+    "loadFailed": "The advisor list could not be loaded.",
+    "retry": "Retry",
+    "transferFailed": "The chat could not be transferred. Check who's handling it and try again.",
+    "successTitle": "Chat transferred to {advisor}",
+    "successDescription": "The chat is now assigned to {advisor}. It is no longer in your inbox.",
+    "blockedTitle": "You transferred this chat to {advisor}",
+    "blockedBody": "To reply again, take the chat back.",
+    "receivedTitle": "A chat was transferred to you",
+    "receivedDescription": "The chat with {contact} is now assigned to you."
+  },
   "aiAgent": {
     "defaultAgent": "Default Agent",
     "description": "Manage and configure AI Agents to enhance your workspace's capabilities with intelligent automation and responses.",

@@ -109,6 +109,41 @@ describe("listConversations / findConversation last-message sinceTime", () => {
     })
   })
 
+  test("checks targeted membership with the same authenticated filters independent of cursor pagination", async () => {
+    mocks.findManyQuery.mockResolvedValueOnce([])
+    mocks.buildConversationWhere.mockReturnValueOnce({
+      workspaceId: "ws-1",
+      assignedUserId: "me",
+    })
+    await listConversations(
+      {
+        workspaceId: "ws-1",
+        mineOnly: true,
+        cursor: "ignored-for-membership",
+        perPage: 1,
+      },
+      ["target", "off-page"],
+    )
+    expect(mocks.assertCurrentUserCanAccessChatbot).toHaveBeenCalledWith("ws-1")
+    expect(mocks.findManyQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { workspaceId: "ws-1", assignedUserId: "me" },
+            { id: { in: ["target", "off-page"] } },
+          ],
+        },
+        limit: 3,
+      }),
+    )
+    expect(mocks.buildConversationWhere).toHaveBeenCalledWith(
+      "ws-1",
+      expect.objectContaining({ mineOnly: true }),
+      null,
+      expect.anything(),
+    )
+  })
+
   test("anchors each conversation's sinceTime on its own lastActivityAt, not a shared contactInbox anchor", async () => {
     // Same contact, same shared ContactInbox (its lastMessageAt would reflect
     // whichever conversation was most recently active — irrelevant here since

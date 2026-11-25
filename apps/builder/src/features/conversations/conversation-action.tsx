@@ -13,6 +13,7 @@ import {
 import {
   ArchiveIcon,
   ArchiveXIcon,
+  ArrowLeftRightIcon,
   EllipsisVerticalIcon,
   MailIcon,
   StarIcon,
@@ -35,6 +36,7 @@ import { unarchiveConversationAction } from "./actions/unarchive-conversation.ac
 import { unfollowConversationAction } from "./actions/unfollow-conversation.action"
 import { unreadConversationAction } from "./actions/unread-conversation.action"
 import { TakeChatAction } from "./components/take-chat-action"
+import { TransferChatAction } from "./components/transfer-chat-action"
 import type { ListConversationItemResource } from "./schema/resource"
 
 type ConversationActionProps = {
@@ -219,6 +221,20 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
                     {!(isMine || isOther) && t("takeChat.menuHintAvailable")}
                   </span>
                 </span>
+              </DropdownMenuItem>
+            )}
+          />
+          <TransferChatAction
+            conversation={conversation}
+            key={`transfer-${conversation.id}`}
+            renderTrigger={({ disabled, onClick }) => (
+              <DropdownMenuItem
+                closeOnClick={false}
+                disabled={disabled}
+                onClick={onClick}
+              >
+                <ArrowLeftRightIcon aria-hidden="true" />
+                {t("transferChat.action")}
               </DropdownMenuItem>
             )}
           />

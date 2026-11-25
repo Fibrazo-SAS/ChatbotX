@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
 import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../chat/store/chat-store-provider"
+import { selectActiveConversation } from "../chat/store/chat-store-selectors"
 import { ConversationInfo } from "../conversations/components/conversation-info"
 import { resolveConversationAssignment } from "../conversations/utils/assignment"
 import { changeMessageAttributesAction } from "./actions/change-message-attributes.action"
@@ -27,6 +28,7 @@ export function MessageList() {
   const workspaceId = useWorkspaceId()
   const t = useTranslations()
   const { data: session } = authClient.useSession()
+  const activeConversation = useChatStore(selectActiveConversation)
 
   const {
     messages,
@@ -34,7 +36,6 @@ export function MessageList() {
     isLoadMoreMessage,
     hasNextMessagePage,
     activeConversationId,
-    conversations,
     setReplyToMessage,
     markMessagesDeleted,
     markMessagesRestored,
@@ -291,9 +292,6 @@ export function MessageList() {
         followOutput
         initialTopMostItemIndex={{ index: "LAST" }}
         itemContent={(_, message) => {
-          const activeConversation = conversations.find(
-            (item) => item.id === activeConversationId,
-          )
           const contactInbox = activeConversation?.contactInboxes.find(
             (item) => item.id === message.contactInboxId,
           )

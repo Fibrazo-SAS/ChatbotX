@@ -17,7 +17,7 @@ import { toast } from "sonner"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
 import { useContactAssigneeOptions } from "@/features/users/provider/user-hook"
 import { authClient } from "@/lib/auth/auth-client"
-import { assignConversationAction } from "../actions/assign-conversation.action"
+import { takeConversationAction } from "../actions/take-conversation.action"
 import type { ListConversationItemResource } from "../schema/resource"
 import {
   resolveConversationAssignment,
@@ -46,6 +46,7 @@ export function TakeChatAction({
     setAssignee,
     refreshConversationSummary,
     refreshConversationAssignment,
+    reconcileConversationMembership,
   } = useChatStore((state) => state)
   const [confirmation, setConfirmation] = useState<{
     userId: string
@@ -54,7 +55,7 @@ export function TakeChatAction({
   const pending = useRef(false)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const { executeAsync, isPending } = useAction(
-    assignConversationAction.bind(null, conversation.workspaceId),
+    takeConversationAction.bind(null, conversation.workspaceId),
   )
 
   const userId = session?.user.id
@@ -78,14 +79,25 @@ export function TakeChatAction({
     pending.current = true
     try {
       const result = await executeAsync({
-        contactIds: [conversation.contactId],
-        assignedId: `u_${userId}`,
+        conversationId: conversation.id,
+        expectedAssignedUserId: conversation.assignedUserId,
+        expectedAssignedInboxTeamId: conversation.assignedInboxTeamId,
       })
       if (!result || result.serverError || result.validationErrors) {
         toast.error(result?.serverError || t("assignmentChanged"))
+        refreshConversationAssignment(conversation.workspaceId, conversation.id)
+          .then(() =>
+            reconcileConversationMembership(conversation.workspaceId, [
+              conversation.id,
+            ]),
+          )
+          .catch(() => undefined)
         return
       }
       setAssignee(`u_${userId}`, conversation.id)
+      reconcileConversationMembership(conversation.workspaceId, [
+        conversation.id,
+      ]).catch(() => undefined)
       refreshConversationSummary(conversation.workspaceId)
       setConfirmation(null)
       toast.success(t("successTitle"), {
@@ -95,6 +107,13 @@ export function TakeChatAction({
       })
     } catch {
       toast.error(t("assignmentChanged"))
+      refreshConversationAssignment(conversation.workspaceId, conversation.id)
+        .then(() =>
+          reconcileConversationMembership(conversation.workspaceId, [
+            conversation.id,
+          ]),
+        )
+        .catch(() => undefined)
     } finally {
       pending.current = false
     }

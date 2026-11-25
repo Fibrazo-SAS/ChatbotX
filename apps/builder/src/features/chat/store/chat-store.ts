@@ -18,7 +18,7 @@ import type {
 } from "@/features/conversations/schema/query"
 import type {
   ConversationFilterSummaryResource,
-  ConversationResource,
+  FindConversationResponse,
   ListConversationItemResource,
   ListConversationsResponse,
 } from "@/features/conversations/schema/resource"
@@ -29,6 +29,10 @@ import type {
   MessageResourceWithRelations,
 } from "@/features/messages/schema/resource"
 import { client } from "@/lib/orpc/orpc"
+import {
+  selectActiveConversation,
+  selectConversationById,
+} from "./chat-store-selectors"
 
 export type ConversationFilters = {
   botCategory?: ConversationBotCategory
@@ -59,6 +63,8 @@ export type ChatState = {
   isFirstLoadConversation: boolean
   conversations: ListConversationsResponse["data"]
   assignmentNotices: Record<string, string>
+  transferNotices: Record<string, string>
+  activeConversationDetail: ListConversationItemResource | null
   nextCursorConversation: string | null
   isLoadingConversation: boolean
   isBootstrappingUrlConversation: boolean
@@ -109,11 +115,11 @@ export type ChatActions = {
   setActiveConversationId: (activeConversationId: string | null) => void
   updateConversation: (
     conversationId: string,
-    data: Partial<ConversationResource>,
+    data: Partial<ListConversationItemResource>,
   ) => void
   updateConversations: (
     conversationIds: string[],
-    data: Partial<ConversationResource>,
+    data: Partial<ListConversationItemResource>,
   ) => void
   applyConversationAssignment: (
     props: RealtimeEventConversationAssigned["data"] & {
@@ -139,6 +145,10 @@ export type ChatActions = {
     conversationIds: string[],
   ) => Promise<void>
   reconcileConversations: (workspaceId: string) => Promise<void>
+  reconcileConversationMembership: (
+    workspaceId: string,
+    conversationIds: string[],
+  ) => Promise<void>
   reconcileMessages: (workspaceId: string) => Promise<void>
 
   // Message actions
@@ -271,6 +281,26 @@ const withDelivery = (
 const MAX_PENDING_DELIVERY_UPDATES = 100
 
 export const createChatStore = () => {
+  let assignmentRevision = 0
+  let conversationPageRequest = 0
+  let membershipEpoch = 0
+  const conversationVersions = new Map<string, number>()
+  const assignmentVersions = new Map<string, number>()
+  const pendingMembership = new Set<string>()
+  let membershipWorkspace: string | null = null
+  let membershipWork: Promise<void> | null = null
+  let membershipRetryTimer: ReturnType<typeof setTimeout> | null = null
+  const markChanged = (ids: string[]) => {
+    for (const id of ids) {
+      conversationVersions.set(id, (conversationVersions.get(id) ?? 0) + 1)
+    }
+  }
+  const markAssignmentChanged = (ids: string[]) => {
+    markChanged(ids)
+    for (const id of ids) {
+      assignmentVersions.set(id, (assignmentVersions.get(id) ?? 0) + 1)
+    }
+  }
   // Realtime bursts (several messages in a row) collapse into one summary
   // request. Scoped per store instance, so a remounted inbox gets a clean timer.
   let summaryRefreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -305,6 +335,8 @@ export const createChatStore = () => {
     isFirstLoadConversation: true,
     conversations: [],
     assignmentNotices: {},
+    transferNotices: {},
+    activeConversationDetail: null,
     nextCursorConversation: null,
     isLoadingConversation: false,
     isBootstrappingUrlConversation: false,
@@ -403,6 +435,8 @@ export const createChatStore = () => {
 
       // fetch next conversation list
       const { nextCursorConversation, activeConversationId, filters } = get()
+      const revision = assignmentRevision
+      const pageRequest = ++conversationPageRequest
       const shouldRespectUrlConversationId =
         options.respectUrlConversationId ?? true
       set({ isLoadingConversation: true })
@@ -429,6 +463,17 @@ export const createChatStore = () => {
             },
           )
           .json()
+
+        if (pageRequest !== conversationPageRequest) {
+          return
+        }
+        if (get().filters !== filters || revision !== assignmentRevision) {
+          set({ isLoadingConversation: false })
+          if (get().filters === filters) {
+            await get().loadMoreConversations(workspaceId, options)
+          }
+          return
+        }
 
         const hasUrlConversationId =
           shouldRespectUrlConversationId && hasConversationIdInUrl()
@@ -457,10 +502,12 @@ export const createChatStore = () => {
           get().setActiveConversationId(firstConversationToOpen.id)
         }
       } catch (error) {
-        set({
-          isLoadingConversation: false,
-          isFirstLoadConversation: false,
-        })
+        if (pageRequest === conversationPageRequest) {
+          set({
+            isLoadingConversation: false,
+            isFirstLoadConversation: false,
+          })
+        }
         throw error
       }
     },
@@ -470,6 +517,10 @@ export const createChatStore = () => {
       if (oldActiveConversationId !== activeConversationId) {
         set({
           activeConversationId,
+          activeConversationDetail: selectConversationById(
+            get(),
+            activeConversationId,
+          ),
           messages: [],
           nextCursorMessage: null,
           hasNextMessagePage: true,
@@ -492,6 +543,8 @@ export const createChatStore = () => {
       )
       const updatedAssignmentNotices = { ...assignmentNotices }
       delete updatedAssignmentNotices[conversationId]
+      const transferNotices = { ...get().transferNotices }
+      delete transferNotices[conversationId]
       let newActiveConversationId = activeConversationId
       if (activeConversationId === conversationId) {
         newActiveConversationId =
@@ -500,7 +553,14 @@ export const createChatStore = () => {
       set({
         conversations: updatedConversations,
         assignmentNotices: updatedAssignmentNotices,
+        transferNotices,
         activeConversationId: newActiveConversationId,
+        activeConversationDetail:
+          newActiveConversationId === activeConversationId
+            ? get().activeConversationDetail
+            : (updatedConversations.find(
+                (conversation) => conversation.id === newActiveConversationId,
+              ) ?? null),
       })
     },
 
@@ -511,6 +571,7 @@ export const createChatStore = () => {
       )
 
       if (conversationIndex > -1) {
+        markChanged([conversationId])
         const updatedConversations = [...conversations]
         const conversation = { ...updatedConversations[conversationIndex] }
         conversation.agentLastReadAt = new Date()
@@ -550,10 +611,23 @@ export const createChatStore = () => {
     },
 
     resetState: () => {
+      assignmentRevision++
+      conversationPageRequest++
+      membershipEpoch++
+      conversationVersions.clear()
+      assignmentVersions.clear()
+      pendingMembership.clear()
+      membershipWorkspace = null
+      if (membershipRetryTimer) {
+        clearTimeout(membershipRetryTimer)
+        membershipRetryTimer = null
+      }
       set({
         isFirstLoadConversation: true,
         conversations: [],
         assignmentNotices: {},
+        transferNotices: {},
+        activeConversationDetail: null,
         nextCursorConversation: null,
         isLoadingConversation: false,
         isBootstrappingUrlConversation: false,
@@ -569,6 +643,9 @@ export const createChatStore = () => {
     },
 
     setFilters: (filters: ConversationFilters) => {
+      assignmentRevision++
+      membershipEpoch++
+      pendingMembership.clear()
       set({ filters })
     },
 
@@ -687,8 +764,136 @@ export const createChatStore = () => {
       })
     },
 
+    reconcileConversationMembership: async (workspaceId, conversationIds) => {
+      if (membershipWorkspace && membershipWorkspace !== workspaceId) {
+        membershipEpoch++
+        pendingMembership.clear()
+      }
+      membershipWorkspace = workspaceId
+      for (const id of conversationIds) {
+        pendingMembership.add(id)
+      }
+      if (membershipWork) {
+        await membershipWork
+        return
+      }
+      if (pendingMembership.size === 0) {
+        return
+      }
+      if (membershipRetryTimer) {
+        clearTimeout(membershipRetryTimer)
+        membershipRetryTimer = null
+      }
+      const { filters } = get()
+      const epoch = membershipEpoch
+      let failed = false
+      const work = (async () => {
+        for (let pass = 0; pass < 2 && pendingMembership.size > 0; pass++) {
+          const ids = [...pendingMembership]
+          pendingMembership.clear()
+          for (let start = 0; start < ids.length; start += 100) {
+            const batch = ids.slice(start, start + 100)
+            const versions = new Map(
+              batch.map((id) => [id, conversationVersions.get(id) ?? 0]),
+            )
+            let data: ListConversationsResponse["data"]
+            try {
+              const response = await ky
+                .post<ListConversationsResponse>(
+                  `/api/workspaces/${workspaceId}/conversations/membership`,
+                  {
+                    json: { ...filters, conversationIds: batch },
+                    timeout: 30_000,
+                  },
+                )
+                .json()
+              data = response.data
+            } catch (error) {
+              if (epoch === membershipEpoch) {
+                failed = true
+                for (const id of ids.slice(start)) {
+                  pendingMembership.add(id)
+                }
+              }
+              throw error
+            }
+            if (get().filters !== filters || epoch !== membershipEpoch) {
+              return
+            }
+            const targets = new Set(
+              batch.filter(
+                (id) =>
+                  versions.get(id) === (conversationVersions.get(id) ?? 0),
+              ),
+            )
+            for (const id of batch) {
+              if (!targets.has(id)) {
+                pendingMembership.add(id)
+              }
+            }
+            set((state) => {
+              const fresh = new Map(
+                data
+                  .filter((conversation) => targets.has(conversation.id))
+                  .map((conversation) => [conversation.id, conversation]),
+              )
+              const detail = selectActiveConversation(state)
+              for (const conversation of fresh.values()) {
+                const previous = selectConversationById(state, conversation.id)
+                if (
+                  previous &&
+                  (previous.assignedUserId !== conversation.assignedUserId ||
+                    previous.assignedInboxTeamId !==
+                      conversation.assignedInboxTeamId)
+                ) {
+                  markAssignmentChanged([conversation.id])
+                }
+              }
+              const conversations = state.conversations.flatMap(
+                (conversation) => {
+                  if (!targets.has(conversation.id)) {
+                    return [conversation]
+                  }
+                  const matching = fresh.get(conversation.id)
+                  fresh.delete(conversation.id)
+                  return matching ? [matching] : []
+                },
+              )
+              markChanged([...targets])
+              return {
+                conversations: [...fresh.values(), ...conversations],
+                activeConversationDetail:
+                  data.find(
+                    (conversation) =>
+                      conversation.id === state.activeConversationId &&
+                      targets.has(conversation.id),
+                  ) ?? detail,
+              }
+            })
+          }
+        }
+        get().refreshConversationSummary(workspaceId)
+      })()
+      membershipWork = work
+      try {
+        await work
+      } finally {
+        membershipWork = null
+        if (!failed && pendingMembership.size > 0 && membershipWorkspace) {
+          const retryWorkspace = membershipWorkspace
+          membershipRetryTimer = setTimeout(() => {
+            membershipRetryTimer = null
+            get()
+              .reconcileConversationMembership(retryWorkspace, [])
+              .catch(() => undefined)
+          }, 250)
+        }
+      }
+    },
+
     reconcileConversations: async (workspaceId: string) => {
       const { filters, isLoadingConversation } = get()
+      const revision = assignmentRevision
       if (isLoadingConversation) {
         return
       }
@@ -708,6 +913,9 @@ export const createChatStore = () => {
           )
           .json()
 
+        if (get().filters !== filters || revision !== assignmentRevision) {
+          return
+        }
         set((state) => {
           const freshIds = new Set(fresh.map((conversation) => conversation.id))
           return {
@@ -727,6 +935,23 @@ export const createChatStore = () => {
       }
 
       get().refreshConversationSummary(workspaceId)
+      if (
+        filters.mineOnly ||
+        filters.assigneeId ||
+        filters.assignedId ||
+        filters.unassignedOnly
+      ) {
+        await get().reconcileConversationMembership(
+          workspaceId,
+          get().conversations.map((conversation) => conversation.id),
+        )
+      }
+      const activeId = get().activeConversationId
+      if (activeId) {
+        await get()
+          .refreshConversationAssignment(workspaceId, activeId)
+          .catch(() => undefined)
+      }
     },
 
     reconcileMessages: async (workspaceId: string) => {
@@ -753,9 +978,7 @@ export const createChatStore = () => {
           if (state.activeConversationId !== activeConversationId) {
             return state
           }
-          const activeConversation = state.conversations.find(
-            (conversation) => conversation.id === activeConversationId,
-          )
+          const activeConversation = selectActiveConversation(state)
           const freshById = new Map(
             data.map((message) => [message.id, message]),
           )
@@ -791,16 +1014,38 @@ export const createChatStore = () => {
     },
 
     setAssignee: (value, conversationId) => {
+      assignmentRevision++
       set((state) => {
         const targetId = conversationId ?? state.activeConversationId
-        if (!(targetId && state.conversations.some((c) => c.id === targetId))) {
+        if (!(targetId && selectConversationById(state, targetId))) {
           return state
         }
+        markAssignmentChanged([targetId])
         const assignmentNotices = { ...state.assignmentNotices }
         delete assignmentNotices[targetId]
+        const transferNotices = { ...state.transferNotices }
+        delete transferNotices[targetId]
+        const assignment = value?.startsWith("u_")
+          ? { assignedUserId: value.slice(2), assignedInboxTeamId: null }
+          : {
+              assignedUserId: null,
+              assignedInboxTeamId: value?.startsWith("t_")
+                ? value.slice(2)
+                : null,
+            }
 
         return {
           assignmentNotices,
+          transferNotices,
+          activeConversationDetail:
+            state.activeConversationDetail?.id === targetId
+              ? {
+                  ...state.activeConversationDetail,
+                  ...assignment,
+                  assignedUser: null,
+                  assignedInboxTeam: null,
+                }
+              : state.activeConversationDetail,
           conversations: state.conversations.map((conversation) => {
             if (conversation.id !== targetId) {
               return conversation
@@ -840,14 +1085,18 @@ export const createChatStore = () => {
       assignedInboxTeamId,
       assignedBy,
       currentUserId,
+      assignmentKind,
     }) => {
       if (conversationIds.length === 0) {
         return
       }
+      assignmentRevision++
+      markAssignmentChanged(conversationIds)
 
       set((state) => {
         const targets = new Set(conversationIds)
         const assignmentNotices = { ...state.assignmentNotices }
+        const transferNotices = { ...state.transferNotices }
         for (const conversationId of targets) {
           if (
             !assignedUserId ||
@@ -855,6 +1104,23 @@ export const createChatStore = () => {
             assignmentNotices[conversationId] !== assignedUserId
           ) {
             delete assignmentNotices[conversationId]
+          }
+          if (
+            !assignedUserId ||
+            assignedUserId === currentUserId ||
+            transferNotices[conversationId] !== assignedUserId
+          ) {
+            delete transferNotices[conversationId]
+          }
+          const previous = selectConversationById(state, conversationId)
+          if (
+            assignmentKind === "transfer" &&
+            assignedBy === currentUserId &&
+            previous?.assignedUserId === currentUserId &&
+            assignedUserId &&
+            assignedUserId !== currentUserId
+          ) {
+            transferNotices[conversationId] = assignedUserId
           }
         }
 
@@ -876,27 +1142,79 @@ export const createChatStore = () => {
           return { ...conversation, assignedUserId, assignedInboxTeamId }
         })
 
-        return { conversations, assignmentNotices }
+        const detail = selectActiveConversation(state)
+        return {
+          conversations,
+          assignmentNotices,
+          transferNotices,
+          activeConversationDetail:
+            detail && targets.has(detail.id)
+              ? { ...detail, assignedUserId, assignedInboxTeamId }
+              : state.activeConversationDetail,
+        }
       })
     },
 
     refreshConversationAssignment: async (workspaceId, conversationId) => {
-      const { data } =
-        await client.conversationsAPI.findConversationAuthenticatedAPI({
-          workspaceId,
-          id: conversationId,
-        })
+      const version = assignmentVersions.get(conversationId) ?? 0
+      const epoch = membershipEpoch
+      let response: FindConversationResponse
+      try {
+        response =
+          await client.conversationsAPI.findConversationAuthenticatedAPI({
+            workspaceId,
+            id: conversationId,
+          })
+      } catch (error) {
+        const code = error as { code?: string; status?: number }
+        if (
+          version === (assignmentVersions.get(conversationId) ?? 0) &&
+          epoch === membershipEpoch &&
+          (code.status === 403 ||
+            code.status === 404 ||
+            code.code === "FORBIDDEN" ||
+            code.code === "NOT_FOUND")
+        ) {
+          get().deleteConversation(conversationId)
+        }
+        throw error
+      }
+      const { data } = response
+      if (epoch !== membershipEpoch) {
+        return
+      }
+      if (version !== (assignmentVersions.get(conversationId) ?? 0)) {
+        return
+      }
+      const previous = selectConversationById(get(), conversationId)
+      if (
+        previous &&
+        (previous.assignedUserId !== data.assignedUserId ||
+          previous.assignedInboxTeamId !== data.assignedInboxTeamId)
+      ) {
+        markAssignmentChanged([conversationId])
+      } else {
+        markChanged([conversationId])
+      }
 
       set((state) => {
         const assignmentNotices = { ...state.assignmentNotices }
+        const transferNotices = { ...state.transferNotices }
         if (
           !data.assignedUserId ||
           assignmentNotices[conversationId] !== data.assignedUserId
         ) {
           delete assignmentNotices[conversationId]
         }
+        if (
+          !data.assignedUserId ||
+          transferNotices[conversationId] !== data.assignedUserId
+        ) {
+          delete transferNotices[conversationId]
+        }
         return {
           assignmentNotices,
+          transferNotices,
           conversations: state.conversations.map((conversation) =>
             conversation.id === conversationId &&
             conversation.workspaceId === workspaceId
@@ -909,6 +1227,16 @@ export const createChatStore = () => {
                 }
               : conversation,
           ),
+          activeConversationDetail:
+            state.activeConversationDetail?.id === conversationId
+              ? {
+                  ...state.activeConversationDetail,
+                  assignedUserId: data.assignedUserId,
+                  assignedInboxTeamId: data.assignedInboxTeamId,
+                  assignedUser: data.assignedUser,
+                  assignedInboxTeam: data.assignedInboxTeam,
+                }
+              : state.activeConversationDetail,
         }
       })
       get().refreshConversationSummary(workspaceId)
@@ -1081,7 +1409,9 @@ export const createChatStore = () => {
     },
 
     updateConversationViaMessage: async (message: MessageResource) => {
-      const { conversations, prependConversation } = get()
+      markChanged([message.conversationId])
+      const { conversations, prependConversation, filters } = get()
+      const revision = assignmentRevision
       const conversationIndex = conversations.findIndex(
         (c) => c.id === message.conversationId,
       )
@@ -1101,12 +1431,32 @@ export const createChatStore = () => {
         // Add to the beginning of the list
         set({ conversations: [conversation, ...updatedConversations] })
       } else {
+        if (
+          filters.mineOnly ||
+          filters.assigneeId ||
+          filters.assignedId ||
+          filters.unassignedOnly
+        ) {
+          await get()
+            .reconcileConversationMembership(message.workspaceId, [
+              message.conversationId,
+            ])
+            .catch(() => undefined)
+          get().updateConversation(message.conversationId, {
+            messages: [message],
+            lastActivityAt: message.createdAt,
+          })
+          return
+        }
         // New conversation, we'll need basic details
         const newConversation =
           await client.conversationsAPI.findConversationAuthenticatedAPI({
             workspaceId: message.workspaceId,
             id: message.conversationId,
           })
+        if (get().filters !== filters || revision !== assignmentRevision) {
+          return
+        }
         newConversation.data.messages = [message]
         prependConversation(newConversation.data)
       }
@@ -1114,9 +1464,17 @@ export const createChatStore = () => {
 
     updateConversation: (
       conversationId: string,
-      data: Partial<ConversationResource>,
+      data: Partial<ListConversationItemResource>,
     ) => {
+      markChanged([conversationId])
       const { conversations } = get()
+      if (get().activeConversationDetail?.id === conversationId) {
+        set((state) => ({
+          activeConversationDetail: state.activeConversationDetail
+            ? { ...state.activeConversationDetail, ...data }
+            : null,
+        }))
+      }
       const conversationIndex = conversations.findIndex(
         (c) => c.id === conversationId,
       )
@@ -1133,11 +1491,12 @@ export const createChatStore = () => {
 
     updateConversations: (
       conversationIds: string[],
-      data: Partial<ConversationResource>,
+      data: Partial<ListConversationItemResource>,
     ) => {
       if (conversationIds.length === 0) {
         return
       }
+      markChanged(conversationIds)
 
       const { conversations } = get()
       const updatedConversations = [...conversations]
@@ -1153,7 +1512,14 @@ export const createChatStore = () => {
           }
         }
       }
-      set({ conversations: updatedConversations })
+      set((state) => ({
+        conversations: updatedConversations,
+        activeConversationDetail:
+          state.activeConversationDetail &&
+          conversationIds.includes(state.activeConversationDetail.id)
+            ? { ...state.activeConversationDetail, ...data }
+            : state.activeConversationDetail,
+      }))
     },
 
     handleNewMessage: async (message: MessageResourceWithRelations) => {
@@ -1166,8 +1532,9 @@ export const createChatStore = () => {
 
       // Update last seen timestamps
       if (message.messageType === "incoming") {
-        const currentConversation = get().conversations.find(
-          (c) => c.id === message.conversationId,
+        const currentConversation = selectConversationById(
+          get(),
+          message.conversationId,
         )
         const updatedContactInboxes = currentConversation?.contactInboxes?.map(
           (ci, i) =>
@@ -1201,8 +1568,9 @@ export const createChatStore = () => {
       }
 
       const pendingUpdate = pendingDeliveryUpdates.get(message.id)
-      const pendingConversation = get().conversations.find(
-        (conversation) => conversation.id === message.conversationId,
+      const pendingConversation = selectConversationById(
+        get(),
+        message.conversationId,
       )
       const pendingMatches =
         Boolean(pendingUpdate) &&
@@ -1290,9 +1658,7 @@ export const createChatStore = () => {
         return
       }
       const state = get()
-      const conversation = state.conversations.find(
-        (candidate) => candidate.id === event.conversationId,
-      )
+      const conversation = selectConversationById(state, event.conversationId)
       const inboxMatches = conversation?.contactInboxes?.some(
         (contactInbox) => contactInbox.inboxId === event.inboxId,
       )
@@ -1342,10 +1708,7 @@ export const createChatStore = () => {
     },
 
     loadActivePost: async (workspaceId: string) => {
-      const { conversations, activeConversationId } = get()
-      const conversation = conversations.find(
-        (c) => c.id === activeConversationId,
-      )
+      const conversation = selectActiveConversation(get())
       const contactInbox = conversation?.contactInboxes?.[0]
 
       if (
@@ -1374,6 +1737,21 @@ export const createChatStore = () => {
 
     updateContact: (contactId: string, data: Partial<ContactResource>) => {
       const { conversations } = get()
+      const detail = get().activeConversationDetail
+      markChanged([
+        ...conversations
+          .filter((conversation) => conversation.contactId === contactId)
+          .map((conversation) => conversation.id),
+        ...(detail?.contactId === contactId ? [detail.id] : []),
+      ])
+      if (detail?.contactId === contactId && detail.contact) {
+        set({
+          activeConversationDetail: {
+            ...detail,
+            contact: { ...detail.contact, ...data },
+          },
+        })
+      }
       const hasMatch = conversations.some((c) => c.contactId === contactId)
       if (!hasMatch) {
         return

@@ -42,6 +42,7 @@ import { QuickRepliesPopover } from "@/features/saved-replies/quick-replies-popo
 import type { SavedReplyResource } from "@/features/saved-replies/schema/resource"
 import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../../chat/store/chat-store-provider"
+import { selectActiveConversation } from "../../chat/store/chat-store-selectors"
 import { createMessageAction } from "../actions/create-message.action"
 import { createMessageRequest } from "../schema/mutation"
 import { CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE } from "../utils/assignment-error"
@@ -85,7 +86,6 @@ export const MessageInput = ({
   const {
     appendMessage,
     activeConversationId,
-    conversations,
     updateConversation,
     replyToMessage,
     setReplyToMessage,
@@ -112,10 +112,7 @@ export const MessageInput = ({
   }, [messages])
 
   // Memoize active conversation to prevent unnecessary re-renders
-  const conversation = useMemo(
-    () => conversations.find((c) => c.id === activeConversationId) ?? null,
-    [conversations, activeConversationId],
-  )
+  const conversation = useChatStore(selectActiveConversation)
 
   const { execute: disableBot } = useAction(
     disableBotAction.bind(null, conversation?.workspaceId ?? ""),

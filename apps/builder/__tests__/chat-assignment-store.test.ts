@@ -1,8 +1,10 @@
+import ky from "ky"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import {
   type ChatStore,
   createChatStore,
 } from "../src/features/chat/store/chat-store"
+import { selectActiveConversation } from "../src/features/chat/store/chat-store-selectors"
 
 const { findConversation } = vi.hoisted(() => ({
   findConversation: vi.fn(),
@@ -55,6 +57,258 @@ beforeEach(() => {
 })
 
 describe("chat store realtime assignment", () => {
+  test("retains transferred detail after exact membership removes its personal-inbox row", async () => {
+    const store = makeStore()
+    store.setState({ filters: { mineOnly: true } })
+    store.getState().applyConversationAssignment({
+      ...takeover,
+      assignedBy: "me",
+      assignmentKind: "transfer",
+    })
+    vi.mocked(ky.post).mockReturnValue({
+      json: async () => ({ data: [], nextCursor: null }),
+    } as ReturnType<typeof ky.post>)
+    await store
+      .getState()
+      .reconcileConversationMembership("workspace", ["source"])
+    expect(
+      store.getState().conversations.map((conversation) => conversation.id),
+    ).toEqual(["unrelated"])
+    expect(store.getState().activeConversationId).toBe("source")
+    expect(selectActiveConversation(store.getState())).toMatchObject({
+      id: "source",
+      assignedUserId: "other",
+    })
+    expect(store.getState().transferNotices).toEqual({ source: "other" })
+    store.getState().setAssignee("u_me", "source")
+    expect(selectActiveConversation(store.getState())?.assignedUserId).toBe(
+      "me",
+    )
+    expect(store.getState().transferNotices).toEqual({})
+  })
+
+  test("inserts an off-page recipient row without selecting it or resetting the cursor", async () => {
+    const store = makeStore()
+    store.setState({
+      nextCursorConversation: "cursor",
+      filters: { mineOnly: true },
+    })
+    vi.mocked(ky.post).mockReturnValue({
+      json: async () => ({
+        data: [makeConversation("received")],
+        nextCursor: null,
+      }),
+    } as ReturnType<typeof ky.post>)
+    await store
+      .getState()
+      .reconcileConversationMembership("workspace", ["received"])
+    expect(store.getState().conversations[0].id).toBe("received")
+    expect(store.getState().nextCursorConversation).toBe("cursor")
+    expect(store.getState().activeConversationId).toBe("source")
+  })
+
+  test("does not reinsert a transferred row when a later message arrives in Mías", async () => {
+    const store = makeStore()
+    store.setState({
+      conversations: [],
+      activeConversationDetail: makeConversation("source", "other"),
+      filters: { mineOnly: true },
+    })
+    vi.mocked(ky.post).mockReturnValue({
+      json: async () => ({ data: [] }),
+    } as ReturnType<typeof ky.post>)
+    await store.getState().updateConversationViaMessage({
+      id: "message",
+      conversationId: "source",
+      workspaceId: "workspace",
+      createdAt: new Date(),
+    } as Parameters<ChatStore["updateConversationViaMessage"]>[0])
+    expect(store.getState().conversations).toEqual([])
+    expect(selectActiveConversation(store.getState())?.messages[0].id).toBe(
+      "message",
+    )
+    expect(findConversation).not.toHaveBeenCalled()
+  })
+
+  test("does not lose a membership response when an unrelated chat is assigned", async () => {
+    const store = makeStore()
+    store.setState({ filters: { mineOnly: true } })
+    store.getState().applyConversationAssignment({
+      ...takeover,
+      assignedBy: "me",
+      assignmentKind: "transfer",
+    })
+    let finish: (value: unknown) => void = () => undefined
+    vi.mocked(ky.post).mockReturnValue({
+      json: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    } as ReturnType<typeof ky.post>)
+    const pending = store
+      .getState()
+      .reconcileConversationMembership("workspace", ["source"])
+    store.getState().applyConversationAssignment({
+      ...takeover,
+      conversationIds: ["unrelated"],
+    })
+    finish({ data: [] })
+    await pending
+    expect(
+      store.getState().conversations.map((conversation) => conversation.id),
+    ).toEqual(["unrelated"])
+    expect(selectActiveConversation(store.getState())?.assignedUserId).toBe(
+      "other",
+    )
+  })
+
+  test("refetches a changed target instead of overwriting a newer message with a pending membership response", async () => {
+    const store = makeStore()
+    let finish: (value: unknown) => void = () => undefined
+    const latest = {
+      ...makeConversation("source"),
+      messages: [{ id: "new-message" }],
+      lastActivityAt: new Date("2026-11-25T12:00:00Z"),
+    }
+    vi.mocked(ky.post)
+      .mockReturnValue({
+        json: async () => ({ data: [latest] }),
+      } as ReturnType<typeof ky.post>)
+      .mockReturnValueOnce({
+        json: () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      } as ReturnType<typeof ky.post>)
+    const pending = store
+      .getState()
+      .reconcileConversationMembership("workspace", ["source"])
+    store.getState().updateConversation("source", {
+      messages:
+        latest.messages as ChatStore["conversations"][number]["messages"],
+      lastActivityAt: latest.lastActivityAt,
+    })
+    finish({ data: [makeConversation("source")] })
+    await pending
+    expect(selectActiveConversation(store.getState())?.messages[0].id).toBe(
+      "new-message",
+    )
+    expect(ky.post).toHaveBeenCalledTimes(2)
+  })
+
+  test("coalesces overlapping reconciliation calls and processes newly queued targets", async () => {
+    const store = makeStore()
+    let finish: (value: unknown) => void = () => undefined
+    vi.mocked(ky.post)
+      .mockReturnValue({
+        json: async () => ({ data: [makeConversation("unrelated")] }),
+      } as ReturnType<typeof ky.post>)
+      .mockReturnValueOnce({
+        json: () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      } as ReturnType<typeof ky.post>)
+    const first = store
+      .getState()
+      .reconcileConversationMembership("workspace", ["source"])
+    const second = store
+      .getState()
+      .reconcileConversationMembership("workspace", ["unrelated"])
+    expect(ky.post).toHaveBeenCalledOnce()
+    finish({ data: [makeConversation("source")] })
+    await Promise.all([first, second])
+    expect(ky.post).toHaveBeenCalledTimes(2)
+    expect(store.getState().conversations).toHaveLength(2)
+  })
+
+  test("bounds immediate retries for a continuously changing target", async () => {
+    vi.useFakeTimers()
+    const store = makeStore()
+    try {
+      vi.mocked(ky.post).mockImplementation(
+        () =>
+          ({
+            json: () => {
+              store
+                .getState()
+                .updateConversation("source", { adminRepliedAt: new Date() })
+              return Promise.resolve({ data: [makeConversation("source")] })
+            },
+          }) as ReturnType<typeof ky.post>,
+      )
+      await store
+        .getState()
+        .reconcileConversationMembership("workspace", ["source"])
+      expect(ky.post).toHaveBeenCalledTimes(2)
+      expect(vi.getTimerCount()).toBe(1)
+      store.getState().resetState()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("ignores a membership response from previous filters", async () => {
+    const store = makeStore()
+    let finish: (result: unknown) => void = () => undefined
+    vi.mocked(ky.post).mockReturnValue({
+      json: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    } as ReturnType<typeof ky.post>)
+    const pending = store
+      .getState()
+      .reconcileConversationMembership("workspace", ["source"])
+    store.getState().setFilters({ mineOnly: true })
+    finish({ data: [], nextCursor: null })
+    await pending
+    expect(store.getState().conversations).toHaveLength(2)
+  })
+
+  test("does not let an older assignment refresh unlock a newly transferred chat", async () => {
+    const store = makeStore()
+    let finish: (value: unknown) => void = () => undefined
+    findConversation
+      .mockResolvedValue({ data: makeConversation("source", "other") })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+    const refresh = store
+      .getState()
+      .refreshConversationAssignment("workspace", "source")
+    store.getState().applyConversationAssignment({
+      ...takeover,
+      assignedBy: "me",
+      assignmentKind: "transfer",
+    })
+    finish({ data: makeConversation("source", "me") })
+    await refresh
+    expect(selectActiveConversation(store.getState())?.assignedUserId).toBe(
+      "other",
+    )
+    expect(store.getState().transferNotices).toEqual({ source: "other" })
+  })
+
+  test("clears retained detail on confirmed authorization failure but not a transport error", async () => {
+    const store = makeStore()
+    store.setState({ activeConversationDetail: makeConversation("source") })
+    findConversation.mockRejectedValueOnce(new Error("offline"))
+    await expect(
+      store.getState().refreshConversationAssignment("workspace", "source"),
+    ).rejects.toThrow("offline")
+    expect(selectActiveConversation(store.getState())?.id).toBe("source")
+    findConversation.mockRejectedValueOnce({ code: "FORBIDDEN" })
+    await expect(
+      store.getState().refreshConversationAssignment("workspace", "source"),
+    ).rejects.toEqual({ code: "FORBIDDEN" })
+    expect(selectActiveConversation(store.getState())?.id).not.toBe("source")
+  })
+
   test("atomically updates ownership and records a notice from the previous owner", () => {
     const store = makeStore()
     const before = store.getState().conversations

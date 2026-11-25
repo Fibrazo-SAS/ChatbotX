@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl"
 import type { ComponentProps } from "react"
 import { useChatStore } from "@/features/chat/store/chat-store-provider"
+import { selectActiveConversation } from "@/features/chat/store/chat-store-selectors"
 import { resolveConversationAssignment } from "@/features/conversations/utils/assignment"
 import { useContactAssigneeOptions } from "@/features/users/provider/user-hook"
 import { authClient } from "@/lib/auth/auth-client"
@@ -11,11 +12,12 @@ import { MessageInput } from "./message-input"
 
 export function MessageComposer(props: ComponentProps<typeof MessageInput>) {
   const t = useTranslations("takeChat")
+  const transferT = useTranslations("transferChat")
   const { data: session } = authClient.useSession()
   const options = useContactAssigneeOptions({ autoGroup: false })
-  const { conversations, activeConversationId, assignmentNotices } =
-    useChatStore((state) => state)
-  const conversation = conversations.find((c) => c.id === activeConversationId)
+  const state = useChatStore((state) => state)
+  const { assignmentNotices, transferNotices } = state
+  const conversation = selectActiveConversation(state)
 
   if (!(conversation && session?.user.id)) {
     return null
@@ -35,13 +37,16 @@ export function MessageComposer(props: ComponentProps<typeof MessageInput>) {
       : null) ||
     t("advisorFallback")
   const wasTaken = assignmentNotices[conversation.id] === assignment.userId
+  const wasTransferred =
+    transferNotices?.[conversation.id] === assignment.userId
 
-  return (
-    <AssignedAgentBar
-      body={wasTaken ? t("takenBody") : t("blockedBody")}
-      title={
-        wasTaken ? t("takenTitle", { advisor }) : t("blockedTitle", { advisor })
-      }
-    />
-  )
+  let title = wasTaken
+    ? t("takenTitle", { advisor })
+    : t("blockedTitle", { advisor })
+  let body = wasTaken ? t("takenBody") : t("blockedBody")
+  if (wasTransferred) {
+    title = transferT("blockedTitle", { advisor })
+    body = transferT("blockedBody")
+  }
+  return <AssignedAgentBar body={body} title={title} />
 }

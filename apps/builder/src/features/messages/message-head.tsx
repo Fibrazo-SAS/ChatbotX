@@ -18,6 +18,7 @@ import { useAction } from "next-safe-action/hooks"
 import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
+import { selectActiveConversation } from "../chat/store/chat-store-selectors"
 import { useAvatarUrl } from "../contacts/utils"
 import { enableBotAction } from "../conversations/actions/enable-bot.action"
 import { TakeChatAction } from "../conversations/components/take-chat-action"
@@ -30,16 +31,9 @@ export default function MessageHead() {
   const t = useTranslations()
   const workspaceId = useWorkspaceId()
 
-  const {
-    conversations,
-    activeConversationId,
-    setAssignee,
-    updateConversation,
-  } = useChatStore((state) => state)
+  const { setAssignee, updateConversation } = useChatStore((state) => state)
 
-  const activeConversation = conversations.find(
-    (c) => c.id === activeConversationId,
-  )
+  const activeConversation = useChatStore(selectActiveConversation)
   const contact = activeConversation?.contact
   const avatarUrl = useAvatarUrl(contact)
   const channel = activeConversation?.contactInboxes?.[0]?.channel as

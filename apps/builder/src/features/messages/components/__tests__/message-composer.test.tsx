@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   userId: "me" as string | null,
   activeConversationId: "chat",
   assignmentNotices: {} as Record<string, string>,
+  transferNotices: {} as Record<string, string>,
+  retained: false,
   assignedUserId: "other" as string | null,
   assignedInboxTeamId: null as string | null,
   assignedUser: { id: "other", name: "Previous resource name" },
@@ -16,8 +18,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string, values?: { advisor: string }) =>
-    values ? `${key}: ${values.advisor}` : key,
+  useTranslations:
+    (namespace: string) => (key: string, values?: { advisor: string }) =>
+      `${namespace === "transferChat" ? "transferChat." : ""}${values ? `${key}: ${values.advisor}` : key}`,
 }))
 vi.mock("@/lib/auth/auth-client", () => ({
   authClient: {
@@ -30,15 +33,26 @@ vi.mock("@/features/chat/store/chat-store-provider", () => ({
   useChatStore: (selector: (state: unknown) => unknown) =>
     selector({
       activeConversationId: mocks.activeConversationId,
-      conversations: [
-        {
-          id: "chat",
-          assignedUserId: mocks.assignedUserId,
-          assignedInboxTeamId: mocks.assignedInboxTeamId,
-          assignedUser: mocks.assignedUser,
-        },
-      ],
+      conversations: mocks.retained
+        ? []
+        : [
+            {
+              id: "chat",
+              assignedUserId: mocks.assignedUserId,
+              assignedInboxTeamId: mocks.assignedInboxTeamId,
+              assignedUser: mocks.assignedUser,
+            },
+          ],
       assignmentNotices: mocks.assignmentNotices,
+      transferNotices: mocks.transferNotices,
+      activeConversationDetail: mocks.retained
+        ? {
+            id: "chat",
+            assignedUserId: mocks.assignedUserId,
+            assignedInboxTeamId: mocks.assignedInboxTeamId,
+            assignedUser: mocks.assignedUser,
+          }
+        : null,
     }),
 }))
 vi.mock("@/features/users/provider/user-hook", () => ({
@@ -61,6 +75,8 @@ describe("MessageComposer ownership gate", () => {
     mocks.assignedUserId = "other"
     mocks.assignedInboxTeamId = null
     mocks.assignmentNotices = {}
+    mocks.transferNotices = {}
+    mocks.retained = false
     mocks.options = [{ value: "u_other", label: "Another advisor" }]
     mocks.assignedUser = { id: "other", name: "Previous resource name" }
     container = document.createElement("div")
@@ -89,6 +105,20 @@ describe("MessageComposer ownership gate", () => {
     mocks.assignmentNotices = { chat: "old-owner" }
     act(() => root.render(<MessageComposer />))
     expect(container.textContent).toContain("blockedTitle")
+  })
+
+  test("keeps the transferred chat blocked after its personal-inbox row disappears", () => {
+    mocks.retained = true
+    mocks.transferNotices = { chat: "other" }
+    act(() => root.render(<MessageComposer />))
+    expect(container.textContent).toContain(
+      "transferChat.blockedTitle: Another advisor",
+    )
+    expect(container.textContent).toContain("transferChat.blockedBody")
+    expect(container.querySelector("textarea, button, input")).toBeNull()
+    mocks.transferNotices = { chat: "old-owner" }
+    act(() => root.render(<MessageComposer />))
+    expect(container.textContent).not.toContain("transferChat.")
   })
 
   test.each([
