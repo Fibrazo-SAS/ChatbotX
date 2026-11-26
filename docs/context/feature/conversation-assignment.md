@@ -65,6 +65,20 @@ The recipient gets an in-app toast for a transfer event even if the conversation
 
 The sender sees "Chat transferido a {advisor}" with the approved fallback "El chat ya está asignado a {advisor}. Ya no está en tu bandeja." This confirms assignment without claiming notification receipt.
 
+## Release, queue assignment, and postpone
+
+The attention menu also exposes «Liberar chat», «Asignar usuario a cola de atención», and «Posponer atención» (#15939). Release and queue assignment use the same conditional transition path as take and transfer:
+
+- The caller must be the current assignee.
+- The update matches the expected user/team assignment and returns `assignmentChanged` (409) on a race.
+- The scope is one conversation, not the whole contact.
+- Release clears both assignment fields; queue assignment validates the workspace inbox team and sets `assignedInboxTeamId`.
+- Both transitions clear `Conversation.postponedUntil`.
+
+Postpone sets `Conversation.postponedUntil` to the selected 1, 4, 8, or 12-hour deadline. The chat stays assigned to the same advisor but is hidden from the list, membership endpoint, and summary counts while the value is in the future. A per-minute cron clears due values and broadcasts `conversationUpdated` with `postponedUntil: null`; the list query also treats due values as active, so a missed event or reload cannot leave the chat hidden.
+
+The detailed behavior, realtime contract, and verification record are in `docs/context/feature/conversation-postpone.md`.
+
 ## Filtered membership and retained detail
 
 `POST /workspaces/{workspaceId}/conversations/membership` is session-authenticated and checks at most 100 IDs against the same server-side filter builder as the conversation list. It ignores cursor pagination for those IDs. Workspace-token APIs are unchanged.

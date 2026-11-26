@@ -22,6 +22,7 @@ export const conversationTicketFilterNames = [
   "unread",
   "mine",
   "unassigned",
+  "postponed",
   "openSysbrazoTicket",
   "massiveSysbrazoIncident",
   "channels",
@@ -154,6 +155,28 @@ export function buildConversationWhere(
 
   if (!tags.includes("blocked")) {
     where.contact = { blockedAt: { isNull: true } }
+  }
+
+  // ── postponed ─────────────────────────────────────────────────────────────
+  // The postponed view shows only the current advisor's future postpones.
+  // Every other view hides them; a due postpone behaves as active even before
+  // the cleanup cron clears the column.
+  const now = options.now ?? new Date()
+  if (input.postponedOnly && !shouldOmitTicketFilter(options, "postponed")) {
+    addWhereClause(where, { postponedUntil: { gt: now } })
+    addWhereClause(
+      where,
+      options.currentUserId
+        ? { assignedUserId: options.currentUserId }
+        : { id: { in: [] } },
+    )
+  } else {
+    addWhereClause(where, {
+      OR: [
+        { postponedUntil: { isNull: true } },
+        { postponedUntil: { lte: now } },
+      ],
+    })
   }
 
   // ── Cursor condition ──────────────────────────────────────────────────────
@@ -364,6 +387,7 @@ export const buildConversationFilterSummaryWheres = (
     unreadWhere: build({ unreadOnly: true }),
     mineWhere: build({ mineOnly: true }),
     unassignedWhere: build({ unassignedOnly: true }),
+    postponedWhere: build({ postponedOnly: true }),
     openSysbrazoTicketWhere: build({ hasOpenSysbrazoTicket: true }),
     massiveSysbrazoIncidentWhere: build({ hasMassiveSysbrazoIncident: true }),
     channelWhere: build({}, ["channels"]),

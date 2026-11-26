@@ -67,6 +67,7 @@ export const listConversationsRequest = z.object({
   unreadOnly: z.boolean().optional(),
   mineOnly: z.boolean().optional(),
   unassignedOnly: z.boolean().optional(),
+  postponedOnly: z.boolean().optional(),
   hasOpenSysbrazoTicket: z.boolean().optional(),
   hasMassiveSysbrazoIncident: z.boolean().optional(),
   assigneeId: z.string().nullable().optional(),

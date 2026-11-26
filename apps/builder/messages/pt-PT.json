@@ -321,6 +321,40 @@
     "receivedTitle": "Foi-lhe transferida uma conversa",
     "receivedDescription": "A conversa com {contact} está agora atribuída a si."
   },
+  "releaseChat": {
+    "action": "Libertar chat",
+    "successTitle": "Chat libertado",
+    "successDescription": "O chat voltou para a caixa de sem atribuição.",
+    "failed": "Não foi possível libertar o chat. Verifique quem o está a atender e tente novamente."
+  },
+  "assignQueue": {
+    "action": "Atribuir utilizador a fila de atendimento",
+    "title": "Atribuir a fila de atendimento",
+    "description": "Escolha a fila que vai atender este chat.",
+    "empty": "Não há filas de atendimento disponíveis.",
+    "confirm": "Atribuir a {queue}",
+    "cancel": "Cancelar",
+    "successTitle": "Chat atribuído à fila",
+    "successDescription": "A fila {queue} atende agora este chat.",
+    "failed": "Não foi possível atribuir o chat à fila. Verifique quem o está a atender e tente novamente."
+  },
+  "postponeChat": {
+    "action": "Adiar atendimento",
+    "hour1": "Por 1 hora",
+    "hour4": "Por 4 horas",
+    "hour8": "Por 8 horas",
+    "hour12": "Por 12 horas",
+    "successTitle": "Atendimento adiado {hours, plural, one {# hora} other {# horas}}",
+    "successDescription": "Voltará para a sua caixa às {time}.",
+    "failed": "Não foi possível adiar o chat. Verifique quem o está a atender e tente novamente.",
+    "rowLabel": "Adiada até às {time}",
+    "barTitle": "Atendimento adiado até às {time}",
+    "barBody": "O chat voltará para a sua caixa automaticamente. Se precisar dele agora, reative-o.",
+    "reactivate": "Reativar agora",
+    "reactivateSuccessTitle": "Atendimento reativado",
+    "reactivateSuccessDescription": "O chat voltou para a sua caixa.",
+    "reactivateFailed": "Não foi possível reativar o chat. Verifique quem o está a atender e tente novamente."
+  },
   "aiAgent": {
     "defaultAgent": "Agente predefinido",
     "description": "Faça a gestão e configuração dos agentes de IA para melhorar as capacidades do seu espaço de trabalho com automatização e respostas inteligentes.",
@@ -6611,6 +6645,7 @@
     "unread": "Não lidas",
     "mine": "Minhas",
     "unassigned": "Não atribuídas",
+    "postponed": "Adiadas",
     "knownIssue": "Problema conhecido",
     "openTicket": "Com ticket aberto",
     "massiveIncident": "Incidente em massa",
@@ -6632,7 +6667,8 @@
     "summary": {
       "total": "{total} conversas",
       "filtered": "{filtered} de {total} conversas",
-      "unassigned": "{count} não atribuídas"
+      "unassigned": "{count} não atribuídas",
+      "postponed": "{count} para voltar"
     },
     "botCategory": {
       "all": "Todas",

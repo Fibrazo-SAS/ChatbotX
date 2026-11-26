@@ -15,12 +15,14 @@ import {
   ArchiveXIcon,
   ArrowLeftRightIcon,
   EllipsisVerticalIcon,
+  LogOutIcon,
   MailIcon,
   StarIcon,
   StarOffIcon,
   TrashIcon,
   UserLockIcon,
   UserPlusIcon,
+  UsersIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
@@ -35,6 +37,9 @@ import { followConversationAction } from "./actions/follow-conversation.action"
 import { unarchiveConversationAction } from "./actions/unarchive-conversation.action"
 import { unfollowConversationAction } from "./actions/unfollow-conversation.action"
 import { unreadConversationAction } from "./actions/unread-conversation.action"
+import { AssignQueueAction } from "./components/assign-queue-action"
+import { PostponeChatAction } from "./components/postpone-chat-action"
+import { ReleaseChatAction } from "./components/release-chat-action"
 import { TakeChatAction } from "./components/take-chat-action"
 import { TransferChatAction } from "./components/transfer-chat-action"
 import type { ListConversationItemResource } from "./schema/resource"
@@ -192,7 +197,7 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
           </Button>
         }
       />
-      <DropdownMenuContent className="w-56">
+      <DropdownMenuContent className="w-80">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("takeChat.menuGroup")}</DropdownMenuLabel>
           <TakeChatAction
@@ -224,6 +229,16 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
               </DropdownMenuItem>
             )}
           />
+          <ReleaseChatAction
+            conversation={conversation}
+            key={`release-${conversation.id}`}
+            renderTrigger={({ disabled, onClick }) => (
+              <DropdownMenuItem disabled={disabled} onClick={onClick}>
+                <LogOutIcon aria-hidden="true" />
+                {t("releaseChat.action")}
+              </DropdownMenuItem>
+            )}
+          />
           <TransferChatAction
             conversation={conversation}
             key={`transfer-${conversation.id}`}
@@ -237,6 +252,24 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
                 {t("transferChat.action")}
               </DropdownMenuItem>
             )}
+          />
+          <AssignQueueAction
+            conversation={conversation}
+            key={`queue-${conversation.id}`}
+            renderTrigger={({ disabled, onClick }) => (
+              <DropdownMenuItem
+                closeOnClick={false}
+                disabled={disabled}
+                onClick={onClick}
+              >
+                <UsersIcon aria-hidden="true" />
+                {t("assignQueue.action")}
+              </DropdownMenuItem>
+            )}
+          />
+          <PostponeChatAction
+            conversation={conversation}
+            key={`postpone-${conversation.id}`}
           />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

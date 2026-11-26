@@ -195,6 +195,7 @@ describe("conditional advisor transitions", () => {
     expect(mocks.set).toHaveBeenCalledWith({
       assignedUserId: "other",
       assignedInboxTeamId: null,
+      postponedUntil: null,
     })
     expect(mocks.update).toHaveBeenCalledOnce()
   })
@@ -252,6 +253,7 @@ describe("conditional advisor transitions", () => {
     expect(mocks.set).toHaveBeenCalledWith({
       assignedUserId: "me",
       assignedInboxTeamId: null,
+      postponedUntil: null,
     })
     const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
     expect(query.params).toContain("workspace")

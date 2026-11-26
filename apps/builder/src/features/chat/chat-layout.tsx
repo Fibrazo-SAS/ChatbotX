@@ -30,6 +30,7 @@ import {
   isConversationActive,
 } from "../conversations/utils/bot-state"
 import { MessageComposer } from "../messages/components/message-composer"
+import { PostponeNotice } from "../messages/components/postpone-notice"
 import MessageHead from "../messages/message-head"
 import { MessageList } from "../messages/message-list"
 import { QuickRepliesPanel } from "../saved-replies/quick-replies-panel"
@@ -204,8 +205,9 @@ export const ChatLayout = (props: ChatLayoutProps) => {
                     <Loader2Icon className="mx-auto my-4 animate-spin" />
                   )}
                   {activeConversation && (
-                    <div className="flex h-full w-full flex-col overflow-hidden">
+                    <div className="relative flex h-full w-full flex-col overflow-hidden">
                       <MessageHead />
+                      <PostponeNotice conversation={activeConversation} />
                       {isConversationActive(activeConversation) && (
                         <Button
                           className="rounded-none border-primary/20 border-y bg-primary/10 text-primary hover:bg-primary/15"

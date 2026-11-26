@@ -14,6 +14,7 @@ const chat = vi.hoisted(() => ({
     },
   ],
   activeConversationId: "1",
+  postponeNotices: {},
   isFirstLoadConversation: false,
   isLoadingConversation: false,
   isBootstrappingUrlConversation: false,

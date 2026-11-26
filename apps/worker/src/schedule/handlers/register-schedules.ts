@@ -164,6 +164,20 @@ export const registerSchedules = async () => {
     },
   )
 
+  await scheduleQueue.upsertJobScheduler(
+    ScheduleJobData.scanPostponedConversations,
+    {
+      pattern: "* * * * *",
+    },
+    {
+      name: ScheduleJobData.scanPostponedConversations,
+      data: {
+        type: ScheduleJobData.scanPostponedConversations,
+        data: {},
+      },
+    },
+  )
+
   if (isCloud) {
     await scheduleQueue.upsertJobScheduler(
       ScheduleJobData.syncUserQuota,

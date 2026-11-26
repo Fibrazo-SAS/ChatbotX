@@ -17,6 +17,7 @@ import {
   CalendarDaysIcon,
   CheckIcon,
   ChevronLeftIcon,
+  ClockIcon,
   FilterIcon,
   ListFilterIcon,
   MailIcon,
@@ -115,6 +116,7 @@ export function ConversationFilter({
     Number(Boolean(filters.unreadOnly)) +
     Number(Boolean(filters.mineOnly)) +
     Number(Boolean(filters.unassignedOnly)) +
+    Number(Boolean(filters.postponedOnly)) +
     Number(Boolean(filters.hasOpenSysbrazoTicket)) +
     Number(Boolean(filters.hasMassiveSysbrazoIncident)) +
     selectedChannels.length +
@@ -228,6 +230,15 @@ export function ConversationFilter({
                   setValue("unassignedOnly", !filters.unassignedOnly)
                 }
                 selected={Boolean(filters.unassignedOnly)}
+              />
+              <DirectFilterButton
+                count={conversationSummary?.direct.postponed ?? 0}
+                icon={ClockIcon}
+                label={t("postponed")}
+                onClick={() =>
+                  setValue("postponedOnly", !filters.postponedOnly)
+                }
+                selected={Boolean(filters.postponedOnly)}
               />
               <div className={SEPARATOR} />
               <p className="px-3 pt-2 pb-1 font-semibold text-[#63636e] text-xs">

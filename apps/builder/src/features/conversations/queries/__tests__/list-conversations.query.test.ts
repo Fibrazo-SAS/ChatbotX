@@ -164,6 +164,42 @@ describe("buildConversationWhere channel filter", () => {
     )
   })
 
+  test("hides future postponed conversations while keeping due ones visible", () => {
+    const now = new Date("2026-11-25T12:00:00.000Z")
+    const where = buildConversationWhere("1", baseInput, null, { now })
+
+    expect(where.AND).toContainEqual({
+      OR: [
+        { postponedUntil: { isNull: true } },
+        { postponedUntil: { lte: now } },
+      ],
+    })
+  })
+
+  test("shows only the current advisor's future postpones in the postponed view", () => {
+    const now = new Date("2026-11-25T12:00:00.000Z")
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, postponedOnly: true },
+      null,
+      { currentUserId: "42", now },
+    )
+
+    expect(where.AND).toContainEqual({ postponedUntil: { gt: now } })
+    expect(where.AND).toContainEqual({ assignedUserId: "42" })
+  })
+
+  test("fails closed in the postponed view without a current user", () => {
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, postponedOnly: true },
+      null,
+      { now: new Date("2026-11-25T12:00:00.000Z") },
+    )
+
+    expect(where.AND).toContainEqual({ id: { in: [] } })
+  })
+
   test("combines an agent with a separate inbox team queue", () => {
     const where = buildConversationWhere(
       "1",
@@ -185,7 +221,16 @@ describe("buildConversationWhere channel filter", () => {
       queueId: "99",
     })
 
-    expect(summary.baseWhere.AND).toBeUndefined()
+    expect(summary.baseWhere.AND).toEqual(
+      expect.arrayContaining([
+        {
+          OR: [
+            { postponedUntil: { isNull: true } },
+            { postponedUntil: { lte: expect.any(Date) } },
+          ],
+        },
+      ]),
+    )
     expect(summary.filteredWhere.AND).toContainEqual({
       assignedInboxTeamId: "99",
     })
@@ -210,7 +255,16 @@ describe("buildConversationWhere channel filter", () => {
       whatsappInboxId: "10",
     })
 
-    expect(summary.baseWhere.AND).toBeUndefined()
+    expect(summary.baseWhere.AND).toEqual(
+      expect.arrayContaining([
+        {
+          OR: [
+            { postponedUntil: { isNull: true } },
+            { postponedUntil: { lte: expect.any(Date) } },
+          ],
+        },
+      ]),
+    )
     expect(summary.filteredWhere.AND).toContainEqual({
       contactInboxes: { channel: "whatsapp", inboxId: "10" },
     })

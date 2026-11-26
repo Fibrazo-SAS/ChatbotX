@@ -24,6 +24,7 @@ export const conversationFilterSummaryResource = z.object({
     massiveSysbrazoIncident: z.number().int().nonnegative(),
     mine: z.number().int().nonnegative(),
     openSysbrazoTicket: z.number().int().nonnegative(),
+    postponed: z.number().int().nonnegative(),
     unassigned: z.number().int().nonnegative(),
     unread: z.number().int().nonnegative(),
   }),

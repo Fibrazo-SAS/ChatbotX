@@ -64,6 +64,9 @@ vi.mock("../message-input", () => ({
     return <textarea aria-label="Composer" />
   },
 }))
+vi.mock("../postponed-chat-bar", () => ({
+  PostponedChatBar: () => <div data-testid="postponed-bar" />,
+}))
 
 describe("MessageComposer ownership gate", () => {
   let container: HTMLDivElement

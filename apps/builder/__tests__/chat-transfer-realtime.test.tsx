@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   socket: vi.fn(),
   success: vi.fn(),
   applyConversationAssignment: vi.fn(),
+  applyConversationPostpone: vi.fn(),
   refreshConversationSummary: vi.fn(),
   reconcileConversationMembership: vi.fn().mockResolvedValue(undefined),
   reconcileConversations: vi.fn().mockResolvedValue(undefined),
@@ -92,5 +93,49 @@ describe("recipient transfer notices", () => {
     mount().onOpen()
     expect(mocks.reconcileConversations).toHaveBeenCalledWith("workspace")
     expect(mocks.reconcileMessages).toHaveBeenCalledWith("workspace")
+  })
+
+  test("delegates postpone changes to the store", () => {
+    const socket = mount()
+    const send = (changes: Record<string, unknown>) =>
+      socket.onMessage({
+        data: JSON.stringify({
+          eventType: "conversationUpdated",
+          data: { conversationIds: ["chat"], changes },
+        }),
+      })
+
+    send({ postponedUntil: "2999-01-01T00:00:00.000Z" })
+    expect(mocks.applyConversationPostpone).toHaveBeenCalledWith({
+      workspaceId: "workspace",
+      conversationIds: ["chat"],
+      postponedUntil: "2999-01-01T00:00:00.000Z",
+    })
+
+    send({ postponedUntil: null })
+    expect(mocks.applyConversationPostpone).toHaveBeenCalledWith({
+      workspaceId: "workspace",
+      conversationIds: ["chat"],
+      postponedUntil: null,
+    })
+  })
+
+  test("does not treat an assignment event as a postpone change", () => {
+    const socket = mount()
+    socket.onMessage({
+      data: JSON.stringify({
+        eventType: "conversationUpdated",
+        data: {
+          conversationIds: ["chat"],
+          changes: {
+            assignedUserId: "other",
+            assignedInboxTeamId: null,
+            postponedUntil: null,
+          },
+        },
+      }),
+    })
+    expect(mocks.applyConversationPostpone).not.toHaveBeenCalled()
+    expect(mocks.reconcileConversationMembership).not.toHaveBeenCalled()
   })
 })

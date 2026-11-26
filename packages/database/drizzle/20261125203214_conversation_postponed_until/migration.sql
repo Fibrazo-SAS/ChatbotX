@@ -1,0 +1,2 @@
+ALTER TABLE "Conversation" ADD COLUMN "postponedUntil" timestamp(6) with time zone;--> statement-breakpoint
+CREATE INDEX "Conversation_postponedUntil_idx" ON "Conversation" ("postponedUntil") WHERE "postponedUntil" IS NOT NULL;
