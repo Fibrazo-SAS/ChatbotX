@@ -6239,13 +6239,18 @@
     "identify": {
       "title": "Identify client",
       "gaiiaClient": "Gaiia client · ID {id}",
-      "notFoundTitle": "Client not found",
       "notFoundDescription": "No client was found with these details. Check them and try again.",
+      "notFoundDocument": "No client was found with that document. Check the number and type, or look the client up by Gaiia ID.",
+      "notFoundCurrent": "{name} remains the current client.",
       "gaiiaId": "Gaiia ID",
       "gaiiaIdPlaceholder": "Numbers only",
       "gaiiaIdHint": "Numbers only. This is the client's Gaiia ID.",
       "unidentified": "Unidentified client",
-      "description": "Enter a Gaiia ID or both the document type and number. If you provide both, they must identify the same client.",
+      "other": {
+        "title": "Look up another client",
+        "description": "Not this client? Look up the correct one by document type and number, or by Gaiia ID. If it is found, it replaces the current client; if not, the current client remains."
+      },
+      "description": "We don't recognize this client. Look them up by document type and number, or by Gaiia ID. One of the two is enough.",
       "validationError": "Enter a Gaiia ID or both the document type and number. Do not leave either document field incomplete.",
       "documentType": "Document type",
       "selectDocumentType": "Select a document type",

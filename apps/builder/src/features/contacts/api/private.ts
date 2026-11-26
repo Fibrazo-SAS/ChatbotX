@@ -536,13 +536,6 @@ export const contactsAuthenticatedAPI = {
         )
       }
 
-      // Reservation clears the previous identity first: a lookup that finds
-      // nothing must hide the earlier customer instead of leaving it active.
-      const intentVersion =
-        await sysbrazoClientMultimediaService.reserveIdentification({
-          workspaceId: input.workspaceId,
-          conversationId: conversation.id,
-        })
       let documentId = suppliedDocumentId
       let lookup: z.infer<typeof sysbrazoLookupResponseSchema>
       if (input.gaiiaId) {
@@ -599,6 +592,15 @@ export const contactsAuthenticatedAPI = {
       if (!lookup.found) {
         return lookup
       }
+
+      // Reserve only after the lookup found a client: a missing document or
+      // Gaiia ID must keep the identity already confirmed in the conversation
+      // (#15956). completeIdentification still rejects stale intents.
+      const intentVersion =
+        await sysbrazoClientMultimediaService.reserveIdentification({
+          workspaceId: input.workspaceId,
+          conversationId: conversation.id,
+        })
 
       const ticketSnapshot = await sysbrazoClientLookupService
         .getTicketSnapshot({

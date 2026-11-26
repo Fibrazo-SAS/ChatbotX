@@ -11,8 +11,16 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next-intl", () => ({
   useLocale: () => "es",
-  useTranslations: () => (key: string, values?: { id?: string }) =>
-    values?.id ? `${key}: ${values.id}` : key,
+  useTranslations:
+    () => (key: string, values?: { id?: string; name?: string }) => {
+      if (values?.id) {
+        return `${key}: ${values.id}`
+      }
+      if (values?.name) {
+        return `${key}: ${values.name}`
+      }
+      return key
+    },
 }))
 vi.mock("@/lib/orpc/orpc", () => ({
   client: {
@@ -55,6 +63,16 @@ const active = {
   expiresAt: new Date(Date.now() + 60_000),
   identityVersion: "0bf55f10-9506-4da6-9abe-364369f1f8e8",
   lookup,
+}
+const otherLookup = {
+  found: true as const,
+  client: { id: 77, gaiia_id: "999", full_name: "Other client" },
+}
+const otherActive = {
+  contextStatus: "active",
+  expiresAt: new Date(Date.now() + 60_000),
+  identityVersion: "a2ad55f8-0e52-4b9c-b3d1-7a6f2d8d1c34",
+  lookup: otherLookup,
 }
 
 describe("Sysbrazo identification panel", () => {
@@ -135,7 +153,20 @@ describe("Sysbrazo identification panel", () => {
     await submit()
   }
 
-  test("shows the identified client and hides the identification form", async () => {
+  const toggleOtherClient = async () => {
+    const trigger = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("identify.other.title"),
+    )
+    if (!trigger) {
+      throw new Error("Other-client trigger missing")
+    }
+    await act(async () => {
+      trigger.click()
+      await Promise.resolve()
+    })
+  }
+
+  test("shows the identified client with the other-client section collapsed", async () => {
     mocks.getClient.mockResolvedValue(active)
     await renderPanel()
     expect(container.textContent).not.toContain("identity.conversationContact")
@@ -143,7 +174,10 @@ describe("Sysbrazo identification panel", () => {
     expect(container.querySelector("header h1")?.textContent).toBe(
       "Example client",
     )
+    expect(container.textContent).toContain("identify.other.title")
+    expect(container.textContent).not.toContain("identify.other.description")
     expect(container.querySelector("form")).toBeNull()
+    expect(container.textContent).toContain("identity.gaiiaId: 123")
     expect(container.textContent).toContain("Client services")
   })
 
@@ -167,13 +201,22 @@ describe("Sysbrazo identification panel", () => {
     expect(container.querySelector("form")).toBeNull()
   })
 
-  test("keeps the form and displays the not-found state", async () => {
+  test("marks the document number field when the document is not found", async () => {
     mocks.confirmClient.mockResolvedValue({ found: false })
     await renderPanel()
     await submitDocument()
-    expect(container.textContent).toContain("identify.notFoundTitle")
+    expect(container.textContent).toContain("identify.notFoundDocument")
+    expect(container.textContent).not.toContain("identify.notFoundCurrent")
     expect(container.querySelector("form")).not.toBeNull()
     expect(container.textContent).not.toContain("Client services")
+    const documentInput = container.querySelectorAll("input")[0]
+    const gaiiaInput = container.querySelectorAll("input")[1]
+    expect(documentInput?.getAttribute("aria-invalid")).toBe("true")
+    expect(documentInput?.className).toContain("border-destructive")
+    expect(gaiiaInput?.getAttribute("aria-invalid")).toBe("false")
+    expect(
+      container.querySelector("select")?.getAttribute("aria-invalid"),
+    ).toBe("false")
   })
 
   test("identifies with Gaiia alone without sending document fields", async () => {
@@ -246,8 +289,51 @@ describe("Sysbrazo identification panel", () => {
     await fillIdentification({ gaiia: "456" })
     expect(container.textContent).not.toContain("identify.lookupError")
     await submit()
-    expect(container.textContent).toContain("identify.notFoundTitle")
+    expect(container.textContent).toContain("identify.notFoundDescription")
+    expect(
+      container.querySelectorAll("input")[1]?.getAttribute("aria-invalid"),
+    ).toBe("true")
     await fillIdentification({ gaiia: "789" })
-    expect(container.textContent).not.toContain("identify.notFoundTitle")
+    expect(container.textContent).not.toContain("identify.notFoundDescription")
+  })
+
+  test("expands the other-client form and keeps the current client on a miss", async () => {
+    mocks.getClient.mockResolvedValue(active)
+    mocks.confirmClient.mockResolvedValue({ found: false })
+    await renderPanel()
+    await toggleOtherClient()
+    expect(container.textContent).toContain("identify.other.description")
+    expect(container.querySelector("form")).not.toBeNull()
+    await submitDocument()
+    expect(mocks.confirmClient).toHaveBeenCalledWith({
+      workspaceId: "1",
+      contactId: "2",
+      conversationId: "3",
+      documentType: "nationalId",
+      documentId: "1234567890",
+    })
+    expect(container.textContent).toContain("identify.notFoundDocument")
+    expect(container.textContent).toContain(
+      "identify.notFoundCurrent: Example client",
+    )
+    expect(container.querySelector("header h1")?.textContent).toBe(
+      "Example client",
+    )
+    expect(container.textContent).toContain("Client services")
+    expect(container.querySelector("form")).not.toBeNull()
+  })
+
+  test("replaces the current client after a confirmed other-client lookup", async () => {
+    mocks.getClient.mockResolvedValueOnce(active).mockResolvedValue(otherActive)
+    mocks.confirmClient.mockResolvedValue(otherLookup)
+    await renderPanel()
+    await toggleOtherClient()
+    await submitDocument()
+    expect(container.querySelector("header h1")?.textContent).toBe(
+      "Other client",
+    )
+    expect(container.textContent).toContain("identity.gaiiaId: 999")
+    expect(container.querySelector("form")).toBeNull()
+    expect(container.textContent).toContain("Client services")
   })
 })

@@ -281,8 +281,11 @@ describe("confirmSysbrazoClientByDocumentAuthenticatedAPI", () => {
       workspaceId: "ws-1",
       conversationId: "conversation-1",
     })
-    expect(mocks.reserve.mock.invocationCallOrder[0] as number).toBeLessThan(
+    expect(mocks.reserve.mock.invocationCallOrder[0] as number).toBeGreaterThan(
       mocks.byGaiia.mock.invocationCallOrder[0] as number,
+    )
+    expect(mocks.reserve.mock.invocationCallOrder[0] as number).toBeLessThan(
+      mocks.complete.mock.invocationCallOrder[0] as number,
     )
     expect(mocks.snapshot).toHaveBeenCalledWith({
       workspaceId: "ws-1",
@@ -335,7 +338,7 @@ describe("confirmSysbrazoClientByDocumentAuthenticatedAPI", () => {
     await expect(
       call({ ...documentInput, documentId: "7654321", gaiiaId: "123" }),
     ).rejects.toThrow("identity could not be verified")
-    expect(mocks.reserve).toHaveBeenCalledOnce()
+    expect(mocks.reserve).not.toHaveBeenCalled()
     expect(mocks.byDocument).not.toHaveBeenCalled()
     expect(mocks.snapshot).not.toHaveBeenCalled()
     expect(mocks.complete).not.toHaveBeenCalled()
@@ -375,15 +378,14 @@ describe("confirmSysbrazoClientByDocumentAuthenticatedAPI", () => {
   test.each([
     "gaiia",
     "document",
-  ])("reserves before a missing %s lookup and does not complete", async (kind) => {
+  ])("keeps the current identity when the %s lookup misses", async (kind) => {
     const input =
       kind === "gaiia" ? { ...baseInput, gaiiaId: "123" } : documentInput
     const lookup = kind === "gaiia" ? mocks.byGaiia : mocks.byDocument
     lookup.mockResolvedValue({ found: false })
     expect(await call(input)).toEqual({ found: false })
-    expect(mocks.reserve.mock.invocationCallOrder[0] as number).toBeLessThan(
-      lookup.mock.invocationCallOrder[0] as number,
-    )
+    expect(lookup).toHaveBeenCalledOnce()
+    expect(mocks.reserve).not.toHaveBeenCalled()
     expect(mocks.snapshot).not.toHaveBeenCalled()
     expect(mocks.complete).not.toHaveBeenCalled()
   })
