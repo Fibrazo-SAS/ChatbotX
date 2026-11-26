@@ -6247,13 +6247,18 @@
     "identify": {
       "title": "Identificar cliente",
       "gaiiaClient": "Cliente Gaiia · ID {id}",
-      "notFoundTitle": "Cliente não encontrado",
       "notFoundDescription": "Não foi encontrado um cliente com estes dados. Verifique-os e tente novamente.",
+      "notFoundDocument": "Não foi encontrado um cliente com esse documento. Verifique o número e o tipo, ou consulte por ID Gaiia.",
+      "notFoundCurrent": "{name} mantém-se como cliente atual.",
       "gaiiaId": "ID Gaiia",
       "gaiiaIdPlaceholder": "Apenas números",
       "gaiiaIdHint": "Apenas números. É o ID do cliente no Gaiia.",
       "unidentified": "Cliente não identificado",
-      "description": "Introduza o ID Gaiia ou o tipo e o número do documento. Se introduzir ambos, devem corresponder ao mesmo cliente.",
+      "other": {
+        "title": "Consultar outro cliente",
+        "description": "Não é este cliente? Consulte o correto por tipo e número de documento, ou por ID Gaiia. Se for encontrado, substitui o cliente atual; se não, o atual mantém-se."
+      },
+      "description": "Não reconhecemos este cliente. Consulte por tipo e número de documento, ou por ID Gaiia. Basta um dos dois.",
       "validationError": "Introduza o ID Gaiia ou o tipo e o número do documento. Não deixe nenhum campo do documento incompleto.",
       "documentType": "Tipo de documento",
       "selectDocumentType": "Selecione o tipo",

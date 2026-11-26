@@ -22,7 +22,6 @@ import { client } from "@/lib/orpc/orpc"
 import type {
   SysbrazoClient,
   SysbrazoConversationLookupResponse,
-  SysbrazoLookupResponse,
   SysbrazoOnuStatus,
 } from "../schema/sysbrazo-client"
 import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
@@ -36,6 +35,7 @@ import {
 import { MultimediaBlock } from "./multimedia-block"
 import { NotesBlock } from "./notes-block"
 import { OnuBlock } from "./onu-block"
+import { PanelSection } from "./panel-section"
 import { ServicesBlock } from "./services-block"
 import { TicketsBlock } from "./tickets-block"
 
@@ -186,6 +186,13 @@ const SysbrazoClientHeader = ({
           </span>
         ) : null}
       </div>
+      {client.gaiia_id ? (
+        <div className="mt-2 flex justify-center">
+          <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-3 py-1 font-medium text-[13px] text-card-foreground">
+            {t("identity.gaiiaId", { id: String(client.gaiia_id) })}
+          </span>
+        </div>
+      ) : null}
       {lastSession ? (
         <div className="mt-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3.5 py-1 text-[12.5px]">
@@ -199,6 +206,202 @@ const SysbrazoClientHeader = ({
         </div>
       ) : null}
     </header>
+  )
+}
+
+type LookupFeedback = {
+  field: "document" | "gaiia"
+  /** Nombre del cliente que se mantiene cuando falla un cambio de cliente. */
+  currentClientName: string | null
+}
+
+type IdentificationFormProps = {
+  description: string
+  documentType: DocumentType | ""
+  documentNumber: string
+  gaiiaId: string
+  validationError: boolean
+  lookupFeedback: LookupFeedback | null
+  lookupError: boolean
+  loading: boolean
+  onDocumentTypeChange: (value: DocumentType | "") => void
+  onDocumentNumberChange: (value: string) => void
+  onGaiiaIdChange: (value: string) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}
+
+/**
+ * Formulario de consulta compartido por "Identificar cliente" y
+ * "Consultar otro cliente". El error de "no encontrado" se ancla al campo que
+ * se usó (documento o Gaiia ID), no a una tarjeta genérica.
+ */
+const IdentificationForm = ({
+  description,
+  documentType,
+  documentNumber,
+  gaiiaId,
+  validationError,
+  lookupFeedback,
+  lookupError,
+  loading,
+  onDocumentTypeChange,
+  onDocumentNumberChange,
+  onGaiiaIdChange,
+  onSubmit,
+}: IdentificationFormProps) => {
+  const t = useTranslations("sysbrazoPanel")
+  const validationErrorId = useId()
+  const documentErrorId = useId()
+  const gaiiaErrorId = useId()
+  const gaiiaHintId = useId()
+
+  const documentError =
+    lookupFeedback?.field === "document" ? t("identify.notFoundDocument") : null
+  const gaiiaError =
+    lookupFeedback?.field === "gaiia" ? t("identify.notFoundDescription") : null
+  let documentDescribedBy: string | undefined
+  if (documentError) {
+    documentDescribedBy = documentErrorId
+  } else if (validationError) {
+    documentDescribedBy = validationErrorId
+  }
+  const keepCurrentMessage = lookupFeedback?.currentClientName
+    ? t("identify.notFoundCurrent", {
+        name: lookupFeedback.currentClientName,
+      })
+    : null
+
+  return (
+    <form className="space-y-3" onSubmit={onSubmit}>
+      <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+        {description}
+      </p>
+      {validationError ? (
+        <p
+          className="text-destructive text-xs"
+          id={validationErrorId}
+          role="alert"
+        >
+          {t("identify.validationError")}
+        </p>
+      ) : null}
+      <label className="block space-y-1">
+        <span className="font-semibold text-[11.5px] text-card-foreground">
+          {t("identify.documentType")}
+        </span>
+        <span className="relative block">
+          <select
+            aria-describedby={validationError ? validationErrorId : undefined}
+            aria-invalid={validationError}
+            className="h-9 w-full appearance-none rounded-lg border border-border bg-card px-3 pe-8 text-[12.5px] text-card-foreground outline-none transition-colors focus:border-primary"
+            disabled={loading}
+            onChange={(event) =>
+              onDocumentTypeChange(event.target.value as DocumentType | "")
+            }
+            value={documentType}
+          >
+            <option value="">{t("identify.selectDocumentType")}</option>
+            <option value="nationalId">
+              {t("identify.documentTypes.nationalId")}
+            </option>
+            <option value="foreignId">
+              {t("identify.documentTypes.foreignId")}
+            </option>
+            <option value="taxId">{t("identify.documentTypes.taxId")}</option>
+            <option value="passport">
+              {t("identify.documentTypes.passport")}
+            </option>
+          </select>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+        </span>
+      </label>
+      <label className="block space-y-1">
+        <span className="font-semibold text-[11.5px] text-card-foreground">
+          {t("identify.documentNumber")}
+        </span>
+        <input
+          aria-describedby={documentDescribedBy}
+          aria-invalid={Boolean(documentError) || validationError}
+          autoComplete="off"
+          className={`h-9 w-full rounded-lg border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground ${
+            documentError
+              ? "border-destructive focus:border-destructive"
+              : "border-border focus:border-primary"
+          }`}
+          disabled={loading}
+          onChange={(event) => onDocumentNumberChange(event.target.value)}
+          placeholder={t("identify.documentNumberPlaceholder")}
+          value={documentNumber}
+        />
+        {documentError ? (
+          <p
+            className="text-[11.5px] text-destructive leading-snug"
+            id={documentErrorId}
+            role="alert"
+          >
+            {documentError}
+            {keepCurrentMessage ? ` ${keepCurrentMessage}` : null}
+          </p>
+        ) : null}
+      </label>
+      <label className="block space-y-1">
+        <span className="font-semibold text-[11.5px] text-card-foreground">
+          {t("identify.gaiiaId")}
+        </span>
+        <input
+          aria-describedby={gaiiaError ? gaiiaErrorId : gaiiaHintId}
+          aria-invalid={Boolean(gaiiaError)}
+          autoComplete="off"
+          className={`h-9 w-full rounded-lg border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground ${
+            gaiiaError
+              ? "border-destructive focus:border-destructive"
+              : "border-border focus:border-primary"
+          }`}
+          disabled={loading}
+          inputMode="numeric"
+          onChange={(event) => onGaiiaIdChange(event.target.value)}
+          placeholder={t("identify.gaiiaIdPlaceholder")}
+          value={gaiiaId}
+        />
+        {gaiiaError ? (
+          <p
+            className="text-[11.5px] text-destructive leading-snug"
+            id={gaiiaErrorId}
+            role="alert"
+          >
+            {gaiiaError}
+            {keepCurrentMessage ? ` ${keepCurrentMessage}` : null}
+          </p>
+        ) : (
+          <span
+            className="block text-[11px] text-muted-foreground"
+            id={gaiiaHintId}
+          >
+            {t("identify.gaiiaIdHint")}
+          </span>
+        )}
+      </label>
+      <button
+        className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 font-medium text-[12.5px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-60"
+        disabled={loading}
+        type="submit"
+      >
+        {loading ? (
+          <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+        ) : (
+          <SearchIcon aria-hidden="true" className="size-4" />
+        )}
+        {loading ? t("identify.lookingUp") : t("identify.lookup")}
+      </button>
+      {lookupError ? (
+        <p className="text-destructive text-xs" role="alert">
+          {t("identify.lookupError")}
+        </p>
+      ) : null}
+    </form>
   )
 }
 
@@ -256,13 +459,13 @@ const SysbrazoPanelContent = ({
   const [documentNumber, setDocumentNumber] = useState("")
   const [gaiiaId, setGaiiaId] = useState("")
   const [identificationOpen, setIdentificationOpen] = useState(true)
-  const [manualLookup, setManualLookup] =
-    useState<SysbrazoLookupResponse | null>(null)
+  const [otherClientOpen, setOtherClientOpen] = useState(false)
+  const [lookupFeedback, setLookupFeedback] = useState<LookupFeedback | null>(
+    null,
+  )
   const [manualLookupLoading, setManualLookupLoading] = useState(false)
   const [manualLookupError, setManualLookupError] = useState(false)
   const [identificationError, setIdentificationError] = useState(false)
-  const identificationErrorId = useId()
-  const gaiiaHintId = useId()
 
   // Guard contra resoluciones fuera de orden: al cambiar de contacto/
   // documento, la última petición emitida gana (una respuesta vieja y lenta
@@ -301,7 +504,7 @@ const SysbrazoPanelContent = ({
     manualLookupSeqRef.current += 1
     onuSeqRef.current += 1
     setRefreshingOnu(false)
-    setManualLookup(null)
+    setLookupFeedback(null)
     setManualLookupLoading(false)
     setOnu(undefined)
     setData(null)
@@ -318,7 +521,7 @@ const SysbrazoPanelContent = ({
       if (requestSeqRef.current === seq) {
         if (result.contextStatus === "active") {
           manualLookupSeqRef.current += 1
-          setManualLookup(null)
+          setLookupFeedback(null)
           setManualLookupLoading(false)
         }
         setData(result)
@@ -393,7 +596,8 @@ const SysbrazoPanelContent = ({
     setDocumentType("")
     setDocumentNumber("")
     setGaiiaId("")
-    setManualLookup(null)
+    setLookupFeedback(null)
+    setOtherClientOpen(false)
     setManualLookupLoading(false)
     setManualLookupError(false)
     setIdentificationError(false)
@@ -432,7 +636,8 @@ const SysbrazoPanelContent = ({
       onuSeqRef.current += 1
       manualLookupSeqRef.current += 1
       setOnu(null)
-      setManualLookup(null)
+      setLookupFeedback(null)
+      setOtherClientOpen(false)
       setData((current) =>
         current?.contextStatus === "active" &&
         current.identityVersion === version
@@ -462,10 +667,23 @@ const SysbrazoPanelContent = ({
     }
   }
 
+  const contextLookup =
+    data?.contextStatus === "active" && data.lookup.found ? data.lookup : null
+  const sysbrazoClient = contextLookup?.client ?? null
+  const canShowConversationData = Boolean(
+    data?.contextStatus === "active" &&
+      typeof data.identityVersion === "string" &&
+      data.lookup.found &&
+      sysbrazoClient &&
+      String(data.lookup.client.id) === String(sysbrazoClient.id),
+  )
+
   const handleManualLookup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const documentId = documentNumber.trim()
     const hasDocument = Boolean(documentType && documentId)
+    setLookupFeedback(null)
+    setManualLookupError(false)
     if (
       Boolean(documentType) !== Boolean(documentId) ||
       !(hasDocument || gaiiaId)
@@ -474,10 +692,15 @@ const SysbrazoPanelContent = ({
       return
     }
     setIdentificationError(false)
+
+    // En "Consultar otro cliente" se conserva la ficha actual si el lookup no
+    // encuentra al cliente nuevo. El endpoint ya no borra la identidad antes
+    // de consultar, así que este mensaje solo informa el resultado.
+    const keptClientName = sysbrazoClient
+      ? sysbrazoClient.full_name?.trim() || t("identify.unidentified")
+      : null
     const seq = ++manualLookupSeqRef.current
     setManualLookupLoading(true)
-    setManualLookupError(false)
-    setManualLookup(null)
     try {
       const result =
         await client.contactsAPIs.confirmSysbrazoClientByDocumentAuthenticatedAPI(
@@ -493,10 +716,16 @@ const SysbrazoPanelContent = ({
         return
       }
       if (result.found) {
-        setManualLookup(null)
+        setDocumentType("")
+        setDocumentNumber("")
+        setGaiiaId("")
+        setOtherClientOpen(false)
         await load()
       } else {
-        setManualLookup(result)
+        setLookupFeedback({
+          field: hasDocument ? "document" : "gaiia",
+          currentClientName: keptClientName,
+        })
       }
     } catch {
       if (manualLookupSeqRef.current === seq) {
@@ -509,196 +738,53 @@ const SysbrazoPanelContent = ({
     }
   }
 
-  const contextLookup =
-    data?.contextStatus === "active" && data.lookup.found ? data.lookup : null
-  const shownLookup = manualLookup ?? contextLookup
-  const sysbrazoClient = shownLookup?.found ? shownLookup.client : null
-  const canShowConversationData = Boolean(
-    data?.contextStatus === "active" &&
-      typeof data.identityVersion === "string" &&
-      data.lookup.found &&
-      sysbrazoClient &&
-      String(data.lookup.client.id) === String(sysbrazoClient.id),
-  )
-
   return (
     <div className="sysbrazo-panel overflow-hidden border-border border-b bg-background">
-      {contextLookup ? null : (
-        <section className="border-border border-b">
-          <button
-            aria-expanded={identificationOpen}
-            className="flex w-full items-center justify-between px-4 py-3.5 text-start transition-colors hover:bg-muted/40"
-            onClick={() => setIdentificationOpen((open) => !open)}
-            type="button"
-          >
-            <span className="font-semibold text-[15.5px] text-card-foreground">
-              {t("identify.title")}
-            </span>
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={`size-4 text-muted-foreground transition-transform ${identificationOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {identificationOpen ? (
-            <form className="space-y-3 px-4 pb-4" onSubmit={handleManualLookup}>
-              <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-                {t("identify.description")}
-              </p>
-              {identificationError ? (
-                <p
-                  className="text-destructive text-xs"
-                  id={identificationErrorId}
-                  role="alert"
-                >
-                  {t("identify.validationError")}
-                </p>
-              ) : null}
-              {manualLookup?.found === false ? (
-                <div
-                  className="rounded-[8px] border border-destructive/30 bg-destructive/5 p-2.5 text-[11.5px] text-destructive"
-                  role="alert"
-                >
-                  <p className="font-semibold">{t("identify.notFoundTitle")}</p>
-                  <p className="mt-1">{t("identify.notFoundDescription")}</p>
-                </div>
-              ) : null}
-              <label className="block space-y-1">
-                <span className="font-semibold text-[11.5px] text-card-foreground">
-                  {t("identify.documentType")}
-                </span>
-                <span className="relative block">
-                  <select
-                    aria-describedby={
-                      identificationError ? identificationErrorId : undefined
-                    }
-                    aria-invalid={identificationError}
-                    className="h-9 w-full appearance-none rounded-lg border border-border bg-card px-3 pe-8 text-[12.5px] text-card-foreground outline-none transition-colors focus:border-primary"
-                    disabled={manualLookupLoading || loading}
-                    onChange={(event) => {
-                      setDocumentType(event.target.value as DocumentType | "")
-                      setManualLookup(null)
-                      setManualLookupError(false)
-                      setIdentificationError(false)
-                    }}
-                    value={documentType}
-                  >
-                    <option value="">{t("identify.selectDocumentType")}</option>
-                    <option value="nationalId">
-                      {t("identify.documentTypes.nationalId")}
-                    </option>
-                    <option value="foreignId">
-                      {t("identify.documentTypes.foreignId")}
-                    </option>
-                    <option value="taxId">
-                      {t("identify.documentTypes.taxId")}
-                    </option>
-                    <option value="passport">
-                      {t("identify.documentTypes.passport")}
-                    </option>
-                  </select>
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  />
-                </span>
-              </label>
-              <label className="block space-y-1">
-                <span className="font-semibold text-[11.5px] text-card-foreground">
-                  {t("identify.documentNumber")}
-                </span>
-                <input
-                  aria-describedby={
-                    identificationError ? identificationErrorId : undefined
-                  }
-                  aria-invalid={identificationError}
-                  autoComplete="off"
-                  className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-                  disabled={manualLookupLoading || loading}
-                  onChange={(event) => {
-                    setDocumentNumber(event.target.value)
-                    setManualLookup(null)
-                    setManualLookupError(false)
-                    setIdentificationError(false)
-                  }}
-                  placeholder={t("identify.documentNumberPlaceholder")}
-                  value={documentNumber}
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-semibold text-[11.5px] text-card-foreground">
-                  {t("identify.gaiiaId")}
-                </span>
-                <input
-                  aria-describedby={gaiiaHintId}
-                  autoComplete="off"
-                  className="h-9 w-full rounded-lg border border-border bg-card px-3 text-[12.5px] text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-                  disabled={manualLookupLoading || loading}
-                  inputMode="numeric"
-                  onChange={(event) => {
-                    setGaiiaId(event.target.value.replace(/\D/g, ""))
-                    setManualLookup(null)
-                    setManualLookupError(false)
-                    setIdentificationError(false)
-                  }}
-                  placeholder={t("identify.gaiiaIdPlaceholder")}
-                  value={gaiiaId}
-                />
-                <span
-                  className="block text-[11px] text-muted-foreground"
-                  id={gaiiaHintId}
-                >
-                  {t("identify.gaiiaIdHint")}
-                </span>
-              </label>
-              <button
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 font-medium text-[12.5px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-60"
-                disabled={manualLookupLoading || loading}
-                type="submit"
-              >
-                {manualLookupLoading ? (
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="size-4 animate-spin"
-                  />
-                ) : (
-                  <SearchIcon aria-hidden="true" className="size-4" />
-                )}
-                {manualLookupLoading
-                  ? t("identify.lookingUp")
-                  : t("identify.lookup")}
-              </button>
-              {manualLookupError ? (
-                <p className="text-destructive text-xs" role="alert">
-                  {t("identify.lookupError")}
-                </p>
-              ) : null}
-            </form>
-          ) : null}
-        </section>
-      )}
-
-      {loading && !data && !manualLookup ? (
-        <div className="flex items-center justify-center gap-2 px-4 py-5 text-muted-foreground text-xs">
-          <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-          {t("loading")}
-        </div>
-      ) : null}
-      {error && !data && !manualLookup ? (
-        <p className="px-4 py-4 text-destructive text-xs" role="alert">
-          {t("error")}
-        </p>
-      ) : null}
-      {!manualLookup && data?.contextStatus === "expired" ? (
-        <InactiveContextCard />
-      ) : null}
-      {!manualLookup &&
-      data?.contextStatus === "active" &&
-      !data.lookup.found ? (
-        <NotRegisteredCard />
-      ) : null}
-
-      {sysbrazoClient && shownLookup?.found ? (
+      {sysbrazoClient ? (
         <>
+          <PanelSection
+            contentClassName="space-y-3"
+            onOpenChange={(open) => {
+              setOtherClientOpen(open)
+              if (open) {
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }
+            }}
+            open={otherClientOpen}
+            title={t("identify.other.title")}
+          >
+            <IdentificationForm
+              description={t("identify.other.description")}
+              documentNumber={documentNumber}
+              documentType={documentType}
+              gaiiaId={gaiiaId}
+              loading={manualLookupLoading || loading}
+              lookupError={manualLookupError}
+              lookupFeedback={lookupFeedback}
+              onDocumentNumberChange={(value) => {
+                setDocumentNumber(value)
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onDocumentTypeChange={(value) => {
+                setDocumentType(value)
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onGaiiaIdChange={(value) => {
+                setGaiiaId(value.replace(/\D/g, ""))
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onSubmit={handleManualLookup}
+              validationError={identificationError}
+            />
+          </PanelSection>
           <SysbrazoClientHeader
             client={sysbrazoClient}
             lastInteractionAt={lastInteractionAt}
@@ -712,7 +798,7 @@ const SysbrazoPanelContent = ({
             onResend={handleResendContactValidation}
           />
           <ServicesBlock
-            baseUrl={shownLookup.baseUrl}
+            baseUrl={contextLookup?.baseUrl}
             client={sysbrazoClient}
           />
           {canShowConversationData && data?.contextStatus === "active" ? (
@@ -755,7 +841,68 @@ const SysbrazoPanelContent = ({
             </>
           ) : null}
         </>
-      ) : null}
+      ) : (
+        <>
+          {loading ? null : (
+            <header className="border-border border-b px-5 py-4 text-center">
+              <h1 className="font-semibold text-[20px] text-card-foreground leading-snug tracking-tight">
+                {t("identify.unidentified")}
+              </h1>
+            </header>
+          )}
+          <PanelSection
+            contentClassName="space-y-3"
+            onOpenChange={setIdentificationOpen}
+            open={identificationOpen}
+            title={t("identify.title")}
+          >
+            <IdentificationForm
+              description={t("identify.description")}
+              documentNumber={documentNumber}
+              documentType={documentType}
+              gaiiaId={gaiiaId}
+              loading={manualLookupLoading || loading}
+              lookupError={manualLookupError}
+              lookupFeedback={lookupFeedback}
+              onDocumentNumberChange={(value) => {
+                setDocumentNumber(value)
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onDocumentTypeChange={(value) => {
+                setDocumentType(value)
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onGaiiaIdChange={(value) => {
+                setGaiiaId(value.replace(/\D/g, ""))
+                setLookupFeedback(null)
+                setManualLookupError(false)
+                setIdentificationError(false)
+              }}
+              onSubmit={handleManualLookup}
+              validationError={identificationError}
+            />
+          </PanelSection>
+          {loading && !data ? (
+            <div className="flex items-center justify-center gap-2 px-4 py-5 text-muted-foreground text-xs">
+              <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+              {t("loading")}
+            </div>
+          ) : null}
+          {error && !data ? (
+            <p className="px-4 py-4 text-destructive text-xs" role="alert">
+              {t("error")}
+            </p>
+          ) : null}
+          {data?.contextStatus === "expired" ? <InactiveContextCard /> : null}
+          {data?.contextStatus === "active" && !data.lookup.found ? (
+            <NotRegisteredCard />
+          ) : null}
+        </>
+      )}
     </div>
   )
 }

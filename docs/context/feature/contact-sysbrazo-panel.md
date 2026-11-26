@@ -36,7 +36,9 @@ conversación**, con `documentId`, `sysbrazoClientId`, `activatedAt` y
   `expectedIdentityVersion`; si el contexto cambió o venció responde conflicto
   y la UI descarta el resultado.
 - Si una identificación nueva no encuentra al cliente, el contexto anterior se
-  retira: el panel deja de mostrar al cliente previo.
+  conserva: el panel sigue mostrando al cliente previo y el error se ancla al
+  campo consultado (`Número de documento` o Gaiia ID). Es la regla de
+  "Consultar otro cliente" (#15956).
 
 ## Identidad, versión y concurrencia
 
@@ -46,7 +48,9 @@ conversación**, con `documentId`, `sysbrazoClientId`, `activatedAt` y
 - `ConversationSysbrazoIdentificationIntent` guarda una intención durable por
   conversación. `reserveIdentification` rota el token y borra el contexto
   anterior en la misma transacción; `completeIdentification` solo activa si el
-  token sigue vigente y lo consume al completar.
+  token sigue vigente y lo consume al completar. El endpoint de confirmación
+  reserva **después** de que el lookup encontró y validó al cliente, de modo que
+  un documento o Gaiia inexistente no borra la identidad vigente.
 - `withIdentityLock` (Redis, clave por workspace/conversación) serializa
   reservas, confirmaciones y escrituras del panel. No se mantiene durante HTTP
   externo: el efecto remoto no es atómico con la base.
