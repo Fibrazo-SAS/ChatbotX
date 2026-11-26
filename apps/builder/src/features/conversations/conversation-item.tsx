@@ -13,9 +13,10 @@ import {
   TooltipTrigger,
 } from "@chatbotx.io/ui/components/ui/tooltip"
 import { cn } from "@chatbotx.io/ui/lib/utils"
-import { formatDistanceToNowStrict, isAfter } from "date-fns"
+import { format, formatDistanceToNowStrict, isAfter } from "date-fns"
 import {
   AlertTriangleIcon,
+  ClockIcon,
   GlobeIcon,
   MessageSquareIcon,
   StarIcon,
@@ -178,6 +179,7 @@ export default function ConversationItem({
 }: ConversationItemProps) {
   const t = useTranslations()
   const inboxT = useTranslations("conversationInbox")
+  const postponeT = useTranslations("postponeChat")
   const locale = useLocale()
   const assigneeOptions = useContactAssigneeOptions({ autoGroup: false })
   const { activeConversationId, readConversation, focusConversationTickets } =
@@ -190,6 +192,12 @@ export default function ConversationItem({
     conversation.lastActivityAt &&
       (!conversation.agentLastReadAt ||
         isAfter(conversation.lastActivityAt, conversation.agentLastReadAt)),
+  )
+  const postponedUntil = conversation.postponedUntil
+    ? new Date(conversation.postponedUntil)
+    : null
+  const isPostponed = Boolean(
+    postponedUntil && isAfter(postponedUntil, new Date()),
   )
   const conversationInbox =
     conversation.contactInboxes.find(
@@ -441,6 +449,14 @@ export default function ConversationItem({
                       {inboxT("ticketStatusUnverified")}
                     </Badge>
                   )}
+                {isPostponed && postponedUntil && (
+                  <span className="inline-flex h-[19px] shrink-0 items-center gap-1 rounded-[10px] border border-[#e0c98a] bg-[#fff8e6] px-1.5 py-0 font-medium text-[#8a5900] text-[11px] leading-4 dark:border-[#5a4a1c] dark:bg-[#3d2f10] dark:text-[#ffd98a]">
+                    <ClockIcon aria-hidden="true" className="size-3" />
+                    {postponeT("rowLabel", {
+                      time: format(postponedUntil, "HH:mm"),
+                    })}
+                  </span>
+                )}
                 <AssignmentPill assignedUserName={assigneeName} />
                 {!assigneeId && (
                   <span className={UNASSIGNED_PILL_CLASS}>

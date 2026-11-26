@@ -10,7 +10,13 @@ import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { Skeleton } from "@chatbotx.io/ui/components/ui/skeleton"
-import { SearchIcon, UserPlusIcon, UserRoundXIcon, XIcon } from "lucide-react"
+import {
+  ClockIcon,
+  SearchIcon,
+  UserPlusIcon,
+  UserRoundXIcon,
+  XIcon,
+} from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
@@ -124,6 +130,7 @@ export default function ConversationList({
     filters.unreadOnly ||
       filters.mineOnly ||
       filters.unassignedOnly ||
+      filters.postponedOnly ||
       filters.hasOpenSysbrazoTicket ||
       filters.hasMassiveSysbrazoIncident ||
       filters.channels?.length ||
@@ -144,6 +151,7 @@ export default function ConversationList({
     form.setValue("unreadOnly", undefined)
     form.setValue("mineOnly", undefined)
     form.setValue("unassignedOnly", undefined)
+    form.setValue("postponedOnly", undefined)
     form.setValue("hasOpenSysbrazoTicket", undefined)
     form.setValue("hasMassiveSysbrazoIncident", undefined)
     form.setValue("channels", undefined)
@@ -271,6 +279,12 @@ export default function ConversationList({
                       }
                     />
                   )}
+                  {filters.postponedOnly && (
+                    <AppliedFilterChip
+                      label={inboxT("postponed")}
+                      onRemove={() => form.setValue("postponedOnly", undefined)}
+                    />
+                  )}
                   {filters.hasOpenSysbrazoTicket && (
                     <AppliedFilterChip
                       label={inboxT("openTicket")}
@@ -378,20 +392,36 @@ export default function ConversationList({
                       total: conversationSummary.total,
                     })}
                   </span>
-                  {conversationSummary.direct.unassigned > 0 && (
-                    <Button
-                      className="h-[19px] gap-1 rounded-[10px] border-0 bg-[#fff4d6] py-[3px] ps-[7px] pe-2 font-medium text-[#8a5900] text-[11px] hover:bg-[#fdebc2] dark:bg-[#3d2f10] dark:text-[#ffd98a] dark:hover:bg-[#4a3a14]"
-                      onClick={() => form.setValue("unassignedOnly", true)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <UserRoundXIcon className="size-3" />
-                      {inboxT("summary.unassigned", {
-                        count: conversationSummary.direct.unassigned,
-                      })}
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {conversationSummary.direct.postponed > 0 && (
+                      <Button
+                        className="h-[19px] gap-1 rounded-[10px] border-0 bg-[#e3f1ea] py-[3px] ps-[7px] pe-2 font-medium text-[#176647] text-[11px] hover:bg-[#d8ece2] dark:bg-[#16301f] dark:text-[#8fd9b6] dark:hover:bg-[#1b3a26]"
+                        onClick={() => form.setValue("postponedOnly", true)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ClockIcon className="size-3" />
+                        {inboxT("summary.postponed", {
+                          count: conversationSummary.direct.postponed,
+                        })}
+                      </Button>
+                    )}
+                    {conversationSummary.direct.unassigned > 0 && (
+                      <Button
+                        className="h-[19px] gap-1 rounded-[10px] border-0 bg-[#fff4d6] py-[3px] ps-[7px] pe-2 font-medium text-[#8a5900] text-[11px] hover:bg-[#fdebc2] dark:bg-[#3d2f10] dark:text-[#ffd98a] dark:hover:bg-[#4a3a14]"
+                        onClick={() => form.setValue("unassignedOnly", true)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <UserRoundXIcon className="size-3" />
+                        {inboxT("summary.unassigned", {
+                          count: conversationSummary.direct.unassigned,
+                        })}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

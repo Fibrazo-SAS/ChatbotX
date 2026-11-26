@@ -25,6 +25,7 @@ and adds:
 | `unreadOnly` | Boolean. Server predicate is `lastActivityAt > agentLastReadAt`. |
 | `mineOnly` | Boolean only. The client never sends a user id. |
 | `unassignedOnly` | Boolean. |
+| `postponedOnly` | Boolean. Shows only the current advisor's future postpones; fails closed without a member. |
 | `channels` | Multi-select. `omnichannel` is dropped server-side (UI sentinel, never stored). |
 | `assigneeId` | Single selection, `u_<userId>` / `t_<teamId>` / `unassigned`. |
 | `createdAtRange` | `{ preset, from?, to? }`; `custom` requires both dates and `from <= to`. |
@@ -45,9 +46,14 @@ one `now` so every variant of the summary uses the same window.
 ## Predicates
 
 `buildConversationWhere` still builds the full page predicate (workspace,
-archive/blocked defaults, cursor, keyword, bot category, legacy fields, contact
-filter). Ticket filters are added as `AND` entries through `addWhereClause`, so
-they never overwrite each other or the legacy `assignedId`.
+archive/blocked defaults, postponed visibility, cursor, keyword, bot category,
+legacy fields, contact filter). Ticket filters are added as `AND` entries
+through `addWhereClause`, so they never overwrite each other or the legacy
+`assignedId`.
+
+A future `Conversation.postponedUntil` hides the chat from every list and
+summary variant. A due value behaves as active even if the cleanup cron has not
+cleared the column yet. See `docs/context/feature/conversation-postpone.md`.
 
 `buildConversationFilterSummaryWheres` derives every count variant from the same
 input by omitting a dimension:
@@ -56,7 +62,7 @@ input by omitting a dimension:
 |---|---|
 | `baseWhere` (unfiltered total) | every ticket filter |
 | `filteredWhere` | nothing |
-| `unreadWhere` / `mineWhere` / `unassignedWhere` | nothing (the variant turns its own flag on) |
+| `unreadWhere` / `mineWhere` / `unassignedWhere` / `postponedWhere` | nothing (the variant turns its own flag on) |
 | `channelWhere` | the channel criterion |
 | `assigneeWhere` | the assignee criterion |
 

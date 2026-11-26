@@ -36,6 +36,7 @@ export function ChatRealtime() {
     reconcileMessages,
     updateMessageDelivery,
     reconcileConversationMembership,
+    applyConversationPostpone,
   } = useChatStore((state) => state)
 
   usePartySocket({
@@ -142,6 +143,20 @@ export function ChatRealtime() {
                   }),
                 })
               }
+            }
+            break
+          case RealtimeEventType.conversationUpdated:
+            if (
+              data.changes.postponedUntil !== undefined &&
+              data.changes.assignedUserId === undefined &&
+              data.changes.assignedInboxTeamId === undefined
+            ) {
+              applyConversationPostpone({
+                workspaceId,
+                conversationIds: data.conversationIds,
+                postponedUntil: data.changes.postponedUntil ?? null,
+              })
+              refreshConversationSummary(workspaceId)
             }
             break
           case RealtimeEventType.conversationCreated:

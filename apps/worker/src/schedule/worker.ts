@@ -37,6 +37,7 @@ import { refreshChannelTokens } from "./handlers/refresh-channel-tokens"
 import { registerSchedules } from "./handlers/register-schedules"
 import { scanAppointmentReminders } from "./handlers/scan-appointment-reminders"
 import { scanCoexistRuns } from "./handlers/scan-coexist-runs"
+import { scanPostponedConversations } from "./handlers/scan-postponed-conversations"
 import { scanSmartDelay } from "./handlers/scan-smart-delay"
 import { syncUserQuota } from "./handlers/sync-user-quota"
 import { teardownExpiredTrial } from "./handlers/teardown-expired-trial"
@@ -110,6 +111,10 @@ async function startScheduleWorker() {
 
             case ScheduleJobData.scanAppointmentReminders:
               await scanAppointmentReminders(job.data.data)
+              return
+
+            case ScheduleJobData.scanPostponedConversations:
+              await scanPostponedConversations()
               return
 
             case ScheduleJobData.syncUserQuota:

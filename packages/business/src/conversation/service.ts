@@ -5,6 +5,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  lte,
   resolveRelationsFilter,
   sql,
 } from "@chatbotx.io/database/client"
@@ -61,6 +62,8 @@ import { notFoundException } from "../errors"
 import { logger } from "../logger"
 import {
   listTransferAdvisors,
+  postponeConversationForAdvisor,
+  reactivateConversationForAdvisor,
   transitionAdvisorAssignment,
 } from "./advisor-assignment"
 
@@ -133,6 +136,7 @@ export type ConversationFilterSummary = {
     massiveSysbrazoIncident: number
     mine: number
     openSysbrazoTicket: number
+    postponed: number
     unassigned: number
     unread: number
   }
@@ -381,6 +385,7 @@ class ConversationService extends BaseService {
     massiveSysbrazoIncidentWhere: ConversationQueryWhere
     mineWhere: ConversationQueryWhere
     openSysbrazoTicketWhere: ConversationQueryWhere
+    postponedWhere: ConversationQueryWhere
     tx?: DatabaseClient
     unassignedWhere: ConversationQueryWhere
     unreadWhere: ConversationQueryWhere
@@ -409,6 +414,7 @@ class ConversationService extends BaseService {
       unread,
       mine,
       unassigned,
+      postponed,
       openSysbrazoTicket,
       massiveSysbrazoIncident,
       channelRows,
@@ -420,6 +426,7 @@ class ConversationService extends BaseService {
       count(props.unreadWhere),
       count(props.mineWhere),
       count(props.unassignedWhere),
+      count(props.postponedWhere),
       count(props.openSysbrazoTicketWhere),
       count(props.massiveSysbrazoIncidentWhere),
       tx
@@ -469,6 +476,7 @@ class ConversationService extends BaseService {
         unread,
         mine,
         unassigned,
+        postponed,
         openSysbrazoTicket,
         massiveSysbrazoIncident,
       },
@@ -680,7 +688,7 @@ class ConversationService extends BaseService {
     const ids = conversations.map((c) => c.id)
     const updated = await tx
       .update(conversationModel)
-      .set({ assignedUserId, assignedInboxTeamId })
+      .set({ assignedUserId, assignedInboxTeamId, postponedUntil: null })
       .where(inArray(conversationModel.id, ids))
       .returning()
     await this.publishAssignment(props)
@@ -724,11 +732,199 @@ class ConversationService extends BaseService {
     return conversation
   }
 
+  async releaseForAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    expectedAssignedUserId: string | null
+    expectedAssignedInboxTeamId: string | null
+  }) {
+    const conversation = await transitionAdvisorAssignment({
+      ...props,
+      kind: "release",
+    })
+    await this.publishAdvisorTransition(
+      conversation,
+      props.actorUserId,
+      "release",
+    )
+    return conversation
+  }
+
+  async assignToQueueForAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    inboxTeamId: string
+    expectedAssignedUserId: string | null
+    expectedAssignedInboxTeamId: string | null
+  }) {
+    const conversation = await transitionAdvisorAssignment({
+      ...props,
+      kind: "queue",
+    })
+    await this.publishAdvisorTransition(
+      conversation,
+      props.actorUserId,
+      "queue",
+    )
+    return conversation
+  }
+
+  async postponeForAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    hours: 1 | 4 | 8 | 12
+    expectedAssignedUserId: string | null
+    expectedAssignedInboxTeamId: string | null
+  }) {
+    const conversation = await postponeConversationForAdvisor(props)
+    try {
+      await this.invalidate({
+        workspaceId: conversation.workspaceId,
+        ids: [conversation.id],
+      })
+    } catch (err) {
+      logger.warn(
+        { err, conversationId: conversation.id },
+        "postpone cache invalidation failed",
+      )
+    }
+    if (conversation.postponedUntil) {
+      await this.broadcastConversationEvent(conversation.workspaceId, {
+        eventType: RealtimeEventType.conversationUpdated,
+        data: {
+          conversationIds: [conversation.id],
+          changes: {
+            postponedUntil: conversation.postponedUntil.toISOString(),
+          },
+        },
+      })
+    }
+    return conversation
+  }
+
+  async reactivateForAdvisor(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+    expectedAssignedUserId: string | null
+    expectedAssignedInboxTeamId: string | null
+    expectedPostponedUntil: Date
+  }) {
+    const conversation = await reactivateConversationForAdvisor(props)
+    try {
+      await this.invalidate({
+        workspaceId: conversation.workspaceId,
+        ids: [conversation.id],
+      })
+    } catch (err) {
+      logger.warn(
+        { err, conversationId: conversation.id },
+        "postpone cache invalidation failed",
+      )
+    }
+    await this.broadcastConversationEvent(conversation.workspaceId, {
+      eventType: RealtimeEventType.conversationUpdated,
+      data: {
+        conversationIds: [conversation.id],
+        changes: { postponedUntil: null },
+      },
+    })
+    return conversation
+  }
+
+  /**
+   * Clears due postpones in bounded batches. The conditional update makes
+   * overlapping scans safe: only the scan that actually clears a row
+   * broadcasts it, and a row that is no longer due is left untouched.
+   */
+  async endDuePostponements(props?: { now?: Date; limit?: number }) {
+    const now = props?.now ?? new Date()
+    const limit = props?.limit ?? 500
+    const maxBatches = 10
+    let processed = 0
+
+    for (let batch = 0; batch < maxBatches; batch++) {
+      const due = await db
+        .select({
+          id: conversationModel.id,
+          workspaceId: conversationModel.workspaceId,
+        })
+        .from(conversationModel)
+        .where(
+          and(
+            isNotNull(conversationModel.postponedUntil),
+            lte(conversationModel.postponedUntil, now),
+          ),
+        )
+        .limit(limit)
+      if (due.length === 0) {
+        break
+      }
+
+      const idsByWorkspace = new Map<string, string[]>()
+      for (const row of due) {
+        const ids = idsByWorkspace.get(row.workspaceId) ?? []
+        ids.push(row.id)
+        idsByWorkspace.set(row.workspaceId, ids)
+      }
+
+      for (const [workspaceId, ids] of idsByWorkspace) {
+        const cleared = await db
+          .update(conversationModel)
+          .set({ postponedUntil: null })
+          .where(
+            and(
+              eq(conversationModel.workspaceId, workspaceId),
+              inArray(conversationModel.id, ids),
+              isNotNull(conversationModel.postponedUntil),
+              lte(conversationModel.postponedUntil, now),
+            ),
+          )
+          .returning({ id: conversationModel.id })
+        if (cleared.length === 0) {
+          continue
+        }
+        const clearedIds = cleared.map((row) => row.id)
+        processed += clearedIds.length
+        try {
+          await this.invalidate({ workspaceId, ids: clearedIds })
+        } catch (err) {
+          logger.warn(
+            { err, workspaceId, conversationIds: clearedIds },
+            "postpone cache invalidation failed",
+          )
+        }
+        await this.broadcastConversationEvent(workspaceId, {
+          eventType: RealtimeEventType.conversationUpdated,
+          data: {
+            conversationIds: clearedIds,
+            changes: { postponedUntil: null },
+          },
+        })
+      }
+
+      if (due.length < limit) {
+        break
+      }
+    }
+
+    return { processed }
+  }
+
   private async publishAdvisorTransition(
     conversation: ConversationModel,
     actorUserId: string,
-    assignmentKind: "transfer" | "take",
+    assignmentKind: "transfer" | "take" | "release" | "queue",
   ) {
+    const triggerHandler = {
+      transfer: "transferConversation",
+      take: "takeConversation",
+      release: "releaseConversation",
+      queue: "assignConversationQueue",
+    }[assignmentKind]
     try {
       await this.publishAssignment({
         workspaceId: conversation.workspaceId,
@@ -740,10 +936,7 @@ class ConversationService extends BaseService {
         eventId: createId(),
         triggerContext: {
           triggerSource: "api",
-          triggerHandler:
-            assignmentKind === "transfer"
-              ? "transferConversation"
-              : "takeConversation",
+          triggerHandler,
           triggerType: "conversation_assigned",
         },
       })
@@ -762,7 +955,7 @@ class ConversationService extends BaseService {
     assignedInboxTeamId: string | null
     assignedBy?: string
     triggerContext: TriggerContext
-    assignmentKind?: "transfer" | "take"
+    assignmentKind?: "transfer" | "take" | "release" | "queue"
     eventId?: string
   }) {
     const {
@@ -792,7 +985,11 @@ class ConversationService extends BaseService {
       eventType: RealtimeEventType.conversationUpdated,
       data: {
         conversationIds: ids,
-        changes: { assignedUserId, assignedInboxTeamId },
+        changes: {
+          assignedUserId,
+          assignedInboxTeamId,
+          postponedUntil: null,
+        },
       },
     })
     await this.broadcastConversationEvent(workspaceId, {

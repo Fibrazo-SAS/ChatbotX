@@ -508,6 +508,22 @@ describe("chat store conversation updates", () => {
     expect(store.getState().isBootstrappingUrlConversation).toBe(false)
   })
 
+  test("initActiveConversationFromUrl does not open a still-postponed conversation", async () => {
+    const store = createChatStore()
+    const postponed = {
+      ...makeConversation("conv-deep-link", new Date("2026-01-02T00:00:00Z")),
+      postponedUntil: new Date(Date.now() + 60_000),
+    }
+    setConversationUrl("conv-deep-link")
+    mockFindConversationAuthenticatedAPI.mockResolvedValue({ data: postponed })
+
+    await store.getState().initActiveConversationFromUrl("ws-1")
+
+    expect(store.getState().conversations).toEqual([])
+    expect(store.getState().activeConversationId).toBeNull()
+    expect(store.getState().isBootstrappingUrlConversation).toBe(false)
+  })
+
   test("initActiveConversationFromUrl leaves selection empty when the URL conversation cannot be loaded", async () => {
     const store = createChatStore()
     setConversationUrl("conv-missing")

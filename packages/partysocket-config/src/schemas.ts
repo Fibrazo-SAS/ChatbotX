@@ -154,7 +154,7 @@ export type RealtimeEventConversationAssigned = {
     assignedUserId: string | null
     assignedInboxTeamId: string | null
     assignedBy?: string | null
-    assignmentKind?: "transfer" | "take"
+    assignmentKind?: "transfer" | "take" | "release" | "queue"
     eventId?: string
   }
 }
@@ -183,6 +183,7 @@ export type RealtimeEventConversationUpdatedChanges = {
   followed?: boolean
   agentLastReadAt?: string | null
   botEnabled?: boolean
+  postponedUntil?: string | null
 }
 
 export type RealtimeEventConversationUpdated = {

@@ -21,6 +21,7 @@ vi.mock("../src/features/chat/store/chat-store-provider", () => ({
           unread: 4,
           mine: 8,
           unassigned: 6,
+          postponed: 7,
           openSysbrazoTicket: 5,
           massiveSysbrazoIncident: 3,
         },
@@ -92,6 +93,17 @@ test("shows known-issue filters directly with descriptions and counts", async ()
   expect(massive?.textContent).toContain("3")
   await act(async () => openTicket?.click())
   expect(state.setValue).toHaveBeenCalledWith("hasOpenSysbrazoTicket", true)
+})
+
+test("toggles the postponed filter with its count", async () => {
+  await act(async () => root.render(<ConversationFilter />))
+
+  const postponed = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent?.includes("postponed"),
+  )
+  expect(postponed?.textContent).toContain("7")
+  await act(async () => postponed?.click())
+  expect(state.setValue).toHaveBeenCalledWith("postponedOnly", true)
 })
 
 test("filters by the selected WhatsApp line", async () => {

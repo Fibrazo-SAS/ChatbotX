@@ -321,6 +321,40 @@
     "receivedTitle": "Te transfirieron un chat",
     "receivedDescription": "El chat de {contact} ahora está asignado a ti."
   },
+  "releaseChat": {
+    "action": "Liberar chat",
+    "successTitle": "Chat liberado",
+    "successDescription": "El chat volvió a la bandeja de sin asignar.",
+    "failed": "No se pudo liberar el chat. Revisa quién lo atiende e inténtalo de nuevo."
+  },
+  "assignQueue": {
+    "action": "Asignar usuario a cola de atención",
+    "title": "Asignar a cola de atención",
+    "description": "Elige la cola que atenderá este chat.",
+    "empty": "No hay colas de atención disponibles.",
+    "confirm": "Asignar a {queue}",
+    "cancel": "Cancelar",
+    "successTitle": "Chat asignado a la cola",
+    "successDescription": "La cola {queue} ahora atiende este chat.",
+    "failed": "No se pudo asignar el chat a la cola. Revisa quién lo atiende e inténtalo de nuevo."
+  },
+  "postponeChat": {
+    "action": "Posponer atención",
+    "hour1": "Por 1 hora",
+    "hour4": "Por 4 horas",
+    "hour8": "Por 8 horas",
+    "hour12": "Por 12 horas",
+    "successTitle": "Atención pospuesta {hours, plural, one {# hora} other {# horas}}",
+    "successDescription": "Volverá a tu bandeja a las {time}.",
+    "failed": "No se pudo posponer el chat. Revisa quién lo atiende e inténtalo de nuevo.",
+    "rowLabel": "Pospuesta hasta las {time}",
+    "barTitle": "Atención pospuesta hasta las {time}",
+    "barBody": "El chat volverá a tu bandeja automáticamente. Si lo necesitas ahora, reactívalo.",
+    "reactivate": "Reactivar ahora",
+    "reactivateSuccessTitle": "Atención reactivada",
+    "reactivateSuccessDescription": "El chat volvió a tu bandeja.",
+    "reactivateFailed": "No se pudo reactivar el chat. Revisa quién lo atiende e inténtalo de nuevo."
+  },
   "aiAgent": {
     "defaultAgent": "Agente predeterminado",
     "description": "Gestiona y configura agentes de IA para ampliar las capacidades de tu espacio de trabajo con automatizaciones y respuestas inteligentes.",
@@ -6611,6 +6645,7 @@
     "unread": "Sin leer",
     "mine": "Mías",
     "unassigned": "Sin asignar",
+    "postponed": "Pospuestas",
     "knownIssue": "Novedad conocida",
     "openTicket": "Con ticket abierto",
     "massiveIncident": "Incidente masivo",
@@ -6632,7 +6667,8 @@
     "summary": {
       "total": "{total} conversaciones",
       "filtered": "{filtered} de {total} conversaciones",
-      "unassigned": "{count} sin asignar"
+      "unassigned": "{count} sin asignar",
+      "postponed": "{count} por volver"
     },
     "botCategory": {
       "all": "Todas",

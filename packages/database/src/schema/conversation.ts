@@ -25,6 +25,10 @@ export const conversationModel = pgTable(
     botEnabled: boolean().default(true).notNull(),
     botResumeAt: timestamp(timestampConfig),
     archivedAt: timestamp(timestampConfig),
+    // When set in the future, the conversation is hidden from the inbox and
+    // its summary counts; it returns to the assigned advisor's inbox once the
+    // timestamp elapses. See the attention-menu postpone feature (#15939).
+    postponedUntil: timestamp(timestampConfig),
     additionalAttributes: jsonb().$type<{
       [x: string]: unknown
     }>(),
@@ -69,6 +73,10 @@ export const conversationModel = pgTable(
     index("Conversation_aiContextLastMessageId_idx").on(
       table.aiContextLastMessageId,
     ),
+    // Small partial index for the every-minute due-postpone scan.
+    index("Conversation_postponedUntil_idx")
+      .on(table.postponedUntil)
+      .where(sql`${table.postponedUntil} IS NOT NULL`),
     index("Conversation_workspaceId_lastActivityAt_id_idx").using(
       "btree",
       table.workspaceId.asc().nullsLast(),

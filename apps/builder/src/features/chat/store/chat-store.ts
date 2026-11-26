@@ -42,6 +42,7 @@ export type ConversationFilters = {
   unreadOnly?: boolean
   mineOnly?: boolean
   unassignedOnly?: boolean
+  postponedOnly?: boolean
   hasOpenSysbrazoTicket?: boolean
   hasMassiveSysbrazoIncident?: boolean
   assigneeId?: string | null
@@ -64,6 +65,9 @@ export type ChatState = {
   conversations: ListConversationsResponse["data"]
   assignmentNotices: Record<string, string>
   transferNotices: Record<string, string>
+  // Hours chosen in the local postpone action. Drives the floating notice
+  // while the postponed chat stays open.
+  postponeNotices: Record<string, 1 | 4 | 8 | 12>
   activeConversationDetail: ListConversationItemResource | null
   nextCursorConversation: string | null
   isLoadingConversation: boolean
@@ -133,6 +137,14 @@ export type ChatActions = {
   updateConversationViaMessage: (message: MessageResource) => void
 
   deleteConversation: (conversationId: string) => void
+  removePostponedConversations: (conversationIds: string[]) => void
+  setPostponeNotice: (conversationId: string, hours: 1 | 4 | 8 | 12) => void
+  clearPostponeNotice: (conversationId: string) => void
+  applyConversationPostpone: (props: {
+    workspaceId: string
+    conversationIds: string[]
+    postponedUntil: string | null
+  }) => void
   readConversation: (conversationId: string) => void
 
   // Filter actions
@@ -336,6 +348,7 @@ export const createChatStore = () => {
     conversations: [],
     assignmentNotices: {},
     transferNotices: {},
+    postponeNotices: {},
     activeConversationDetail: null,
     nextCursorConversation: null,
     isLoadingConversation: false,
@@ -404,7 +417,13 @@ export const createChatStore = () => {
         const loadedConversation = latestConversations.find(
           (conversation) => conversation.id === conversationId,
         )
-        if (loadedConversation) {
+        if (
+          loadedConversation &&
+          !(
+            loadedConversation.postponedUntil &&
+            new Date(loadedConversation.postponedUntil) > new Date()
+          )
+        ) {
           prependConversation(loadedConversation)
           setActiveConversationId(conversationId)
           return
@@ -415,6 +434,12 @@ export const createChatStore = () => {
             workspaceId,
             id: conversationId,
           })
+        if (
+          response.data.postponedUntil &&
+          new Date(response.data.postponedUntil) > new Date()
+        ) {
+          return
+        }
         prependConversation(response.data)
         setActiveConversationId(conversationId)
       } catch {
@@ -545,6 +570,8 @@ export const createChatStore = () => {
       delete updatedAssignmentNotices[conversationId]
       const transferNotices = { ...get().transferNotices }
       delete transferNotices[conversationId]
+      const postponeNotices = { ...get().postponeNotices }
+      delete postponeNotices[conversationId]
       let newActiveConversationId = activeConversationId
       if (activeConversationId === conversationId) {
         newActiveConversationId =
@@ -554,6 +581,7 @@ export const createChatStore = () => {
         conversations: updatedConversations,
         assignmentNotices: updatedAssignmentNotices,
         transferNotices,
+        postponeNotices,
         activeConversationId: newActiveConversationId,
         activeConversationDetail:
           newActiveConversationId === activeConversationId
@@ -562,6 +590,99 @@ export const createChatStore = () => {
                 (conversation) => conversation.id === newActiveConversationId,
               ) ?? null),
       })
+    },
+
+    removePostponedConversations: (conversationIds: string[]) => {
+      if (conversationIds.length === 0) {
+        return
+      }
+      markChanged(conversationIds)
+      const ids = new Set(conversationIds)
+      set((state) => {
+        const assignmentNotices = { ...state.assignmentNotices }
+        const transferNotices = { ...state.transferNotices }
+        for (const id of ids) {
+          delete assignmentNotices[id]
+          delete transferNotices[id]
+        }
+        // Keep the active detail: the postponed chat stays open so the
+        // floating notice and the reactivation bar remain visible.
+        return {
+          conversations: state.conversations.filter(
+            (conversation) => !ids.has(conversation.id),
+          ),
+          assignmentNotices,
+          transferNotices,
+        }
+      })
+    },
+
+    setPostponeNotice: (conversationId, hours) =>
+      set((state) => ({
+        postponeNotices: {
+          ...state.postponeNotices,
+          [conversationId]: hours,
+        },
+      })),
+
+    clearPostponeNotice: (conversationId) =>
+      set((state) => {
+        if (!(conversationId in state.postponeNotices)) {
+          return state
+        }
+        const postponeNotices = { ...state.postponeNotices }
+        delete postponeNotices[conversationId]
+        return { postponeNotices }
+      }),
+
+    applyConversationPostpone: ({
+      workspaceId,
+      conversationIds,
+      postponedUntil,
+    }) => {
+      if (conversationIds.length === 0) {
+        return
+      }
+      const isFuture = Boolean(
+        postponedUntil && new Date(postponedUntil) > new Date(),
+      )
+      const ids = new Set(conversationIds)
+      const postponedValue = isFuture
+        ? new Date(postponedUntil as string)
+        : null
+      set((state) => {
+        const postponeNotices = isFuture
+          ? state.postponeNotices
+          : { ...state.postponeNotices }
+        if (!isFuture) {
+          for (const id of ids) {
+            delete postponeNotices[id]
+          }
+        }
+        return {
+          conversations: state.conversations.map((conversation) =>
+            ids.has(conversation.id)
+              ? { ...conversation, postponedUntil: postponedValue }
+              : conversation,
+          ),
+          activeConversationDetail:
+            state.activeConversationDetail &&
+            ids.has(state.activeConversationDetail.id)
+              ? {
+                  ...state.activeConversationDetail,
+                  postponedUntil: postponedValue,
+                }
+              : state.activeConversationDetail,
+          postponeNotices,
+        }
+      })
+      if (isFuture && !get().filters.postponedOnly) {
+        get().removePostponedConversations(conversationIds)
+        return
+      }
+      get()
+        .reconcileConversationMembership(workspaceId, conversationIds)
+        .catch(() => undefined)
     },
 
     readConversation: (conversationId: string) => {
@@ -627,6 +748,7 @@ export const createChatStore = () => {
         conversations: [],
         assignmentNotices: {},
         transferNotices: {},
+        postponeNotices: {},
         activeConversationDetail: null,
         nextCursorConversation: null,
         isLoadingConversation: false,
@@ -1421,6 +1543,18 @@ export const createChatStore = () => {
         const updatedConversations = [...conversations]
         const conversation = { ...updatedConversations[conversationIndex] }
 
+        const postponedUntil = conversation.postponedUntil
+          ? new Date(conversation.postponedUntil)
+          : null
+        if (
+          !filters.postponedOnly &&
+          postponedUntil &&
+          postponedUntil > new Date()
+        ) {
+          get().removePostponedConversations([conversation.id])
+          return
+        }
+
         // Update the latest message
         conversation.messages = [message]
         conversation.lastActivityAt = message.createdAt
@@ -1435,7 +1569,8 @@ export const createChatStore = () => {
           filters.mineOnly ||
           filters.assigneeId ||
           filters.assignedId ||
-          filters.unassignedOnly
+          filters.unassignedOnly ||
+          filters.postponedOnly
         ) {
           await get()
             .reconcileConversationMembership(message.workspaceId, [
@@ -1455,6 +1590,15 @@ export const createChatStore = () => {
             id: message.conversationId,
           })
         if (get().filters !== filters || revision !== assignmentRevision) {
+          return
+        }
+        // A new message must not bring a still-postponed chat back into the
+        // normal list; the postponed view is the exception.
+        if (
+          !filters.postponedOnly &&
+          newConversation.data.postponedUntil &&
+          new Date(newConversation.data.postponedUntil) > new Date()
+        ) {
           return
         }
         newConversation.data.messages = [message]

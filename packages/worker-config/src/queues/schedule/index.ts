@@ -21,6 +21,7 @@ export const ScheduleJobData = {
   cleanupWebhookExecutions: "cleanupWebhookExecutions",
   scanSmartDelay: "scanSmartDelay",
   scanAppointmentReminders: "scanAppointmentReminders",
+  scanPostponedConversations: "scanPostponedConversations",
   syncUserQuota: "syncUserQuota",
   reconcileTenants: "reconcileTenants",
   reconcileMac: "reconcileMac",
@@ -146,6 +147,11 @@ export type ScheduleJobScanAppointmentReminders = {
   data: z.infer<typeof scheduleJobScanAppointmentRemindersDataSchema>
 }
 
+export type ScheduleJobScanPostponedConversations = {
+  type: typeof ScheduleJobData.scanPostponedConversations
+  data: Record<string, never>
+}
+
 export type ScheduleJobSyncUserQuota = {
   type: typeof ScheduleJobData.syncUserQuota
   data: Record<string, never>
@@ -245,6 +251,7 @@ export type ScheduleJobData =
   | ScheduleJobCleanupWebhookExecutions
   | ScheduleJobScanSmartDelay
   | ScheduleJobScanAppointmentReminders
+  | ScheduleJobScanPostponedConversations
   | ScheduleJobSyncUserQuota
   | ScheduleJobReconcileTenants
   | ScheduleJobReconcileMac

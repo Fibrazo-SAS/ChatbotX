@@ -9,6 +9,7 @@ import { useContactAssigneeOptions } from "@/features/users/provider/user-hook"
 import { authClient } from "@/lib/auth/auth-client"
 import { AssignedAgentBar } from "./assigned-agent-bar"
 import { MessageInput } from "./message-input"
+import { PostponedChatBar } from "./postponed-chat-bar"
 
 export function MessageComposer(props: ComponentProps<typeof MessageInput>) {
   const t = useTranslations("takeChat")
@@ -27,6 +28,12 @@ export function MessageComposer(props: ComponentProps<typeof MessageInput>) {
     session.user.id,
   )
   if (assignment.kind !== "another-user") {
+    const postponedUntil = conversation.postponedUntil
+      ? new Date(conversation.postponedUntil)
+      : null
+    if (postponedUntil && postponedUntil > new Date()) {
+      return <PostponedChatBar conversation={conversation} />
+    }
     return <MessageInput {...props} />
   }
   const advisor =

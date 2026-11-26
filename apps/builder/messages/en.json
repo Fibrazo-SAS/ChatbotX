@@ -313,6 +313,40 @@
     "receivedTitle": "A chat was transferred to you",
     "receivedDescription": "The chat with {contact} is now assigned to you."
   },
+  "releaseChat": {
+    "action": "Release chat",
+    "successTitle": "Chat released",
+    "successDescription": "The chat returned to the unassigned inbox.",
+    "failed": "Could not release the chat. Check who is handling it and try again."
+  },
+  "assignQueue": {
+    "action": "Assign user to attention queue",
+    "title": "Assign to attention queue",
+    "description": "Choose the queue that will handle this chat.",
+    "empty": "No attention queues are available.",
+    "confirm": "Assign to {queue}",
+    "cancel": "Cancel",
+    "successTitle": "Chat assigned to queue",
+    "successDescription": "The {queue} queue now handles this chat.",
+    "failed": "Could not assign the chat to the queue. Check who is handling it and try again."
+  },
+  "postponeChat": {
+    "action": "Postpone attention",
+    "hour1": "For 1 hour",
+    "hour4": "For 4 hours",
+    "hour8": "For 8 hours",
+    "hour12": "For 12 hours",
+    "successTitle": "Attention postponed {hours, plural, one {# hour} other {# hours}}",
+    "successDescription": "It will return to your inbox at {time}.",
+    "failed": "Could not postpone the chat. Check who is handling it and try again.",
+    "rowLabel": "Postponed until {time}",
+    "barTitle": "Attention postponed until {time}",
+    "barBody": "The chat will return to your inbox automatically. If you need it now, reactivate it.",
+    "reactivate": "Reactivate now",
+    "reactivateSuccessTitle": "Attention reactivated",
+    "reactivateSuccessDescription": "The chat returned to your inbox.",
+    "reactivateFailed": "Could not reactivate the chat. Check who is handling it and try again."
+  },
   "aiAgent": {
     "defaultAgent": "Default Agent",
     "description": "Manage and configure AI Agents to enhance your workspace's capabilities with intelligent automation and responses.",
@@ -6603,6 +6637,7 @@
     "unread": "Unread",
     "mine": "Mine",
     "unassigned": "Unassigned",
+    "postponed": "Postponed",
     "knownIssue": "Known issue",
     "openTicket": "Open ticket",
     "massiveIncident": "Massive incident",
@@ -6624,7 +6659,8 @@
     "summary": {
       "total": "{total} conversations",
       "filtered": "{filtered} of {total} conversations",
-      "unassigned": "{count} unassigned"
+      "unassigned": "{count} unassigned",
+      "postponed": "{count} postponed"
     },
     "botCategory": {
       "all": "All",
