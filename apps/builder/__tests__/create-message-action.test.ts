@@ -55,7 +55,17 @@ vi.mock("@/lib/safe-action", () => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
+  chatSettingsService: {
+    get: vi.fn().mockResolvedValue({
+      assignReplyToAgent: false,
+      prioritizeFewerQueues: false,
+      readOnlyOnReply: false,
+    }),
+  },
   contactInboxService: { updateTracking: mockContactInboxUpdateTracking },
+  conversationService: {
+    claimUnassignedForAgent: vi.fn().mockResolvedValue(undefined),
+  },
   savedReplyService: { findVisible: mockSavedReplyFindVisible },
   sysbrazoClientMultimediaService: {
     associateMessageAttachments: vi.fn().mockResolvedValue(undefined),

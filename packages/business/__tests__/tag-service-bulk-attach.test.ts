@@ -101,6 +101,40 @@ vi.mock("../src/tag/sync.service", () => ({
 
 const { tagService } = await import("../src/tag/service")
 
+describe("TagService.listOptions", () => {
+  beforeEach(() => findTags.mockReset())
+
+  test("selects only active tag identifiers and names within each workspace", async () => {
+    const options = [{ id: "tag-1", name: "Support" }]
+    findTags.mockResolvedValue(options)
+
+    await expect(
+      tagService.listOptions({ workspaceId: "workspace-1" }),
+    ).resolves.toEqual(options)
+    await tagService.listOptions({ workspaceId: "workspace-2" })
+
+    for (const workspaceId of ["workspace-1", "workspace-2"]) {
+      expect(findTags).toHaveBeenCalledWith({
+        where: { workspaceId, deletedAt: { isNull: true } },
+        columns: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    }
+  })
+
+  test("uses the supplied transaction rather than the default database client", async () => {
+    const findMany = vi.fn().mockResolvedValue([])
+    await expect(
+      tagService.listOptions({
+        workspaceId: "workspace-1",
+        tx: { query: { tagModel: { findMany } } } as never,
+      }),
+    ).resolves.toEqual([])
+    expect(findMany).toHaveBeenCalledOnce()
+    expect(findTags).not.toHaveBeenCalled()
+  })
+})
+
 describe("TagService.bulkAttachToContacts", () => {
   beforeEach(() => {
     findTags.mockReset()

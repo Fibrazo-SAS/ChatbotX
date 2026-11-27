@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   committed: vi.fn(),
   select: vi.fn(),
   countWhere: vi.fn(),
+  count: vi.fn(),
+  findMany: vi.fn(),
   groupBy: vi.fn(),
   invalidate: vi.fn(),
   chat: vi.fn(),
@@ -29,10 +31,15 @@ vi.mock("@chatbotx.io/database/client", async (original) => ({
   ...(await original<typeof import("@chatbotx.io/database/client")>()),
   db: {
     transaction: mocks.transaction,
+    update: mocks.update,
     query: {
       workspaceMemberModel: { findMany: mocks.members },
-      conversationModel: { findFirst: mocks.conversation },
+      conversationModel: {
+        findFirst: mocks.conversation,
+        findMany: mocks.findMany,
+      },
     },
+    $count: mocks.count,
     select: mocks.select,
   },
 }))
@@ -116,6 +123,8 @@ beforeEach(() => {
   mocks.countWhere.mockReturnValue({ groupBy: mocks.groupBy })
   mocks.select.mockReturnValue({ from: () => ({ where: mocks.countWhere }) })
   mocks.groupBy.mockResolvedValue([{ userId: "other", count: 5 }])
+  mocks.findMany.mockResolvedValue([])
+  mocks.count.mockResolvedValue(0)
   mocks.invalidate.mockResolvedValue(undefined)
   mocks.chat.mockResolvedValue(undefined)
   mocks.notify.mockResolvedValue(undefined)
@@ -196,6 +205,7 @@ describe("conditional advisor transitions", () => {
       assignedUserId: "other",
       assignedInboxTeamId: null,
       postponedUntil: null,
+      humanAttentionWaiting: false,
     })
     expect(mocks.update).toHaveBeenCalledOnce()
   })
@@ -254,11 +264,39 @@ describe("conditional advisor transitions", () => {
       assignedUserId: "me",
       assignedInboxTeamId: null,
       postponedUntil: null,
+      humanAttentionWaiting: false,
     })
     const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
     expect(query.params).toContain("workspace")
     expect(query.params).toContain("chat")
     expect(query.sql).toContain('"assignedInboxTeamId"')
+  })
+
+  test("preserves the source queue when an advisor takes a waiting conversation", async () => {
+    mocks.conversation.mockResolvedValue({
+      ...row,
+      assignedUserId: null,
+      assignedInboxTeamId: "team-1",
+      humanAttentionWaiting: true,
+    })
+    mocks.returning.mockResolvedValue([
+      { ...row, assignedUserId: "me", humanAttentionWaiting: false },
+    ])
+
+    await transitionAdvisorAssignment({
+      ...take,
+      expectedAssignedUserId: null,
+      expectedAssignedInboxTeamId: "team-1",
+      kind: "take",
+    })
+
+    expect(mocks.set).toHaveBeenCalledWith({
+      assignedUserId: "me",
+      assignedInboxTeamId: null,
+      postponedUntil: null,
+      humanAttentionQueueTeamId: "team-1",
+      humanAttentionWaiting: false,
+    })
   })
 
   test("rejects stale takes and already-owned chats", async () => {
@@ -273,6 +311,237 @@ describe("conditional advisor transitions", () => {
       transitionAdvisorAssignment({ ...take, kind: "take" }),
     ).rejects.toMatchObject({ httpStatusCode: 409 })
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
+describe("explicit human handoff", () => {
+  const request = {
+    workspaceId: "workspace",
+    conversationId: "chat",
+    contactId: "contact",
+  }
+
+  test("atomically records waiting only without an agent, preserving the team and a pre-existing bot pause", async () => {
+    await expect(
+      conversationService.requestHumanHandoff(request),
+    ).resolves.toBe(true)
+    const values = mocks.set.mock.calls[0][0]
+    expect(values.botEnabled).toBe(false)
+    expect(values).not.toHaveProperty("assignedInboxTeamId")
+    const dialect = new PgDialect()
+    expect(dialect.sqlToQuery(values.humanAttentionWaiting).sql).toContain(
+      'case when "Conversation"."assignedUserId" is null then true',
+    )
+    expect(dialect.sqlToQuery(values.botResumeAt).sql).toContain(
+      'else "Conversation"."botResumeAt" end',
+    )
+    const query = dialect.sqlToQuery(mocks.where.mock.calls[0][0])
+    expect(query.params).toEqual(
+      expect.arrayContaining(["workspace", "chat", "contact"]),
+    )
+    expect(query.sql).toContain('"humanAttentionWaiting" is distinct from true')
+    expect(query.sql).toContain('"assignedUserId" is null')
+  })
+
+  test("an already-recorded handoff has no publication side effects", async () => {
+    mocks.returning.mockResolvedValueOnce([])
+    await expect(
+      conversationService.requestHumanHandoff(request),
+    ).resolves.toBe(false)
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+    expect(mocks.chat).not.toHaveBeenCalled()
+  })
+
+  test("persistence failure propagates without publishing", async () => {
+    mocks.returning.mockRejectedValueOnce(new Error("database offline"))
+    await expect(
+      conversationService.requestHumanHandoff(request),
+    ).rejects.toThrow("database offline")
+    expect(mocks.chat).not.toHaveBeenCalled()
+    expect(mocks.emit).not.toHaveBeenCalled()
+  })
+
+  test("cache failure does not skip the committed transition's realtime publication", async () => {
+    mocks.invalidate.mockRejectedValueOnce(new Error("cache offline"))
+    await expect(
+      conversationService.requestHumanHandoff(request),
+    ).resolves.toBe(true)
+    expect(mocks.chat).toHaveBeenCalledOnce()
+  })
+
+  test("generic bot disable does not record a human request", async () => {
+    mocks.where.mockResolvedValueOnce(undefined)
+    await conversationService.disableBotState({
+      workspaceId: "workspace",
+      conversations: [{ id: "chat", contactId: "contact" }],
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "pause",
+        triggerType: "flow_action",
+      },
+    })
+    expect(mocks.set.mock.calls[0][0]).not.toHaveProperty(
+      "humanAttentionWaiting",
+    )
+  })
+
+  test("assigning an agent clears known waiting atomically and scopes the update", async () => {
+    await conversationService.updateAssignment({
+      workspaceId: "workspace",
+      conversations: [{ id: "chat", contactId: "contact" }],
+      assignedUserId: "me",
+      assignedInboxTeamId: null,
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "assignment",
+        triggerType: "flow_action",
+      },
+    })
+    const dialect = new PgDialect()
+    expect(
+      dialect.sqlToQuery(mocks.set.mock.calls[0][0].humanAttentionWaiting).sql,
+    ).toContain('then false else "Conversation"."humanAttentionWaiting"')
+    const query = dialect.sqlToQuery(mocks.where.mock.calls[0][0])
+    expect(query.params).toEqual(expect.arrayContaining(["workspace", "chat"]))
+  })
+
+  test.each([
+    null,
+    "team",
+  ])("assigning team %s without a human request does not infer demand", async (assignedInboxTeamId) => {
+    await conversationService.updateAssignment({
+      workspaceId: "workspace",
+      conversations: [{ id: "chat", contactId: "contact" }],
+      assignedUserId: null,
+      assignedInboxTeamId,
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "assignment",
+        triggerType: "flow_action",
+      },
+    })
+    expect(mocks.set.mock.calls[0][0]).not.toHaveProperty(
+      "humanAttentionWaiting",
+    )
+  })
+
+  test("an assignment matching no workspace rows publishes nothing", async () => {
+    mocks.returning.mockResolvedValueOnce([])
+    await conversationService.updateAssignment({
+      workspaceId: "workspace",
+      conversations: [{ id: "chat", contactId: "contact" }],
+      assignedUserId: "me",
+      assignedInboxTeamId: null,
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "assignment",
+        triggerType: "flow_action",
+      },
+    })
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+    expect(mocks.chat).not.toHaveBeenCalled()
+    expect(mocks.domain).not.toHaveBeenCalled()
+  })
+
+  test("returning to bot explicitly preserves waiting until a cancellation rule is approved", async () => {
+    mocks.where.mockResolvedValueOnce(undefined)
+    await conversationService.enableBotState({
+      workspaceId: "workspace",
+      conversations: [{ id: "chat", contactId: "contact" }],
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "returnToBot",
+        triggerType: "trigger_action",
+      },
+    })
+    expect(mocks.set.mock.calls[0][0]).toEqual({
+      botEnabled: true,
+      botResumeAt: null,
+    })
+  })
+
+  test("automatic bot reactivation does not alter unresolved waiting state", async () => {
+    mocks.where.mockResolvedValueOnce(undefined)
+    await conversationService.ensureActive({
+      id: "chat",
+      workspaceId: "workspace",
+      contactId: "contact",
+      botEnabled: false,
+      botResumeAt: new Date(0),
+    })
+    expect(mocks.set.mock.calls[0][0]).not.toHaveProperty(
+      "humanAttentionWaiting",
+    )
+  })
+
+  test("explicit trigger transfer publishes only when the scoped transition changes", async () => {
+    const input = {
+      workspaceId: "workspace",
+      conversation: { id: "chat", contactId: "contact" },
+      triggerContext: {
+        triggerSource: "worker",
+        triggerHandler: "trigger",
+        triggerType: "trigger_action",
+      },
+    }
+    mocks.returning.mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+    await conversationService.transferToHuman(input)
+    await conversationService.transferToHuman(input)
+    expect(mocks.emit).toHaveBeenCalledOnce()
+    expect(mocks.emit).toHaveBeenCalledWith(
+      "analytics:dashboard",
+      expect.objectContaining({
+        workspaceId: "workspace",
+        conversationId: "chat",
+      }),
+    )
+  })
+})
+
+describe("independent human waiting reads", () => {
+  test("lists and counts the same active explicit demand without changing existing summary filters", async () => {
+    const query = {
+      workspaceId: "workspace",
+      assignedInboxTeamId: null,
+      now: new Date("2026-11-26T12:00:00.000Z"),
+      where: { contact: { blockedAt: { isNull: true } } },
+    }
+    mocks.findMany.mockResolvedValueOnce([row])
+    mocks.count.mockResolvedValueOnce(1)
+    expect(
+      await conversationService.findHumanAttentionWaiting({
+        ...query,
+        limit: 20,
+        orderBy: { id: "desc" },
+        with: { contact: true },
+      }),
+    ).toEqual([row])
+    expect(await conversationService.countHumanAttentionWaiting(query)).toBe(1)
+    const list = mocks.findMany.mock.calls[0][0]
+    expect(list).toMatchObject({
+      limit: 20,
+      orderBy: { id: "desc" },
+      with: { contact: true },
+      where: {
+        AND: [
+          expect.objectContaining({
+            workspaceId: "workspace",
+            humanAttentionWaiting: true,
+            archivedAt: { isNull: true },
+            assignedUserId: { isNull: true },
+            assignedInboxTeamId: { isNull: true },
+          }),
+          query.where,
+        ],
+      },
+    })
+    const sqlQuery = new PgDialect().sqlToQuery(mocks.count.mock.calls[0][1])
+    expect(sqlQuery.params).toContain("workspace")
+    expect(sqlQuery.params).toContain(true)
+    expect(sqlQuery.sql).toContain('"archivedAt" is null')
+    expect(sqlQuery.sql).toContain('"postponedUntil" <=')
+    expect(sqlQuery.sql).toContain('"blockedAt" is null')
+    expect(sqlQuery.sql).not.toContain('"botEnabled"')
   })
 })
 

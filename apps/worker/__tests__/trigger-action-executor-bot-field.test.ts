@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   deleteByCustomFieldId: vi.fn(),
   applyValueOperation: vi.fn(),
   clearValueByKey: vi.fn(),
+  disableBotState: vi.fn(),
+  transferToHuman: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/database/client", () => ({
@@ -66,7 +68,10 @@ vi.mock("@chatbotx.io/business", () => ({
     deleteByCustomFieldId: (...args: unknown[]) =>
       mocks.deleteByCustomFieldId(...args),
   },
-  conversationService: {},
+  conversationService: {
+    disableBotState: mocks.disableBotState,
+    transferToHuman: mocks.transferToHuman,
+  },
   metaConversionsService: {
     enqueueLeadEvent: vi.fn(),
     buildLeadSourceKey: vi.fn(),
@@ -225,5 +230,32 @@ describe("ActionExecutor setCustomField / clearCustomField — field-reference d
       customFieldId: "42",
     })
     expect(mocks.clearValueByKey).not.toHaveBeenCalled()
+  })
+})
+
+describe("human transfer intent", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.conversationFindFirst.mockResolvedValue({
+      id: "conv-1",
+      contactId: "contact-1",
+      workspaceId: "ws-1",
+    })
+  })
+
+  test.each([
+    { type: "transferConversationToHuman", explicit: true },
+    { type: "disableBot", explicit: false },
+  ])("$type records only explicit human requests", async ({
+    type,
+    explicit,
+  }) => {
+    await new ActionExecutor().execute({
+      action: { type },
+      contactId: "contact-1",
+      workspaceId: "ws-1",
+    })
+    expect(mocks.transferToHuman).toHaveBeenCalledTimes(explicit ? 1 : 0)
+    expect(mocks.disableBotState).toHaveBeenCalledTimes(explicit ? 0 : 1)
   })
 })

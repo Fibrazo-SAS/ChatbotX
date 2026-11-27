@@ -1,6 +1,4 @@
-import { BOT_DISABLE_DURATION_MS } from "@chatbotx.io/business"
-import { and, db, eq } from "@chatbotx.io/database/client"
-import { conversationModel } from "@chatbotx.io/database/schema"
+import { conversationService } from "@chatbotx.io/business"
 import { emit } from "@chatbotx.io/event-bus"
 import { emitConversationTransferredToHuman } from "@chatbotx.io/events"
 import baseLogger from "@chatbotx.io/logger"
@@ -31,23 +29,12 @@ export class HandoffExecutorService {
     } = request
 
     try {
-      // Atomic update acts as idempotency guard: only proceeds when bot is still enabled.
-      // Using WHERE botEnabled = true eliminates the TOCTOU race between a separate check and update.
-      const updated = await db
-        .update(conversationModel)
-        .set({
-          botEnabled: false,
-          botResumeAt: new Date(Date.now() + BOT_DISABLE_DURATION_MS),
-        })
-        .where(
-          and(
-            eq(conversationModel.id, conversationId),
-            eq(conversationModel.botEnabled, true),
-          ),
-        )
-        .returning({ id: conversationModel.id })
-
-      if (updated.length === 0) {
+      const updated = await conversationService.requestHumanHandoff({
+        workspaceId,
+        conversationId,
+        contactId,
+      })
+      if (!updated) {
         return
       }
 
@@ -59,7 +46,7 @@ export class HandoffExecutorService {
         conversationId,
       )
 
-      emit("analytics:dashboard", {
+      await emit("analytics:dashboard", {
         eventType: "conversation:transferred_to_human",
         workspaceId,
         conversationId,
@@ -78,7 +65,7 @@ export class HandoffExecutorService {
     } catch (error) {
       const normalizedError = normalizeError(error)
       baseLogger.error(
-        { error: normalizedError, conversationId },
+        { err: normalizedError, conversationId },
         "[handoff-executor] Handoff execution failed",
       )
       throw error

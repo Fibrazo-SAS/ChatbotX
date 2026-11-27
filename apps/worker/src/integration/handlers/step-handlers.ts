@@ -1,4 +1,4 @@
-import { conversationService } from "@chatbotx.io/business"
+import { chatSettingsService, conversationService } from "@chatbotx.io/business"
 import {
   and,
   db,
@@ -9,7 +9,11 @@ import {
   type SQL,
   sql,
 } from "@chatbotx.io/database/client"
-import { contactModel, conversationModel } from "@chatbotx.io/database/schema"
+import {
+  contactModel,
+  conversationModel,
+  inboxTeamMemberModel,
+} from "@chatbotx.io/database/schema"
 import {
   type ArchiveConversationStepSchema,
   type AssignConversationStepSchema,
@@ -29,6 +33,7 @@ import {
   allIntegrations,
   resolveIntegrationContextFromContactInbox,
 } from "../../services/integrations"
+import { pickAutoAssignKey } from "./auto-assign-priority"
 import type { ExecuteStepProps } from "./flow"
 import type { ExecuteStepResult } from "./step"
 
@@ -266,13 +271,39 @@ export async function stepAutoAssignConversation({
     }
   }
 
-  let smallestCount = Number.POSITIVE_INFINITY
   let smallestKey = ""
-  for (const aa in allocation) {
-    if (smallestCount > allocation[aa].count) {
-      smallestKey = aa
-      smallestCount = allocation[aa].count
-    }
+  const settings = await chatSettingsService.get({
+    workspaceId: conversation.workspaceId,
+  })
+  if (
+    settings.prioritizeFewerQueues &&
+    Object.keys(allocation).every((key) => key.startsWith("u_"))
+  ) {
+    // "Fewer queues" means fewer inbox-team memberships. Only user candidates
+    // are comparable this way; mixed user/team selections keep legacy order.
+    const memberships = await db
+      .select({
+        userId: inboxTeamMemberModel.userId,
+        queueCount: sql<number>`cast(count(${inboxTeamMemberModel.id}) as int)`,
+      })
+      .from(inboxTeamMemberModel)
+      .where(
+        inArray(
+          inboxTeamMemberModel.userId,
+          requiredUsers.map((user) => user.userId),
+        ),
+      )
+      .groupBy(inboxTeamMemberModel.userId)
+    const queuesByUser = new Map(
+      memberships.map((row) => [row.userId, row.queueCount]),
+    )
+    smallestKey = pickAutoAssignKey(
+      allocation,
+      queuesByUser,
+      settings.prioritizeFewerQueues,
+    )
+  } else {
+    smallestKey = pickAutoAssignKey(allocation, new Map(), false)
   }
 
   await conversationService.updateAssignment({

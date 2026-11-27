@@ -24,6 +24,7 @@
     "./datetime": "./src/datetime.ts",
     "./error-log": "./src/error-log.ts",
     "./id": "./src/id.ts",
+    "./inactivity-marker": "./src/inactivity-marker.ts",
     "./meta-capi": "./src/meta-capi.ts",
     "./temporal-input": "./src/temporal-input/index.ts",
     "./variables": "./src/variables.ts",

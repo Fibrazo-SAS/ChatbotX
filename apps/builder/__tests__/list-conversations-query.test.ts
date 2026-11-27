@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
       filteredTotal: 0,
       total: 0,
     }),
+    listAttentionQueues: vi.fn().mockResolvedValue([]),
     findManyQuery: vi.fn().mockResolvedValue([]),
     findWithFullRelations: vi.fn().mockResolvedValue(null),
     getCurrentUserAndTargetWorkspace: vi.fn().mockResolvedValue(null),
@@ -49,6 +50,9 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock("@chatbotx.io/business", () => ({
+  attentionQueueService: {
+    list: mocks.listAttentionQueues,
+  },
   conversationService: {
     findManyQuery: mocks.findManyQuery,
     findWithFullRelations: mocks.findWithFullRelations,

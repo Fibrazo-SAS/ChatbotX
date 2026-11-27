@@ -32,6 +32,20 @@ const CONTACT_CHUNK_SIZE = 200
 class TagService extends BaseService {
   protected readonly cachePrefix: string = "tags"
 
+  async listOptions({
+    workspaceId,
+    tx = db,
+  }: {
+    workspaceId: string
+    tx?: DatabaseClient
+  }): Promise<{ id: string; name: string }[]> {
+    return await tx.query.tagModel.findMany({
+      where: { workspaceId, deletedAt: { isNull: true } },
+      columns: { id: true, name: true },
+      orderBy: { name: "asc" },
+    })
+  }
+
   async listByContactId(props: {
     tx?: DatabaseClient
     contactId: string

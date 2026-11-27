@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   updateArchived: vi.fn(),
   updateAssignment: vi.fn(),
   disableBotState: vi.fn(),
+  transferToHuman: vi.fn(),
   enableBotState: vi.fn(),
   enqueueAttach: vi.fn(),
   enqueueDetach: vi.fn(),
@@ -101,6 +102,7 @@ vi.mock("@chatbotx.io/business", () => ({
     updateArchived: (...args: unknown[]) => mocks.updateArchived(...args),
     updateAssignment: (...args: unknown[]) => mocks.updateAssignment(...args),
     disableBotState: (...args: unknown[]) => mocks.disableBotState(...args),
+    transferToHuman: (...args: unknown[]) => mocks.transferToHuman(...args),
     enableBotState: (...args: unknown[]) => mocks.enableBotState(...args),
   },
   tagSyncService: {

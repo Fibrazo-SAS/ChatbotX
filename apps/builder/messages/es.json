@@ -1,4 +1,198 @@
 {
+  "conversationTypes": {
+    "title": "Tipos de conversación",
+    "description": "Gestiona los motivos de conversación y sus restricciones de colas.",
+    "deleteTypes": "Eliminar tipos",
+    "import": "Importar tipos",
+    "importUnavailable": "La importación TSV no está disponible: falta acordar las columnas de la plantilla y las reglas de creación, modificación y borrado.",
+    "new": "Nuevo tipo",
+    "search": "Buscar tipos por ID o nombre",
+    "count": "{count} tipos",
+    "displayed": "Mostrando {displayed} de {total} tipos",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "id": "ID del tipo",
+    "idHelp": "Único en este espacio de trabajo. No se puede cambiar después de crearlo.",
+    "queues": "Colas restringidas",
+    "condition": "Condición",
+    "all": "Todas las colas",
+    "specific": "Colas específicas",
+    "noQueues": "Ninguna cola permitida",
+    "missingQueue": "Cola no disponible ({id})",
+    "none": "Ninguna",
+    "segment": "Segmento",
+    "segmentNotEvaluated": "El segmento se guarda, pero todavía no filtra conversaciones ni afecta a su asignación.",
+    "segments": {
+      "residentialCustomers": "Clientes residenciales",
+      "businesses": "Empresas"
+    },
+    "allowedQueues": "Colas permitidas",
+    "queuesHelp": "Añade o quita colas individualmente. Una selección específica vacía no permite ninguna cola; nunca significa todas las colas.",
+    "noQueueOptions": "No hay colas configuradas en este espacio de trabajo.",
+    "empty": "No se encontraron tipos de conversación.",
+    "selectPage": "Seleccionar tipos de esta página",
+    "selectNamed": "Seleccionar {name}",
+    "selectionHelp": "{count} seleccionados. La selección de página solo afecta a las filas visibles; se conserva al buscar y cambiar de página.",
+    "editNamed": "Editar {name}",
+    "deleteNamed": "Eliminar {name}",
+    "createTitle": "Crear tipo",
+    "editTitle": "Editar tipo",
+    "dialogDescription": "Define el nombre visible y las colas de este tipo de conversación.",
+    "deleteTitle": "¿Eliminar tipos de conversación?",
+    "deleteDescription": "¿Eliminar definitivamente {count} tipos seleccionados? Se quitarán sus vínculos con las colas, pero no se borrarán colas ni conversaciones.",
+    "operationError": "No se pudo completar la operación. Inténtalo de nuevo.",
+    "errors": {
+      "invalid": "Introduce un ID y un nombre y revisa la selección de colas.",
+      "duplicate": "Este ID de tipo ya existe en este espacio de trabajo.",
+      "missing": "Un tipo seleccionado ya no existe o pertenece a otro espacio de trabajo. Actualiza y vuelve a intentarlo. No se borró nada.",
+      "queue": "Una cola seleccionada ya no existe o pertenece a otro espacio de trabajo. Actualiza la página y revisa la selección.",
+      "inUse": "Un tipo seleccionado sigue teniendo referencias. Resuélvelas antes de eliminarlo. No se borró nada."
+    }
+  },
+  "inactivityMarkers": {
+    "title": "Marcadores de inactividad en el chat",
+    "description": "Todos los tiempos son editables. Cada país tiene los suyos.",
+    "configure": "Configurar marcador",
+    "country": "País",
+    "chooseCountry": "Elige un país",
+    "searchCountry": "Buscar país…",
+    "noCountries": "No se encontraron países.",
+    "noConfiguration": "Este país no tiene configuración guardada. Introduce los tiempos para configurar un marcador.",
+    "notConfigured": "Sin configurar",
+    "timeline": "Línea de tiempo",
+    "timelineTitle": "Así cambia el color de una conversación sin respuesta",
+    "redMoreThan": "más de",
+    "thresholdPrompts": {
+      "gray": "Se mantiene en gris hasta",
+      "green": "Se marca en verde después de",
+      "yellow": "Se marca en amarillo después de",
+      "red": "Se marca en rojo después de"
+    },
+    "secondsWithoutReply": "segundos sin respuesta",
+    "grayNote": "Valor propuesto, pendiente de aprobación: la configuración actual no incluye el gris.",
+    "statusDescriptions": {
+      "green": "Estado normal; no hay nada que atender con urgencia.",
+      "yellow": "El cliente ya espera demasiado. Atender pronto.",
+      "red": "Prioridad máxima; atender primero."
+    },
+    "previewOnly": "Estos tiempos colorean las conversaciones sin respuesta de este país. El gris sigue siendo una propuesta y no afecta a las tarjetas reales.",
+    "previewLabel": "Vista previa: {color}",
+    "previewConversation": "Conversación de ejemplo",
+    "countryScope": "Los cambios aplican solo al país elegido.",
+    "discard": "Descartar",
+    "save": "Guardar cambios",
+    "saving": "Guardando…",
+    "saved": "Cambios guardados para el país elegido.",
+    "modes": {
+      "none": "Sin marcador de inactividad",
+      "user": "Marcador de inactividad de usuario",
+      "agent": "Marcador de inactividad de agente",
+      "either": "Marcador de inactividad del usuario o agente"
+    },
+    "colors": {
+      "gray": "Gris",
+      "green": "Verde",
+      "yellow": "Amarillo",
+      "red": "Rojo"
+    },
+    "errors": {
+      "inline": "El tiempo del rojo debe ser mayor que el del amarillo ({yellow} s). Ajusta uno de los dos.",
+      "alert": "No se puede guardar: el tiempo del rojo ({red} s) debe ser mayor que el del amarillo ({yellow} s).",
+      "correct": "Corrige el tiempo del rojo para poder guardar.",
+      "seconds": "Introduce segundos enteros entre 0 y 9007199254740991.",
+      "saveFailed": "No se guardaron los cambios. Inténtalo de nuevo."
+    }
+  },
+  "attentionQueues": {
+    "title": "Colas de atención",
+    "description": "Las colas organizan las conversaciones para los agentes.",
+    "import": "Importar colas",
+    "importUnavailable": "La importación de colas no está disponible hasta definir su formato y funcionamiento.",
+    "new": "Nueva cola",
+    "search": "Buscar colas",
+    "count": "{count} colas",
+    "displayed": "Mostrando {displayed} de {total} colas",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "id": "ID de cola",
+    "name": "Nombre de cola",
+    "transfers": "Colas permitidas para transferir",
+    "tag": "Etiqueta automática",
+    "skill": "Nivel de habilidad",
+    "userTimeout": "Tiempo límite de usuario (segundos)",
+    "agentTimeout": "Tiempo límite de agente (segundos)",
+    "slots": "Slots",
+    "session": "Tiempo promedio de sesión (minutos)",
+    "sessionTimeout": "Tiempo límite de sesión (minutos)",
+    "actions": "Acciones",
+    "all": "Todas las colas",
+    "none": "Ninguna otra cola",
+    "specific": "Colas específicas",
+    "noTag": "Sin etiqueta",
+    "defaultValue": "Por defecto",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "editNamed": "Editar cola {name}",
+    "deleteNamed": "Eliminar cola {name}",
+    "empty": "No se encontraron colas.",
+    "deleteTitle": "Eliminar cola",
+    "deleteDescription": "¿Eliminar la cola {name}? Su equipo y sus conversaciones no se eliminarán.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "create": "Crear",
+    "createTitle": "Crear cola",
+    "editTitle": "Editar cola",
+    "dialogDescription": "Configura la cola visible para los agentes.",
+    "useDefaults": "Usar valores por defecto",
+    "runtimeUnavailable": "Estos ajustes todavía no aplican la capacidad, las estimaciones de espera, los tiempos límite, las restricciones de habilidad ni el etiquetado automático.",
+    "slotsHelp": "Cantidad de conversaciones simultáneas por agente.",
+    "sessionHelp": "Se utiliza para estimar la espera del usuario.",
+    "sessionTimeoutHelp": "Se guarda como configuración, pero aún no limita la duración de la sesión.",
+    "userTimeoutHelp": "La siguiente intención se ejecuta después de este tiempo desde el último mensaje del usuario.",
+    "agentTimeoutHelp": "La siguiente intención se ejecuta después de este tiempo desde el último mensaje del agente.",
+    "skillHelp": "Las transferencias se limitan a colas con un nivel de habilidad igual o superior.",
+    "tagHelp": "Esta etiqueta se asigna a las conversaciones que entran en la cola.",
+    "allowedQueues": "Colas permitidas",
+    "allowedHelp": "Selecciona las colas a las que se pueden transferir conversaciones.",
+    "invalid": "Ingresa un ID y un nombre y números enteros no negativos válidos para todos los valores personalizados.",
+    "operationError": "No se pudo completar la operación. Inténtalo de nuevo.",
+    "queueInUse": "Quitá esta cola de todos los tipos de conversación antes de eliminarla.",
+    "generalQueue": "Cola General: {count} conversaciones esperando un agente sin equipo."
+  },
+  "chatSettings": {
+    "title": "Configuración Chat",
+    "waitingTime": {
+      "title": "Cómo se cuenta el tiempo sin atención",
+      "start": "Empieza cuando el cliente escribe y nadie le responde.",
+      "measure": "Se mide en segundos desde la última inactividad del usuario o agente.",
+      "reset": "Se reinicia en 0:00 cuando un agente responde al cliente.",
+      "colors": "Mientras corre, la tarjeta pasa de gris a verde, amarillo y rojo según los tiempos de abajo."
+    },
+    "timeFormat": {
+      "title": "Cómo se muestra el tiempo en la tarjeta",
+      "underHour": "m:ss, menos de una hora.",
+      "overHour": "h:mm:ss, más de una hora.",
+      "dayExample": "7 d 03:12:08",
+      "overDay": "Días, horas, minutos y segundos, más de un día."
+    },
+    "behavior": {
+      "enabled": "Activado",
+      "disabled": "Desactivado",
+      "saveFailed": "No se pudo guardar la opción. Intentá nuevamente.",
+      "prioritizeFewerQueues": {
+        "title": "Priorizar agentes con menos colas",
+        "description": "Opción para priorizar a los asistentes que tienen una baja demanda de servicio."
+      },
+      "assignReplyToAgent": {
+        "title": "Asignación directa al agente que respondió el mensaje",
+        "description": "Asigna automáticamente la conversación a los agentes cuando inician el servicio en una conversación no asignada."
+      },
+      "readOnlyOnReply": {
+        "title": "Marcar conversación como leída solo cuando el agente responde",
+        "description": "Por defecto, la conversación se marca como leída cuando es vista por el agente. Si activás esta opción, se marcará como leída solo cuando el agente responda."
+      }
+    }
+  },
   "inboxPanels": {
     "contactDetails": "Datos del contacto",
     "collapseContact": "Contraer datos del contacto",
@@ -55,7 +249,10 @@
       "ar": "Argentina",
       "unknown": "Desconocido"
     },
-    "results": { "success": "Exitoso", "rejected": "Rechazado" },
+    "results": {
+      "success": "Exitoso",
+      "rejected": "Rechazado"
+    },
     "methods": {
       "google": "Google",
       "email": "Correo",
@@ -3567,6 +3764,9 @@
   },
   "settings": {
     "title": "Ajustes",
+    "sidebarGroup": "Configuración",
+    "sidebarGeneralDescription": "Configurar opciones generales del proyecto.",
+    "sidebarHoursDescription": "Definir cuándo atiende tu equipo.",
     "agents": {
       "description": "AI Agents descripción",
       "title": "Agentes de IA"
@@ -6663,6 +6863,7 @@
     "noWhatsappLines": "No hay líneas de WhatsApp conectadas.",
     "byBot": "Por bot",
     "byQueue": "Por cola de atención",
+    "attentionTimeout": "Tiempo de atención vencido",
     "tickets": "Tickets {count}",
     "ticketStatusUnverified": "Sin verificar",
     "byChannel": "Por canal",

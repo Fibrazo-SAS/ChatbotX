@@ -6,6 +6,8 @@ import { CONVERSATION_ASSIGNED_TO_ANOTHER_AGENT_MESSAGE } from "../src/features/
 const mocks = vi.hoisted(() => ({
   associateMessageAttachments: vi.fn(),
   chatQueueAdd: vi.fn(),
+  chatSettingsGet: vi.fn(),
+  claimUnassignedForAgent: vi.fn(),
   contactInboxFindFirst: vi.fn(),
   copyObject: vi.fn(),
   createMessageRepository: vi.fn(),
@@ -36,8 +38,12 @@ vi.mock("@/lib/safe-action", () => {
 })
 
 vi.mock("@chatbotx.io/business", () => ({
+  chatSettingsService: { get: mocks.chatSettingsGet },
   contactInboxService: { updateTracking: mocks.updateTracking },
-  conversationService: { findOrCreate: mocks.findOrCreateConversation },
+  conversationService: {
+    claimUnassignedForAgent: mocks.claimUnassignedForAgent,
+    findOrCreate: mocks.findOrCreateConversation,
+  },
   renderSavedReplyText: mocks.renderSavedReplyText,
   resolveTenantSettings: mocks.resolveTenantSettings,
   savedReplyService: { findVisible: mocks.savedReplyFindVisible },
@@ -224,6 +230,12 @@ describe("createMessageAction assignment boundary", () => {
       secondText: "caption",
     })
     mocks.renderSavedReplyText.mockReturnValue("formatted saved reply")
+    mocks.chatSettingsGet.mockResolvedValue({
+      assignReplyToAgent: false,
+      prioritizeFewerQueues: false,
+      readOnlyOnReply: false,
+    })
+    mocks.claimUnassignedForAgent.mockResolvedValue(undefined)
   })
 
   test.each([
@@ -486,5 +498,26 @@ describe("createMessageAction assignment boundary", () => {
         ([action]) => action === "sendChannelMessage",
       ),
     ).toHaveLength(2)
+  })
+
+  test("does not claim the conversation for the replying agent by default", async () => {
+    await invokeAction({ text: "hello" })
+    expect(mocks.claimUnassignedForAgent).not.toHaveBeenCalled()
+  })
+
+  test("claims an unassigned conversation when the workspace enables it", async () => {
+    mocks.chatSettingsGet.mockResolvedValue({
+      assignReplyToAgent: true,
+      prioritizeFewerQueues: false,
+      readOnlyOnReply: false,
+    })
+
+    await invokeAction({ text: "hello" })
+
+    expect(mocks.claimUnassignedForAgent).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: "workspace-1",
+      conversationId: "conversation-1",
+      actorUserId: "user-1",
+    })
   })
 })

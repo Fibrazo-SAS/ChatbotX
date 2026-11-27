@@ -1,0 +1,2 @@
+ALTER TABLE "Conversation" ADD COLUMN "humanAttentionQueueTeamId" bigint;--> statement-breakpoint
+ALTER TABLE "Conversation" ADD CONSTRAINT "Conversation_humanAttentionQueueTeamId_InboxTeam_id_fkey" FOREIGN KEY ("humanAttentionQueueTeamId") REFERENCES "InboxTeam"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -21,6 +21,7 @@ import { appointmentRelations } from "./appointment"
 import { appointmentCalendarRelations } from "./appointment-calendar"
 import { appointmentReminderDispatchRelations } from "./appointment-reminder-dispatch"
 import { attachmentRelations } from "./attachment"
+import { attentionQueueRelations } from "./attention-queue"
 import { accountRelations } from "./auth-account"
 import { authAuditLogRelations } from "./auth-audit"
 import { invitationRelations } from "./auth-invitation"
@@ -30,6 +31,7 @@ import { automationThrottleRelations } from "./automation-throttle"
 import { botFieldRelations } from "./bot-field"
 import { broadcastRelations } from "./broadcast"
 import { businessHoursRelations } from "./business-hours"
+import { chatSettingsRelations } from "./chat-settings"
 import { coexistSyncRunRelations } from "./coexist-sync-run"
 import { contactRelations } from "./contact"
 import { contactCustomFieldRelations } from "./contact-custom-field"
@@ -42,6 +44,7 @@ import { contactsToTagsRelations } from "./contact-to-tag"
 import { contactToTagChannelRelations } from "./contact-to-tag-channel"
 import { conversationRelations } from "./conversation"
 import { conversationParticipantRelations } from "./conversation-participant"
+import { conversationTypeRelations } from "./conversation-type"
 import { couponRelations } from "./coupon"
 import { platformCredentialRelations } from "./credential"
 import { customFieldRelations } from "./custom-field"
@@ -68,6 +71,7 @@ import { flowVersionRelations } from "./flow-version"
 import { folderRelations } from "./folder"
 import { igStoryAutomationRelations } from "./ig-story-automation"
 import { importRelations } from "./import"
+import { inactivityMarkerRelations } from "./inactivity-marker"
 import { inboxRelations } from "./inbox"
 import { inboxContactStatsRelations } from "./inbox-contact-stats"
 import { inboxTeamRelations } from "./inbox-team"
@@ -167,6 +171,9 @@ export const relations = {
   ...flowRelations,
   ...aiMCPServerRelations,
   ...attachmentRelations,
+  ...attentionQueueRelations,
+  ...chatSettingsRelations,
+  ...inactivityMarkerRelations,
   ...conversationRelations,
   ...couponRelations,
   ...messageRelations,
@@ -184,6 +191,7 @@ export const relations = {
   ...inboxTeamRelations,
   ...inboxRelations,
   ...conversationParticipantRelations,
+  ...conversationTypeRelations,
   ...folderRelations,
   ...igStoryAutomationRelations,
   ...importRelations,

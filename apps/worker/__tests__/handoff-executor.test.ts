@@ -1,90 +1,83 @@
 // @vitest-environment node
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { beforeEach, describe, expect, test, vi } from "vitest"
 
-const { emitSpy, returningSpy, setSpy } = vi.hoisted(() => {
-  const returningSpy = vi.fn().mockResolvedValue([{ id: "conv-1" }])
-  const whereSpy = vi.fn(() => ({ returning: returningSpy }))
-  const setSpy = vi.fn(() => ({ where: whereSpy }))
-
-  return {
-    emitSpy: vi.fn(),
-    returningSpy,
-    setSpy,
-    whereSpy,
-  }
-})
+const mocks = vi.hoisted(() => ({
+  handoff: vi.fn(),
+  emit: vi.fn(),
+  transferred: vi.fn(),
+}))
 
 vi.mock("@chatbotx.io/business", () => ({
-  BOT_DISABLE_DURATION_MS: 24 * 60 * 60 * 1000,
+  conversationService: { requestHumanHandoff: mocks.handoff },
 }))
-
-vi.mock("@chatbotx.io/database/client", () => ({
-  and: (...args: unknown[]) => ({ __and: args }),
-  db: {
-    update: vi.fn(() => ({ set: setSpy })),
-  },
-  eq: (column: unknown, value: unknown) => ({ __eq: [column, value] }),
-}))
-
-vi.mock("@chatbotx.io/database/schema", () => ({
-  conversationModel: {
-    botEnabled: { __column: "botEnabled" },
-    botResumeAt: { __column: "botResumeAt" },
-    id: { __column: "id" },
-  },
-}))
-
-vi.mock("@chatbotx.io/event-bus", () => ({
-  emit: emitSpy,
-}))
-
+vi.mock("@chatbotx.io/event-bus", () => ({ emit: mocks.emit }))
 vi.mock("@chatbotx.io/events", () => ({
-  emitConversationTransferredToHuman: vi.fn().mockResolvedValue(undefined),
+  emitConversationTransferredToHuman: mocks.transferred,
+}))
+vi.mock("@chatbotx.io/logger", () => ({
+  default: { error: vi.fn() },
 }))
 
-vi.mock("@chatbotx.io/logger", () => ({
-  default: {
-    error: vi.fn(),
-  },
-}))
+const { HandoffExecutorService } = await import(
+  "../src/trigger/services/handoff-executor.service"
+)
+const request = {
+  contactId: "contact-1",
+  conversationId: "conv-1",
+  reason: "needs_human",
+  source: "ai_system_tool" as const,
+  workspaceId: "ws-1",
+}
 
 describe("HandoffExecutorService", () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"))
     vi.clearAllMocks()
-    returningSpy.mockResolvedValue([{ id: "conv-1" }])
+    mocks.handoff.mockResolvedValue(true)
+    mocks.transferred.mockResolvedValue(undefined)
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  test("sets a bot resume expiry when transferring the conversation to human", async () => {
-    const { HandoffExecutorService } = await import(
-      "../src/trigger/services/handoff-executor.service"
-    )
-
-    await new HandoffExecutorService().execute({
-      contactId: "contact-1",
-      conversationId: "conv-1",
-      reason: "needs_human",
-      source: "ai_system_tool",
+  test("uses the scoped business transition and publishes its human handoff", async () => {
+    await new HandoffExecutorService().execute(request)
+    expect(mocks.handoff).toHaveBeenCalledWith({
       workspaceId: "ws-1",
+      conversationId: "conv-1",
+      contactId: "contact-1",
     })
-
-    expect(setSpy).toHaveBeenCalledWith({
-      botEnabled: false,
-      botResumeAt: new Date("2026-01-02T00:00:00.000Z"),
-    })
-    expect(emitSpy).toHaveBeenCalledWith(
+    expect(mocks.transferred).toHaveBeenCalledWith(
+      "ws-1",
+      "contact-1",
+      "conv-1",
+    )
+    expect(mocks.emit).toHaveBeenCalledWith(
       "analytics:dashboard",
       expect.objectContaining({
         conversationId: "conv-1",
         eventType: "conversation:transferred_to_human",
         workspaceId: "ws-1",
       }),
+    )
+  })
+
+  test("does not publish a duplicate or mismatched handoff", async () => {
+    mocks.handoff.mockResolvedValue(false)
+    await new HandoffExecutorService().execute(request)
+    expect(mocks.transferred).not.toHaveBeenCalled()
+    expect(mocks.emit).not.toHaveBeenCalled()
+  })
+
+  test("propagates persistence failures for retry", async () => {
+    mocks.handoff.mockRejectedValue(new Error("database unavailable"))
+    await expect(new HandoffExecutorService().execute(request)).rejects.toThrow(
+      "database unavailable",
+    )
+    expect(mocks.transferred).not.toHaveBeenCalled()
+  })
+
+  test("awaits and reports analytics publication failure instead of leaving a rejected promise unhandled", async () => {
+    mocks.emit.mockRejectedValueOnce(new Error("analytics unavailable"))
+    await expect(new HandoffExecutorService().execute(request)).rejects.toThrow(
+      "analytics unavailable",
     )
   })
 })

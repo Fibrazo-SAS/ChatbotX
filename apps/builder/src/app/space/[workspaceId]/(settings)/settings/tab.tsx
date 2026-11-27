@@ -24,6 +24,10 @@ export function SettingsTab({
         value: "general",
       },
       {
+        label: t("chatSettings.title"),
+        value: "chat",
+      },
+      {
         label: t("channels.title"),
         value: "channels",
       },

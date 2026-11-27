@@ -1,6 +1,7 @@
 "use server"
 
 import {
+  chatSettingsService,
   contactInboxService,
   conversationService,
   renderSavedReplyText,
@@ -448,6 +449,28 @@ export const createMessage = async (props: {
       adminRepliedAt: now,
     })
     .where(eq(conversationModel.id, targetConversation.id))
+
+  if (user) {
+    const settings = await chatSettingsService.get({
+      workspaceId: conversation.workspaceId,
+    })
+    if (settings.assignReplyToAgent) {
+      try {
+        await conversationService.claimUnassignedForAgent({
+          workspaceId: conversation.workspaceId,
+          conversationId: targetConversation.id,
+          actorUserId: user.id,
+        })
+      } catch (err) {
+        // The message is already persisted; the assignment is a best-effort
+        // side effect and must not turn a successful send into an error.
+        logger.warn(
+          { err, conversationId: targetConversation.id },
+          "reply assignment failed",
+        )
+      }
+    }
+  }
 
   await contactInboxService.updateTracking({
     contactInboxId: contactInbox.id,

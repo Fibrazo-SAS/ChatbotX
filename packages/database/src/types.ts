@@ -1,5 +1,8 @@
 import type * as schema from "./schema"
 
+export type InactivityMarkerModel =
+  typeof schema.inactivityMarkerModel.$inferSelect
+
 export type IntegrationWebchatModel =
   typeof schema.integrationWebchatModel.$inferSelect
 export type IntegrationApiModel = typeof schema.integrationApiModel.$inferSelect
@@ -53,7 +56,14 @@ export type ContactModel = typeof schema.contactModel.$inferSelect
 export type ConversationModel = typeof schema.conversationModel.$inferSelect
 export type CouponTopicModel = typeof schema.couponTopicModel.$inferSelect
 export type CouponModel = typeof schema.couponModel.$inferSelect
+export type ConversationTypeModel =
+  typeof schema.conversationTypeModel.$inferSelect
+export type ConversationTypeQueueModel =
+  typeof schema.conversationTypeQueueModel.$inferSelect
 export type InboxModel = typeof schema.inboxModel.$inferSelect
+export type AttentionQueueModel = typeof schema.attentionQueueModel.$inferSelect
+export type AttentionQueueDestinationModel =
+  typeof schema.attentionQueueDestinationModel.$inferSelect
 export type IntegrationSmtpModel =
   typeof schema.integrationSmtpModel.$inferSelect
 export type IntegrationClaudeModel =
@@ -247,3 +257,4 @@ export type MediaLibraryFolderModel =
   typeof schema.mediaLibraryFolderModel.$inferSelect
 export type MediaLibraryFileModel =
   typeof schema.mediaLibraryFileModel.$inferSelect
+export type ChatSettingsModel = typeof schema.chatSettingsModel.$inferSelect
