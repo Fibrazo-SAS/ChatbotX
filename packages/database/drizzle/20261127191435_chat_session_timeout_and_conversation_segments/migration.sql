@@ -1,0 +1,4 @@
+ALTER TABLE "AttentionQueue" ADD COLUMN "sessionTimeoutMinutes" integer;--> statement-breakpoint
+ALTER TABLE "ConversationType" ADD COLUMN "segment" text DEFAULT 'none' NOT NULL;--> statement-breakpoint
+ALTER TABLE "AttentionQueue" ADD CONSTRAINT "AttentionQueue_sessionTimeoutMinutes_check" CHECK (("useDefaults" AND "sessionTimeoutMinutes" IS NULL) OR (NOT "useDefaults" AND ("sessionTimeoutMinutes" IS NULL OR "sessionTimeoutMinutes" >= 0)));--> statement-breakpoint
+ALTER TABLE "ConversationType" ADD CONSTRAINT "ConversationType_segment_check" CHECK ("segment" IN ('none', 'residentialCustomers', 'businesses'));

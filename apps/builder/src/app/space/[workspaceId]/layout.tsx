@@ -1,4 +1,6 @@
 import {
+  chatSettingsService,
+  inactivityMarkerService,
   integrationService,
   isPlatformAdmin,
   isPlatformSuperAdmin,
@@ -22,6 +24,7 @@ import { TokenRefreshErrorDialog } from "@/components/token-refresh-error-dialog
 import { WorkspaceDeletionTabSync } from "@/components/workspace-deletion-tab-sync"
 import { WorkspaceSidebarProvider } from "@/components/workspace-sidebar-provider"
 import { isCloud } from "@/env"
+import { ChatSettingsProvider } from "@/features/chat-settings/provider/chat-settings-context"
 import { CouponTopicStoreProvider } from "@/features/coupons/provider/coupon-topic-store-context"
 import { getTenantSettings } from "@/features/tenant/utils"
 import { hasWorkspacePermission } from "@/lib/auth/permission-routes"
@@ -72,6 +75,8 @@ export default async function WorkspaceLayout({
     { blocked, blockReason, quota, trialEndsAt },
     usage,
     tokenRefreshErrors,
+    chatSettings,
+    markers,
   ] = await Promise.all([
     resolveWorkspaceBlockState(targetWorkspaceMember.workspace.ownerId),
     cloud
@@ -81,6 +86,8 @@ export default async function WorkspaceLayout({
         })
       : null,
     integrationService.findTokenRefreshErrorsByWorkspaceId(workspaceId),
+    chatSettingsService.get({ workspaceId }),
+    inactivityMarkerService.list({ workspaceId }),
   ])
 
   await enforceWorkspaceNotScheduledForDeletionFromRequest(
@@ -139,7 +146,9 @@ export default async function WorkspaceLayout({
             autoInitialize={false}
             workspaceId={workspaceId}
           >
-            {children}
+            <ChatSettingsProvider markers={markers} settings={chatSettings}>
+              {children}
+            </ChatSettingsProvider>
           </CouponTopicStoreProvider>
         </main>
         <SidebarTrigger className="absolute -inset-s-2 top-3 z-10 border md:hidden" />

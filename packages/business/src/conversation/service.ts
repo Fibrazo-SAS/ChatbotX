@@ -5,7 +5,9 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   lte,
+  or,
   resolveRelationsFilter,
   sql,
 } from "@chatbotx.io/database/client"
@@ -66,6 +68,10 @@ import {
   reactivateConversationForAdvisor,
   transitionAdvisorAssignment,
 } from "./advisor-assignment"
+import {
+  buildHumanAttentionWaitingWhere,
+  type HumanAttentionWaitingQuery,
+} from "./human-attention"
 
 export const BOT_DISABLE_DURATION_MS = 24 * 60 * 60 * 1000
 
@@ -375,6 +381,37 @@ class ConversationService extends BaseService {
       ...(props.with ? { with: props.with } : {}),
     })
     return result as unknown as ConversationWithRelations<W>[]
+  }
+
+  async findHumanAttentionWaiting<W extends ConversationWithConfig>(
+    props: HumanAttentionWaitingQuery & {
+      orderBy?: NonNullable<
+        Parameters<typeof db.query.conversationModel.findMany>[0]
+      >["orderBy"]
+      limit?: number
+      with?: W
+      tx?: DatabaseClient
+    },
+  ): Promise<ConversationWithRelations<W>[]> {
+    return await this.findManyQuery({
+      ...props,
+      where: buildHumanAttentionWaitingWhere(props),
+    })
+  }
+
+  async countHumanAttentionWaiting(
+    props: HumanAttentionWaitingQuery & { tx?: DatabaseClient },
+  ): Promise<number> {
+    const { tx = db } = props
+    return await tx.$count(
+      conversationModel,
+      resolveRelationsFilter({
+        client: tx,
+        table: conversationModel,
+        tsName: "conversationModel",
+        where: buildHumanAttentionWaitingWhere(props),
+      }),
+    )
   }
 
   async getFilterSummary(props: {
@@ -688,10 +725,26 @@ class ConversationService extends BaseService {
     const ids = conversations.map((c) => c.id)
     const updated = await tx
       .update(conversationModel)
-      .set({ assignedUserId, assignedInboxTeamId, postponedUntil: null })
-      .where(inArray(conversationModel.id, ids))
+      .set({
+        assignedUserId,
+        assignedInboxTeamId,
+        postponedUntil: null,
+        ...(assignedUserId
+          ? {
+              humanAttentionWaiting: sql`case when ${conversationModel.humanAttentionWaiting} then false else ${conversationModel.humanAttentionWaiting} end`,
+            }
+          : {}),
+      })
+      .where(
+        and(
+          eq(conversationModel.workspaceId, props.workspaceId),
+          inArray(conversationModel.id, ids),
+        ),
+      )
       .returning()
-    await this.publishAssignment(props)
+    if (updated.length > 0) {
+      await this.publishAssignment({ ...props, conversations: updated })
+    }
     return updated
   }
 
@@ -1150,6 +1203,47 @@ class ConversationService extends BaseService {
     })
   }
 
+  /**
+   * Conditional assignment used by the "assign to the replying agent"
+   * workspace setting. Only an unassigned conversation (no agent, no team) is
+   * claimed, so a concurrent takeover or queue assignment wins and the reply
+   * never steals it.
+   */
+  async claimUnassignedForAgent(props: {
+    workspaceId: string
+    conversationId: string
+    actorUserId: string
+  }): Promise<ConversationModel | undefined> {
+    const [updated] = await db
+      .update(conversationModel)
+      .set({ assignedUserId: props.actorUserId, assignedInboxTeamId: null })
+      .where(
+        and(
+          eq(conversationModel.workspaceId, props.workspaceId),
+          eq(conversationModel.id, props.conversationId),
+          isNull(conversationModel.assignedUserId),
+          isNull(conversationModel.assignedInboxTeamId),
+        ),
+      )
+      .returning()
+    if (!updated) {
+      return
+    }
+    try {
+      await this.invalidate({
+        workspaceId: props.workspaceId,
+        ids: [props.conversationId],
+      })
+    } catch (err) {
+      logger.warn(
+        { err, conversationId: props.conversationId },
+        "reply assignment cache invalidation failed",
+      )
+    }
+    await this.publishAdvisorTransition(updated, props.actorUserId, "take")
+    return updated
+  }
+
   async updateReadStatus(props: {
     workspaceId: string
     id: string
@@ -1331,6 +1425,87 @@ class ConversationService extends BaseService {
   }
 
   // ─── Bot state helpers ───────────────────────────────────────────────────
+
+  async requestHumanHandoff(props: {
+    workspaceId: string
+    conversationId: string
+    contactId: string
+  }): Promise<boolean> {
+    const [updated] = await db
+      .update(conversationModel)
+      .set({
+        botEnabled: false,
+        botResumeAt: sql`case when ${conversationModel.botEnabled} then ${new Date(Date.now() + BOT_DISABLE_DURATION_MS)} else ${conversationModel.botResumeAt} end`,
+        humanAttentionWaiting: sql`case when ${conversationModel.assignedUserId} is null then true else ${conversationModel.humanAttentionWaiting} end`,
+      })
+      .where(
+        and(
+          eq(conversationModel.workspaceId, props.workspaceId),
+          eq(conversationModel.id, props.conversationId),
+          eq(conversationModel.contactId, props.contactId),
+          or(
+            eq(conversationModel.botEnabled, true),
+            and(
+              isNull(conversationModel.assignedUserId),
+              sql`${conversationModel.humanAttentionWaiting} is distinct from true`,
+            ),
+          ),
+        ),
+      )
+      .returning({ id: conversationModel.id })
+    if (!updated) {
+      return false
+    }
+    try {
+      await this.invalidate({
+        workspaceId: props.workspaceId,
+        ids: [props.conversationId],
+      })
+    } catch (err) {
+      logger.warn(
+        { err, conversationId: props.conversationId },
+        "human handoff cache invalidation failed",
+      )
+    }
+    await this.broadcastConversationEvent(props.workspaceId, {
+      eventType: RealtimeEventType.conversationUpdated,
+      data: {
+        conversationIds: [props.conversationId],
+        changes: { botEnabled: false },
+      },
+    })
+    return true
+  }
+
+  async transferToHuman(props: {
+    workspaceId: string
+    conversation: { id: string; contactId: string }
+    userId?: string
+    triggerContext: TriggerContext
+  }): Promise<void> {
+    const { workspaceId, conversation } = props
+    const updated = await this.requestHumanHandoff({
+      workspaceId,
+      conversationId: conversation.id,
+      contactId: conversation.contactId,
+    })
+    if (!updated) {
+      return
+    }
+    await emitConversationTransferredToHuman(
+      workspaceId,
+      conversation.contactId,
+      conversation.id,
+      props.userId,
+    )
+    await emit("analytics:dashboard", {
+      eventType: "conversation:transferred_to_human",
+      workspaceId,
+      conversationId: conversation.id,
+      occurredAt: new Date(),
+      metadata: { triggerContext: props.triggerContext },
+    })
+  }
 
   async disableBotState(props: {
     workspaceId: string

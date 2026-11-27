@@ -17,7 +17,39 @@ import type {
 import { withCache } from "@chatbotx.io/redis"
 import { createId } from "@chatbotx.io/utils"
 import { BaseService } from "../../base.service"
-import { notFoundException } from "../../errors"
+import { ChatbotXException, notFoundException } from "../../errors"
+
+const linkedQueueConstraint = "AttentionQueue_inboxTeamId_workspaceId_fkey"
+
+function hasLinkedQueueConstraint(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (typeof current !== "object") {
+      return false
+    }
+    const candidate = current as {
+      code?: string
+      constraint?: string
+      cause?: unknown
+    }
+    if (
+      candidate.code === "23503" &&
+      candidate.constraint === linkedQueueConstraint
+    ) {
+      return true
+    }
+    current = candidate.cause
+  }
+  return false
+}
+
+function linkedQueueError() {
+  return new ChatbotXException(
+    "Remove the linked queue configuration before deleting this team.",
+    "inboxTeamHasQueue",
+    409,
+  )
+}
 
 type InboxTeamWithMembers = InboxTeamModel & {
   inboxTeamMembers: (InboxTeamMemberModel & { user: UserModel })[]
@@ -108,20 +140,38 @@ class InboxTeamService extends BaseService {
 
   async delete(props: { workspaceId: string; ids: string[] }): Promise<void> {
     const { workspaceId, ids } = props
+    if (ids.length === 0) {
+      return
+    }
 
     const teams = await db.query.inboxTeamModel.findMany({
       where: { workspaceId, id: { in: ids } },
       columns: { id: true },
     })
 
-    await db
-      .delete(inboxTeamModel)
-      .where(
-        and(
-          eq(inboxTeamModel.workspaceId, workspaceId),
-          inArray(inboxTeamModel.id, ids),
-        ),
-      )
+    const linkedQueue = await db.query.attentionQueueModel.findFirst({
+      where: { workspaceId, inboxTeamId: { in: ids } },
+      columns: { id: true },
+    })
+    if (linkedQueue) {
+      throw linkedQueueError()
+    }
+    try {
+      await db
+        .delete(inboxTeamModel)
+        .where(
+          and(
+            eq(inboxTeamModel.workspaceId, workspaceId),
+            inArray(inboxTeamModel.id, ids),
+          ),
+        )
+    } catch (error) {
+      // The FK also closes the race with a concurrent queue creation.
+      if (hasLinkedQueueConstraint(error)) {
+        throw linkedQueueError()
+      }
+      throw error
+    }
     await this.invalidate({ workspaceId })
 
     if (teams.length > 0) {

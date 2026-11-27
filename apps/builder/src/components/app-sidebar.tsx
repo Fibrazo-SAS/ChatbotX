@@ -19,6 +19,7 @@ import {
   type LucideIcon,
   MessageCircleMoreIcon,
   RadioIcon,
+  SettingsIcon,
   SlidersHorizontalIcon,
   UsersIcon,
   WebhookIcon,
@@ -48,6 +49,8 @@ type SidebarNavItem = {
   url: string
   icon: LucideIcon
   permission: WorkspacePermissionKey
+  description?: string
+  activePrefix?: string
 }
 
 const SETTINGS_GENERAL_URL_SEGMENT = "/settings/general"
@@ -131,12 +134,6 @@ export function AppSidebar({
         permission: PERMISSION_NAV.sequences,
       },
       {
-        title: t("businessHours.sidebarTitle"),
-        url: `/space/${workspaceId}/business-hours`,
-        icon: ClockIcon,
-        permission: PERMISSION_NAV.flows,
-      },
-      {
         title: t("triggers.title"),
         url: `/space/${workspaceId}/triggers`,
         icon: LightbulbIcon,
@@ -160,29 +157,55 @@ export function AppSidebar({
         icon: BracesIcon,
         permission: PERMISSION_NAV.variables,
       },
-      {
-        title: t("settings.title"),
-        url: `/space/${workspaceId}/settings/general`,
-        icon: SlidersHorizontalIcon,
-        permission: "superAdmin",
-      },
     ] satisfies SidebarNavItem[],
   }
 
-  const navMain = data.navMain
-    .filter((item) =>
-      // Items gated on the `contacts` flag (Contacts, Inbox) use the shared
-      // contacts-access rule, which also admits assigned-only members.
-      item.permission === PERMISSION_NAV.contacts
-        ? hasContactsAccess(permissions)
-        : hasWorkspacePermission(permissions, item.permission),
-    )
-    .map((item) => ({
-      ...item,
-      disabled:
-        scheduledForDeletion &&
-        !item.url.endsWith(SETTINGS_GENERAL_URL_SEGMENT),
-    }))
+  const filterNavigation = (items: SidebarNavItem[]) =>
+    items
+      .filter((item) =>
+        // Items gated on the `contacts` flag (Contacts, Inbox) use the shared
+        // contacts-access rule, which also admits assigned-only members.
+        item.permission === PERMISSION_NAV.contacts
+          ? hasContactsAccess(permissions)
+          : hasWorkspacePermission(permissions, item.permission),
+      )
+      .map((item) => ({
+        ...item,
+        disabled:
+          scheduledForDeletion &&
+          !item.url.endsWith(SETTINGS_GENERAL_URL_SEGMENT),
+      }))
+
+  const configurationItems = filterNavigation([
+    {
+      title: t("settings.title"),
+      description: t("settings.sidebarGeneralDescription"),
+      url: `/space/${workspaceId}/settings/general`,
+      activePrefix: `/space/${workspaceId}/settings`,
+      icon: SlidersHorizontalIcon,
+      permission: "superAdmin",
+    },
+    {
+      title: t("businessHours.sidebarTitle"),
+      description: t("settings.sidebarHoursDescription"),
+      url: `/space/${workspaceId}/business-hours`,
+      icon: ClockIcon,
+      permission: PERMISSION_NAV.flows,
+    },
+  ])
+  const navMain = [
+    ...filterNavigation(data.navMain),
+    ...(configurationItems.length
+      ? [
+          {
+            title: t("settings.sidebarGroup"),
+            url: "",
+            icon: SettingsIcon,
+            items: configurationItems,
+          },
+        ]
+      : []),
+  ]
 
   return (
     <Sidebar collapsible="icon" {...props}>

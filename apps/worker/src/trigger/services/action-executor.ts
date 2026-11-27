@@ -367,9 +367,9 @@ export class ActionExecutor {
         break
 
       case triggerActions.enum.transferConversationToHuman:
-        await conversationService.disableBotState({
+        await conversationService.transferToHuman({
           workspaceId,
-          conversations: [conversation],
+          conversation,
           triggerContext: {
             triggerSource: "worker",
             triggerHandler: "actionExecutor.transferConversationToHuman",

@@ -32,6 +32,7 @@ export const tagModel = pgTable(
       }),
   },
   (table) => [
+    uniqueIndex("Tag_id_workspaceId_key").on(table.id, table.workspaceId),
     uniqueIndex("Tag_workspaceId_name_key")
       .using(
         "btree",

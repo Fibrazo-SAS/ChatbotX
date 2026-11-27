@@ -1,4 +1,198 @@
 {
+  "conversationTypes": {
+    "title": "Conversation types",
+    "description": "Manage conversation reasons and their queue restrictions.",
+    "deleteTypes": "Delete types",
+    "import": "Import types",
+    "importUnavailable": "TSV import is not available: template columns and create/update/delete rules still need to be agreed.",
+    "new": "New type",
+    "search": "Search types by ID or name",
+    "count": "{count} types",
+    "displayed": "Showing {displayed} of {total} types",
+    "previous": "Previous",
+    "next": "Next",
+    "id": "Type ID",
+    "idHelp": "Unique within this workspace. It cannot be changed after creation.",
+    "queues": "Restricted queues",
+    "condition": "Condition",
+    "all": "All queues",
+    "specific": "Specific queues",
+    "noQueues": "No queues allowed",
+    "missingQueue": "Unavailable queue ({id})",
+    "none": "None",
+    "segment": "Segment",
+    "segmentNotEvaluated": "The segment is saved, but it does not filter conversations or affect assignment yet.",
+    "segments": {
+      "residentialCustomers": "Residential customers",
+      "businesses": "Businesses"
+    },
+    "allowedQueues": "Allowed queues",
+    "queuesHelp": "Add or remove queues individually. An empty specific selection allows no queues; it never means all queues.",
+    "noQueueOptions": "No queues have been configured in this workspace.",
+    "empty": "No conversation types found.",
+    "selectPage": "Select types on this page",
+    "selectNamed": "Select {name}",
+    "selectionHelp": "{count} selected. Page selection only affects visible rows; selections remain across search and pagination.",
+    "editNamed": "Edit {name}",
+    "deleteNamed": "Delete {name}",
+    "createTitle": "Create type",
+    "editTitle": "Edit type",
+    "dialogDescription": "Set the display name and queues for this conversation type.",
+    "deleteTitle": "Delete conversation types?",
+    "deleteDescription": "Delete {count} selected types permanently? Their queue links will be removed, but queues and conversations will not be deleted.",
+    "operationError": "The operation could not be completed. Try again.",
+    "errors": {
+      "invalid": "Enter an ID and name and check the queue selection.",
+      "duplicate": "This type ID already exists in this workspace.",
+      "missing": "A selected type no longer exists or is outside this workspace. Refresh and try again. Nothing was deleted.",
+      "queue": "A selected queue no longer exists or is outside this workspace. Refresh the page and check your selection.",
+      "inUse": "A selected type is still referenced. Resolve its dependencies before deleting. Nothing was deleted."
+    }
+  },
+  "inactivityMarkers": {
+    "title": "Chat inactivity markers",
+    "description": "All times are editable. Each country has its own thresholds.",
+    "configure": "Configure marker",
+    "country": "Country",
+    "chooseCountry": "Choose a country",
+    "searchCountry": "Search countries…",
+    "noCountries": "No countries found.",
+    "noConfiguration": "This country has no saved configuration. Enter the times to configure a marker.",
+    "notConfigured": "Not configured",
+    "timeline": "Timeline",
+    "timelineTitle": "How an unanswered conversation changes color",
+    "redMoreThan": "More than",
+    "thresholdPrompts": {
+      "gray": "Stays gray until",
+      "green": "Turns green after",
+      "yellow": "Turns yellow after",
+      "red": "Turns red after"
+    },
+    "secondsWithoutReply": "seconds without a reply",
+    "grayNote": "Proposed value, pending approval: the current configuration does not include gray.",
+    "statusDescriptions": {
+      "green": "Normal state; no urgent action is needed.",
+      "yellow": "The customer has waited too long. Respond soon.",
+      "red": "Highest priority; handle first."
+    },
+    "previewOnly": "These times color unanswered conversations for this country. Gray remains a proposal and does not affect live cards.",
+    "previewLabel": "Preview: {color}",
+    "previewConversation": "Example conversation",
+    "countryScope": "Changes apply only to the selected country.",
+    "discard": "Discard",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Changes saved for the selected country.",
+    "modes": {
+      "none": "No inactivity marker",
+      "user": "User inactivity marker",
+      "agent": "Agent inactivity marker",
+      "either": "User or agent inactivity marker"
+    },
+    "colors": {
+      "gray": "Gray",
+      "green": "Green",
+      "yellow": "Yellow",
+      "red": "Red"
+    },
+    "errors": {
+      "inline": "The red time must be greater than the yellow time ({yellow} s). Adjust one of them.",
+      "alert": "Cannot save: the red time ({red} s) must be greater than the yellow time ({yellow} s).",
+      "correct": "Correct the red time to save.",
+      "seconds": "Enter whole seconds between 0 and 9007199254740991.",
+      "saveFailed": "Changes were not saved. Please try again."
+    }
+  },
+  "attentionQueues": {
+    "title": "Attention queues",
+    "description": "Queues organize conversations for agents.",
+    "import": "Import queues",
+    "importUnavailable": "Queue import is unavailable until its format and behavior are defined.",
+    "new": "New queue",
+    "search": "Search queues",
+    "count": "{count} queues",
+    "displayed": "Showing {displayed} of {total} queues",
+    "previous": "Previous",
+    "next": "Next",
+    "id": "Queue ID",
+    "name": "Queue name",
+    "transfers": "Queues allowed for transfer",
+    "tag": "Automatic tag",
+    "skill": "Skill level",
+    "userTimeout": "User timeout (seconds)",
+    "agentTimeout": "Agent timeout (seconds)",
+    "slots": "Slots",
+    "session": "Average session time (minutes)",
+    "sessionTimeout": "Session time limit (minutes)",
+    "actions": "Actions",
+    "all": "All queues",
+    "none": "No other queues",
+    "specific": "Specific queues",
+    "noTag": "No tag",
+    "defaultValue": "Default",
+    "edit": "Edit",
+    "delete": "Delete",
+    "editNamed": "Edit queue {name}",
+    "deleteNamed": "Delete queue {name}",
+    "empty": "No queues found.",
+    "deleteTitle": "Delete queue",
+    "deleteDescription": "Delete queue {name}? Its team and conversations will not be deleted.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "create": "Create",
+    "createTitle": "Create queue",
+    "editTitle": "Edit queue",
+    "dialogDescription": "Configure the queue visible to agents.",
+    "useDefaults": "Use default values",
+    "runtimeUnavailable": "Capacity, wait estimates, timeouts, skill checks and automatic tagging are not yet enforced by these settings.",
+    "slotsHelp": "Number of simultaneous conversations per agent.",
+    "sessionHelp": "Used to estimate the user's wait time.",
+    "sessionTimeoutHelp": "Saved as a setting, but it does not limit session duration yet.",
+    "userTimeoutHelp": "The next intention runs after this time since the user's last message.",
+    "agentTimeoutHelp": "The next intention runs after this time since the agent's last message.",
+    "skillHelp": "Transfers are limited to queues with an equal or higher skill level.",
+    "tagHelp": "This tag is assigned to conversations entering the queue.",
+    "allowedQueues": "Allowed queues",
+    "allowedHelp": "Select the queues to which conversations can be transferred.",
+    "invalid": "Enter an ID and name and valid non-negative whole numbers for all custom values.",
+    "operationError": "The operation could not be completed. Try again.",
+    "queueInUse": "Remove this queue from every conversation type before deleting it.",
+    "generalQueue": "General queue: {count} conversations waiting for an agent without a team."
+  },
+  "chatSettings": {
+    "title": "Chat Settings",
+    "waitingTime": {
+      "title": "How unattended time is counted",
+      "start": "It starts when a customer writes and no one responds.",
+      "measure": "It is measured in seconds since the last inactivity of the customer or agent.",
+      "reset": "It resets to 0:00 when an agent responds to the customer.",
+      "colors": "While it runs, the card changes from gray to green, yellow and red according to the times below."
+    },
+    "timeFormat": {
+      "title": "How time is displayed on the card",
+      "underHour": "m:ss, less than one hour.",
+      "overHour": "h:mm:ss, more than one hour.",
+      "dayExample": "7 d 03:12:08",
+      "overDay": "Days, hours, minutes and seconds, more than one day."
+    },
+    "behavior": {
+      "enabled": "On",
+      "disabled": "Off",
+      "saveFailed": "The setting could not be saved. Try again.",
+      "prioritizeFewerQueues": {
+        "title": "Prioritize agents with fewer queues",
+        "description": "Prioritize advisors with a low service demand."
+      },
+      "assignReplyToAgent": {
+        "title": "Direct assignment to the agent who replied",
+        "description": "Automatically assign a conversation to the agent when they start serving an unassigned conversation."
+      },
+      "readOnlyOnReply": {
+        "title": "Mark conversation as read only when the agent replies",
+        "description": "By default the conversation is marked read when the agent views it. When enabled, it is marked read only when the agent replies."
+      }
+    }
+  },
   "inboxPanels": {
     "contactDetails": "Contact details",
     "collapseContact": "Collapse contact details",
@@ -50,14 +244,25 @@
       "ipAddress": "IP",
       "device": "Browser / device"
     },
-    "countries": { "co": "Colombia", "ar": "Argentina", "unknown": "Unknown" },
-    "results": { "success": "Success", "rejected": "Rejected" },
+    "countries": {
+      "co": "Colombia",
+      "ar": "Argentina",
+      "unknown": "Unknown"
+    },
+    "results": {
+      "success": "Success",
+      "rejected": "Rejected"
+    },
     "methods": {
       "google": "Google",
       "email": "Email",
       "access_link": "Access link"
     },
-    "channels": { "email": "Email", "phone": "Phone", "whatsapp": "WhatsApp" },
+    "channels": {
+      "email": "Email",
+      "phone": "Phone",
+      "whatsapp": "WhatsApp"
+    },
     "reasons": {
       "invalid_credentials": "Invalid credentials",
       "email_not_verified": "Email not verified",
@@ -3670,6 +3875,9 @@
   },
   "settings": {
     "title": "Settings",
+    "sidebarGroup": "Configuration",
+    "sidebarGeneralDescription": "Configure general project options.",
+    "sidebarHoursDescription": "Define when your team is available.",
     "agents": {
       "description": "AI Agents description",
       "title": "AI Agents"
@@ -6655,6 +6863,7 @@
     "noWhatsappLines": "No WhatsApp lines are connected.",
     "byBot": "By bot",
     "byQueue": "By support queue",
+    "attentionTimeout": "Timeout reached",
     "tickets": "Tickets {count}",
     "ticketStatusUnverified": "Unverified",
     "byChannel": "By channel",

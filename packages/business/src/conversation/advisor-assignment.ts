@@ -227,9 +227,27 @@ export async function transitionAdvisorAssignment(props: TransitionInput) {
       }
     }
 
+    let waitingUpdate: { humanAttentionWaiting?: boolean } = {}
+    if (assignment.assignedUserId) {
+      waitingUpdate = { humanAttentionWaiting: false }
+    } else if (props.kind === "release" || props.kind === "queue") {
+      // Releasing or queuing an unassigned conversation puts it back in the
+      // human-attention queue (General when no team is assigned).
+      waitingUpdate = { humanAttentionWaiting: true }
+    }
+
     const [updated] = await tx
       .update(conversationModel)
-      .set({ ...assignment, postponedUntil: null })
+      .set({
+        ...assignment,
+        postponedUntil: null,
+        ...(props.kind === "take" &&
+        conversation.humanAttentionWaiting === true &&
+        conversation.assignedInboxTeamId
+          ? { humanAttentionQueueTeamId: conversation.assignedInboxTeamId }
+          : {}),
+        ...waitingUpdate,
+      })
       .where(
         and(
           eq(conversationModel.workspaceId, props.workspaceId),

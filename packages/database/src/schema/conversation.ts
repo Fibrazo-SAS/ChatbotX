@@ -24,6 +24,9 @@ export const conversationModel = pgTable(
     ...sharedColumns,
     botEnabled: boolean().default(true).notNull(),
     botResumeAt: timestamp(timestampConfig),
+    // NULL preserves unclassified historical conversations; only an explicit
+    // human handoff sets this to true.
+    humanAttentionWaiting: boolean(),
     archivedAt: timestamp(timestampConfig),
     // When set in the future, the conversation is hidden from the inbox and
     // its summary counts; it returns to the assigned advisor's inbox once the
@@ -45,6 +48,11 @@ export const conversationModel = pgTable(
       onDelete: "set null",
       onUpdate: "cascade",
     }),
+    // Preserve the source queue after an advisor takes a human-attention chat.
+    humanAttentionQueueTeamId: bigintAsString().references(
+      () => inboxTeamModel.id,
+      { onDelete: "set null", onUpdate: "cascade" },
+    ),
     workspaceId: bigintAsString()
       .notNull()
       .references(() => workspaceModel.id, {

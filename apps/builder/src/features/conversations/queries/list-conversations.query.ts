@@ -1,6 +1,7 @@
 "use server"
 
 import {
+  attentionQueueService,
   conversationService,
   sysbrazoClientMultimediaService,
 } from "@chatbotx.io/business"
@@ -25,6 +26,7 @@ import type {
   FindConversationResponse,
   ListConversationsResponse,
 } from "../schema/resource"
+import { resolveAttentionTimeoutSeconds } from "./attention-timeout"
 import {
   buildConversationFilterSummaryWheres,
   buildConversationWhere,
@@ -125,7 +127,7 @@ export const listConversations = async (
     whereOptions,
   )
 
-  const [conversations, summary] = await Promise.all([
+  const [conversations, summary, attentionQueues] = await Promise.all([
     conversationService.findManyQuery({
       where,
       orderBy: (table, { sql: orderSql, desc }) => [
@@ -143,6 +145,7 @@ export const listConversations = async (
       },
     }),
     conversationService.getFilterSummary({ workspaceId, ...summaryWheres }),
+    attentionQueueService.list({ workspaceId }),
   ])
 
   const hasMore = conversations.length > limit
@@ -212,6 +215,13 @@ export const listConversations = async (
           c.sysbrazoClientContext,
           whereOptions.now,
         ),
+        attentionTimeoutSeconds: resolveAttentionTimeoutSeconds({
+          queues: attentionQueues,
+          assignedUserId: c.assignedUserId,
+          assignedInboxTeamId: c.assignedInboxTeamId,
+          humanAttentionQueueTeamId: c.humanAttentionQueueTeamId,
+          lastMessageSenderType: lastMessage?.senderType,
+        }),
         messages: lastMessage ? [lastMessage] : [],
       }
     }),
@@ -265,7 +275,7 @@ export const findConversation = async (
   }
 
   const messageRepository = await createMessageRepository()
-  const [lastMessages, messageCounts, sysbrazoClientContext] =
+  const [lastMessages, messageCounts, sysbrazoClientContext, attentionQueues] =
     await Promise.all([
       messageRepository.findLastByConversation(conversation.id, {
         attachmentCountOnly: true,
@@ -290,7 +300,9 @@ export const findConversation = async (
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
       }),
+      attentionQueueService.list({ workspaceId: input.workspaceId }),
     ])
+  const lastMessage = lastMessages[0]
 
   return {
     data: {
@@ -301,6 +313,13 @@ export const findConversation = async (
       messageCount: messageCounts[conversation.id] ?? 0,
       countryCode: resolveConversationCountryCode(conversation.contact),
       sysbrazoTicketStatus: mapSysbrazoTicketStatus(sysbrazoClientContext),
+      attentionTimeoutSeconds: resolveAttentionTimeoutSeconds({
+        queues: attentionQueues,
+        assignedUserId: conversation.assignedUserId,
+        assignedInboxTeamId: conversation.assignedInboxTeamId,
+        humanAttentionQueueTeamId: conversation.humanAttentionQueueTeamId,
+        lastMessageSenderType: lastMessage?.senderType,
+      }),
       messages: lastMessages.length > 0 ? [lastMessages[0]] : [],
     },
   }

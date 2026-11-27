@@ -101,6 +101,7 @@ export const listConversationsItemResource = conversationResource.and(
         ticketStatusVerified: z.boolean(),
       })
       .nullable(),
+    attentionTimeoutSeconds: z.number().int().nonnegative().nullable(),
   }),
 )
 export type ListConversationItemResource = z.infer<

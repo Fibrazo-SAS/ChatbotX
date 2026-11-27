@@ -1,4 +1,198 @@
 {
+  "conversationTypes": {
+    "title": "Tipos de conversa",
+    "description": "Gerencie os motivos de conversa e suas restrições de filas.",
+    "deleteTypes": "Excluir tipos",
+    "import": "Importar tipos",
+    "importUnavailable": "A importação TSV não está disponível: falta definir as colunas do modelo e as regras de criação, alteração e exclusão.",
+    "new": "Novo tipo",
+    "search": "Buscar tipos por ID ou nome",
+    "count": "{count} tipos",
+    "displayed": "Exibindo {displayed} de {total} tipos",
+    "previous": "Anterior",
+    "next": "Próxima",
+    "id": "ID do tipo",
+    "idHelp": "Único neste espaço de trabalho. Não pode ser alterado após a criação.",
+    "queues": "Filas restritas",
+    "condition": "Condição",
+    "all": "Todas as filas",
+    "specific": "Filas específicas",
+    "noQueues": "Nenhuma fila permitida",
+    "missingQueue": "Fila indisponível ({id})",
+    "none": "Nenhuma",
+    "segment": "Segmento",
+    "segmentNotEvaluated": "O segmento é salvo, mas ainda não filtra conversas nem afeta a atribuição.",
+    "segments": {
+      "residentialCustomers": "Clientes residenciais",
+      "businesses": "Empresas"
+    },
+    "allowedQueues": "Filas permitidas",
+    "queuesHelp": "Adicione ou remova filas individualmente. Uma seleção específica vazia não permite nenhuma fila; nunca significa todas as filas.",
+    "noQueueOptions": "Não há filas configuradas neste espaço de trabalho.",
+    "empty": "Nenhum tipo de conversa encontrado.",
+    "selectPage": "Selecionar tipos desta página",
+    "selectNamed": "Selecionar {name}",
+    "selectionHelp": "{count} selecionados. A seleção de página afeta apenas as linhas visíveis; as seleções são mantidas ao buscar e mudar de página.",
+    "editNamed": "Editar {name}",
+    "deleteNamed": "Excluir {name}",
+    "createTitle": "Criar tipo",
+    "editTitle": "Editar tipo",
+    "dialogDescription": "Defina o nome de exibição e as filas deste tipo de conversa.",
+    "deleteTitle": "Excluir tipos de conversa?",
+    "deleteDescription": "Excluir permanentemente {count} tipos selecionados? Os vínculos com as filas serão removidos, mas filas e conversas não serão excluídas.",
+    "operationError": "Não foi possível concluir a operação. Tente novamente.",
+    "errors": {
+      "invalid": "Informe um ID e um nome e confira a seleção de filas.",
+      "duplicate": "Este ID de tipo já existe neste espaço de trabalho.",
+      "missing": "Um tipo selecionado não existe mais ou pertence a outro espaço de trabalho. Atualize e tente novamente. Nada foi excluído.",
+      "queue": "Uma fila selecionada não existe mais ou pertence a outro espaço de trabalho. Atualize a página e confira a seleção.",
+      "inUse": "Um tipo selecionado ainda possui referências. Resolva-as antes de excluí-lo. Nada foi excluído."
+    }
+  },
+  "inactivityMarkers": {
+    "title": "Marcadores de inatividade no chat",
+    "description": "Todos os tempos são editáveis. Cada país tem seus próprios limites.",
+    "configure": "Configurar marcador",
+    "country": "País",
+    "chooseCountry": "Escolha um país",
+    "searchCountry": "Buscar país…",
+    "noCountries": "Nenhum país encontrado.",
+    "noConfiguration": "Este país não tem configuração salva. Informe os tempos para configurar um marcador.",
+    "notConfigured": "Não configurado",
+    "timeline": "Linha do tempo",
+    "timelineTitle": "Como uma conversa sem resposta muda de cor",
+    "redMoreThan": "Mais de",
+    "thresholdPrompts": {
+      "gray": "Permanece cinza até",
+      "green": "Fica verde após",
+      "yellow": "Fica amarelo após",
+      "red": "Fica vermelho após"
+    },
+    "secondsWithoutReply": "segundos sem resposta",
+    "grayNote": "Valor proposto, aguardando aprovação: a configuração atual não inclui o cinza.",
+    "statusDescriptions": {
+      "green": "Estado normal; nada precisa de atenção urgente.",
+      "yellow": "O cliente está esperando há muito tempo. Responda em breve.",
+      "red": "Prioridade máxima; atenda primeiro."
+    },
+    "previewOnly": "Estes tempos colorem as conversas sem resposta deste país. O cinza continua sendo uma proposta e não afeta os cartões reais.",
+    "previewLabel": "Prévia: {color}",
+    "previewConversation": "Conversa de exemplo",
+    "countryScope": "As alterações se aplicam apenas ao país escolhido.",
+    "discard": "Descartar",
+    "save": "Salvar alterações",
+    "saving": "Salvando…",
+    "saved": "Alterações salvas para o país escolhido.",
+    "modes": {
+      "none": "Sem marcador de inatividade",
+      "user": "Marcador de inatividade do usuário",
+      "agent": "Marcador de inatividade do agente",
+      "either": "Marcador de inatividade do usuário ou agente"
+    },
+    "colors": {
+      "gray": "Cinza",
+      "green": "Verde",
+      "yellow": "Amarelo",
+      "red": "Vermelho"
+    },
+    "errors": {
+      "inline": "O tempo do vermelho deve ser maior que o do amarelo ({yellow} s). Ajuste um dos dois.",
+      "alert": "Não é possível salvar: o tempo do vermelho ({red} s) deve ser maior que o do amarelo ({yellow} s).",
+      "correct": "Corrija o tempo do vermelho para poder salvar.",
+      "seconds": "Informe segundos inteiros entre 0 e 9007199254740991.",
+      "saveFailed": "As alterações não foram salvas. Tente novamente."
+    }
+  },
+  "attentionQueues": {
+    "title": "Filas de atendimento",
+    "description": "As filas organizam as conversas para os agentes.",
+    "import": "Importar filas",
+    "importUnavailable": "A importação de filas ficará indisponível até que seu formato e funcionamento sejam definidos.",
+    "new": "Nova fila",
+    "search": "Buscar filas",
+    "count": "{count} filas",
+    "displayed": "Exibindo {displayed} de {total} filas",
+    "previous": "Anterior",
+    "next": "Próxima",
+    "id": "ID da fila",
+    "name": "Nome da fila",
+    "transfers": "Filas permitidas para transferência",
+    "tag": "Etiqueta automática",
+    "skill": "Nível de habilidade",
+    "userTimeout": "Tempo limite do usuário (segundos)",
+    "agentTimeout": "Tempo limite do agente (segundos)",
+    "slots": "Vagas",
+    "session": "Tempo médio de sessão (minutos)",
+    "sessionTimeout": "Tempo limite da sessão (minutos)",
+    "actions": "Ações",
+    "all": "Todas as filas",
+    "none": "Nenhuma outra fila",
+    "specific": "Filas específicas",
+    "noTag": "Sem etiqueta",
+    "defaultValue": "Padrão",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "editNamed": "Editar fila {name}",
+    "deleteNamed": "Excluir fila {name}",
+    "empty": "Nenhuma fila encontrada.",
+    "deleteTitle": "Excluir fila",
+    "deleteDescription": "Excluir a fila {name}? Sua equipe e suas conversas não serão excluídas.",
+    "cancel": "Cancelar",
+    "save": "Salvar",
+    "create": "Criar",
+    "createTitle": "Criar fila",
+    "editTitle": "Editar fila",
+    "dialogDescription": "Configure a fila visível para os agentes.",
+    "useDefaults": "Usar valores padrão",
+    "runtimeUnavailable": "Estas configurações ainda não aplicam capacidade, estimativas de espera, tempos limite, restrições de habilidade ou etiquetagem automática.",
+    "slotsHelp": "Número de conversas simultâneas por agente.",
+    "sessionHelp": "Usado para estimar a espera do usuário.",
+    "sessionTimeoutHelp": "Salvo como configuração, mas ainda não limita a duração da sessão.",
+    "userTimeoutHelp": "A próxima intenção é executada após este tempo desde a última mensagem do usuário.",
+    "agentTimeoutHelp": "A próxima intenção é executada após este tempo desde a última mensagem do agente.",
+    "skillHelp": "As transferências são limitadas a filas com nível de habilidade igual ou superior.",
+    "tagHelp": "Esta etiqueta é atribuída às conversas que entram na fila.",
+    "allowedQueues": "Filas permitidas",
+    "allowedHelp": "Selecione as filas para as quais as conversas podem ser transferidas.",
+    "invalid": "Informe um ID, um nome e números inteiros não negativos válidos para todos os valores personalizados.",
+    "operationError": "Não foi possível concluir a operação. Tente novamente.",
+    "queueInUse": "Remova esta fila de todos os tipos de conversa antes de excluí-la.",
+    "generalQueue": "Fila Geral: {count} conversas à espera de um agente sem equipa."
+  },
+  "chatSettings": {
+    "title": "Configurações do Chat",
+    "waitingTime": {
+      "title": "Como o tempo sem atendimento é contado",
+      "start": "Começa quando o cliente escreve e ninguém responde.",
+      "measure": "É medido em segundos desde a última inatividade do usuário ou agente.",
+      "reset": "Reinicia em 0:00 quando um agente responde ao cliente.",
+      "colors": "Enquanto o tempo passa, o cartão muda de cinza para verde, amarelo e vermelho conforme os tempos abaixo."
+    },
+    "timeFormat": {
+      "title": "Como o tempo é exibido no cartão",
+      "underHour": "m:ss, menos de uma hora.",
+      "overHour": "h:mm:ss, mais de uma hora.",
+      "dayExample": "7 d 03:12:08",
+      "overDay": "Dias, horas, minutos e segundos, mais de um dia."
+    },
+    "behavior": {
+      "enabled": "Ativado",
+      "disabled": "Desativado",
+      "saveFailed": "Não foi possível salvar a opção. Tente novamente.",
+      "prioritizeFewerQueues": {
+        "title": "Priorizar agentes com menos filas",
+        "description": "Prioriza atendentes com baixa demanda de serviço."
+      },
+      "assignReplyToAgent": {
+        "title": "Atribuição direta ao agente que respondeu à mensagem",
+        "description": "Atribui automaticamente a conversa ao agente quando ele inicia o atendimento em uma conversa não atribuída."
+      },
+      "readOnlyOnReply": {
+        "title": "Marcar conversa como lida apenas quando o agente responder",
+        "description": "Por padrão, a conversa é marcada como lida quando o agente a visualiza. Se ativado, ela será marcada como lida apenas quando o agente responder."
+      }
+    }
+  },
   "inboxPanels": {
     "contactDetails": "Dados do contato",
     "collapseContact": "Recolher dados do contato",
@@ -55,7 +249,10 @@
       "ar": "Argentina",
       "unknown": "Desconhecido"
     },
-    "results": { "success": "Sucesso", "rejected": "Rejeitado" },
+    "results": {
+      "success": "Sucesso",
+      "rejected": "Rejeitado"
+    },
     "methods": {
       "google": "Google",
       "email": "E-mail",
@@ -3546,6 +3743,9 @@
   },
   "settings": {
     "title": "Configurações",
+    "sidebarGroup": "Configuração",
+    "sidebarGeneralDescription": "Configure as opções gerais do projeto.",
+    "sidebarHoursDescription": "Defina quando sua equipe atende.",
     "agents": {
       "description": "Descrição dos agentes de IA",
       "title": "Agentes de IA"
@@ -6663,6 +6863,7 @@
     "noWhatsappLines": "No hay líneas de WhatsApp conectadas.",
     "byBot": "Por bot",
     "byQueue": "Por fila de atendimento",
+    "attentionTimeout": "Tempo de atendimento excedido",
     "tickets": "Tickets {count}",
     "ticketStatusUnverified": "Não verificado",
     "byChannel": "Por canal",

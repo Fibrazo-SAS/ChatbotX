@@ -26,18 +26,21 @@ import {
 } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
-import { type MouseEvent, useEffect, useMemo } from "react"
+import { type MouseEvent, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { useChatSettings } from "@/features/chat-settings/provider/chat-settings-context"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { sysbrazoTicketsHref } from "../contacts/sysbrazo-panel/ticket-anchors"
 import { useAvatarUrl } from "../contacts/utils"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
 import { useContactAssigneeOptions } from "../users/provider/user-hook"
 import { readConversationAction } from "./actions/read-conversation.action"
+import { isAttentionTimeoutReached } from "./queries/attention-timeout"
 import { resolveLastMessagePreview } from "./queries/resolve-last-message-preview"
 import type { ListConversationItemResource } from "./schema/resource"
 import { adBadgeLabelKey, selectAdBadge } from "./utils/ad-badge"
 import { resolveDateFnsLocale } from "./utils/date-fns-locale"
+import { resolveWaitingMarker } from "./utils/waiting-marker"
 
 type ConversationItemProps = {
   conversation: ListConversationItemResource
@@ -67,6 +70,11 @@ const UNASSIGNED_PILL_CLASS =
 
 const NO_DATA = ""
 const NAME_WHITESPACE = /\s+/
+const WAITING_MARKER_CLASS: Record<string, string> = {
+  green: "border-s-4 border-s-emerald-400",
+  yellow: "border-s-4 border-s-amber-400",
+  red: "border-s-4 border-s-red-400",
+}
 
 const rowStateClass = ({
   hasMassiveIncident,
@@ -181,10 +189,26 @@ export default function ConversationItem({
   const inboxT = useTranslations("conversationInbox")
   const postponeT = useTranslations("postponeChat")
   const locale = useLocale()
+  const chatSettings = useChatSettings()
   const assigneeOptions = useContactAssigneeOptions({ autoGroup: false })
   const { activeConversationId, readConversation, focusConversationTickets } =
     useChatStore((state) => state)
   const isActive = conversation.id === activeConversationId
+  const markerConfigured = Boolean(
+    conversation.countryCode && chatSettings.markers.length > 0,
+  )
+  const timeoutConfigured = Boolean(
+    conversation.attentionTimeoutSeconds &&
+      conversation.attentionTimeoutSeconds > 0,
+  )
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (!(markerConfigured || timeoutConfigured)) {
+      return
+    }
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [markerConfigured, timeoutConfigured])
   const avatarUrl = useAvatarUrl(conversation.contact)
   const lastMessage = conversation.messages?.[0]
   const previewText = resolveLastMessagePreview(lastMessage, t)
@@ -193,6 +217,19 @@ export default function ConversationItem({
       (!conversation.agentLastReadAt ||
         isAfter(conversation.lastActivityAt, conversation.agentLastReadAt)),
   )
+  const waitingMarker = resolveWaitingMarker({
+    settings: chatSettings.markers,
+    countryCode: conversation.countryCode,
+    lastMessageAt: lastMessage?.createdAt ?? null,
+    lastMessageFromContact: lastMessage?.senderType === "contact",
+    assignedUserId: conversation.assignedUserId,
+    nowMs,
+  })
+  const attentionTimedOut = isAttentionTimeoutReached({
+    timeoutSeconds: conversation.attentionTimeoutSeconds,
+    lastMessageAt: lastMessage?.createdAt,
+    nowMs,
+  })
   const postponedUntil = conversation.postponedUntil
     ? new Date(conversation.postponedUntil)
     : null
@@ -298,10 +335,10 @@ export default function ConversationItem({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: execute is not a dependency
   useEffect(() => {
-    if (isActive) {
+    if (isActive && !chatSettings.readOnlyOnReply) {
       execute()
     }
-  }, [isActive])
+  }, [isActive, chatSettings.readOnlyOnReply])
 
   return (
     <div className="group relative w-full">
@@ -317,6 +354,7 @@ export default function ConversationItem({
       <div
         className={cn(
           "relative flex w-full flex-col items-stretch overflow-hidden rounded-xl border p-0 text-start",
+          waitingMarker && WAITING_MARKER_CLASS[waitingMarker],
           rowStateClass({ hasMassiveIncident, hasOpenTicket, isActive }),
         )}
       >
@@ -456,6 +494,15 @@ export default function ConversationItem({
                       time: format(postponedUntil, "HH:mm"),
                     })}
                   </span>
+                )}
+                {attentionTimedOut && (
+                  <Badge
+                    className="h-[19px] shrink-0 rounded-[10px] border-red-200 bg-red-50 px-1.5 py-0 font-medium text-[11px] text-red-700 leading-4 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+                    variant="outline"
+                  >
+                    <AlertTriangleIcon aria-hidden="true" className="size-3" />
+                    {inboxT("attentionTimeout")}
+                  </Badge>
                 )}
                 <AssignmentPill assignedUserName={assigneeName} />
                 {!assigneeId && (
