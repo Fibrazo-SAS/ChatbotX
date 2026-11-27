@@ -264,6 +264,7 @@ describe("release and queue transitions", () => {
       assignedUserId: null,
       assignedInboxTeamId: null,
       postponedUntil: null,
+      humanAttentionWaiting: true,
     })
   })
 
@@ -287,6 +288,7 @@ describe("release and queue transitions", () => {
       assignedUserId: null,
       assignedInboxTeamId: "team",
       postponedUntil: null,
+      humanAttentionWaiting: true,
     })
   })
 
