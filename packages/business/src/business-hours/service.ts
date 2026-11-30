@@ -22,6 +22,7 @@ import { BaseService } from "../base.service"
 import { ChatbotXException } from "../errors"
 import { logger } from "../logger"
 import { workspaceService } from "../workspace/service"
+import { getNationalPublicHolidayDates } from "./national-holidays"
 
 export type CreateBusinessHoursInput = {
   workspaceId: string
@@ -124,7 +125,7 @@ class BusinessHoursService extends BaseService {
       name,
       active = true,
       intervals = [],
-      holidays = [],
+      holidays,
       tx = db,
     } = props
     const trimmedName = name.trim()
@@ -132,6 +133,17 @@ class BusinessHoursService extends BaseService {
       throw new ChatbotXException("Name is required", "nameRequired", 400)
     }
     await this.assertNameAvailable({ workspaceId, name: trimmedName, tx })
+    let initialHolidays = holidays
+    if (initialHolidays === undefined) {
+      const workspace = await tx.query.workspaceModel.findFirst({
+        where: { id: workspaceId },
+        columns: { targetCountry: true, timezone: true },
+      })
+      initialHolidays = getNationalPublicHolidayDates({
+        country: workspace?.targetCountry,
+        timezone: workspace?.timezone ?? "UTC",
+      })
+    }
     try {
       const [row] = await tx
         .insert(businessHoursModel)
@@ -140,7 +152,7 @@ class BusinessHoursService extends BaseService {
           name: trimmedName,
           active,
           intervals: businessHoursIntervalsSchema.parse(intervals),
-          holidays: businessHoursHolidaysSchema.parse(holidays),
+          holidays: businessHoursHolidaysSchema.parse(initialHolidays),
         })
         .returning()
       await this.invalidateCacheTags([`business-hours:${workspaceId}`])

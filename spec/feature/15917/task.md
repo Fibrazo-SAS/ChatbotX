@@ -11,3 +11,5 @@ Reference: `spec.md`, `plan.md` and `docs/context/feature/chat-configuration.md`
 - [x] **Owner: parent** — Record implementation results and unresolved issues in `docs/context/feature/chat-configuration.md`.
 - [x] **Owner: database-schema** — Add independent persistence for queue session time limit and conversation-type segment selection; leave session enforcement and segment evaluation out of runtime scope. Generate and review migration; do not apply it.
 - [x] **Owner: feature-integration** — Align queue, type and inactivity-marker sections with the supplied references while retaining workspace data, translations, disabled imports and existing behavior.
+- [x] **Owner: parent** — Add national public holidays for the workspace country and local year when creating a business-hours schedule; preserve manual editing and leave existing schedules unchanged.
+- [x] **Owner: parent** — Add focused tests for national holiday dates, workspace-timezone year selection, unsupported-country fallback and preservation of explicit holiday dates.

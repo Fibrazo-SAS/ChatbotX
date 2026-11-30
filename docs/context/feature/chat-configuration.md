@@ -14,15 +14,18 @@
   - Mark as read only on reply: viewing a conversation no longer advances `agentLastReadAt`; sending a reply does.
 - Queue timeouts: 120 s by default after the last customer message and 300 s by default after the last advisor message. Explicit queue values override these defaults, and zero disables the warning for that direction. At the threshold, the conversation row shows a persistent “timeout reached” warning for its current message cycle. It appears in the assigned advisor's inbox or, while unassigned, in the source queue's inbox; the next message resets the cycle. Bot, system and API messages do not start an advisor timeout cycle. This does not run an intention or create a separate push notification.
 - Inactivity markers per workspace + country: four modes, editable green/yellow/red thresholds (gray stored and previewed), strict server validation `red > yellow`, discard/save, per-country drafts and timeline previews. Ranges display gray from `0:00` to gray threshold minus one, green from gray threshold to yellow minus one, yellow from yellow to red minus one and red inclusively from its threshold. Unanswered customer messages color live conversation cards per the configured country and thresholds; gray is never a live color.
+- Business-hours schedules created with a configured workspace country are prefilled with that country's national public holidays for the current local year, determined using the workspace timezone. The existing manual holiday editor remains available. Unknown/unsupported countries produce no prefilled dates; existing schedules are not backfilled and do not receive automatic yearly updates. Regional holidays and file import are out of scope.
 
 ## Verification
 
 - `pnpm lint`: passes (five size warnings for generated drizzle snapshots).
 - Type checks: database, business, worker and builder pass (with increased Node heap for the large packages).
-- Full suites: database 555 passed; business 1816 passed; builder 2920 passed (435 test files).
+- Full suites: database 555 passed; business 1828 passed; builder 2920 passed (435 test files).
 - `drizzle-kit check`: passes.
 - i18n check: no missing or invalid translations.
 - Focused component/action tests cover queue dialogs and actions, marker validation/drafts/actions, workspace switches, sidebar grouping, human-attention helpers, reply assignment, and the pure auto-assign priority picker.
+- Business-hours holiday tests cover Argentina and Colombia national dates, workspace-local year selection at New Year, unsupported/unknown countries, and preserving manually supplied dates. `date-holidays` data attribution is recorded in `THIRD_PARTY_NOTICES.md`.
+- Full business-package coverage remains below the repository's 80% global threshold (62.32% lines); focused coverage for the new national-holiday helper is 90.9% statements/lines and 100% branches/functions.
 - Follow-up UI alignment and persistence: the queue table/dialog expose the separate optional session time limit; conversation types save/display segment keys; inactivity markers now use a timeline and compact per-color preview rows. Focused tests cover queue persistence/validation and segment persistence/validation.
 - Focused coverage for `attention-timeout.ts`, `draft.ts` and `waiting-marker.ts`: 96.29% statements, 92.53% branches and 100% functions. The full builder coverage run still fails the repository's 80% global threshold (27.62% lines, 19.72% functions, 27.77% branches, 27.54% statements across the existing app source).
 - Browser-based visual and keyboard review remains pending (Figma inspection was unavailable).
