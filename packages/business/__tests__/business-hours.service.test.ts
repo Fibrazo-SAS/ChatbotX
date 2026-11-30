@@ -1,5 +1,6 @@
 import type { DatabaseClient } from "@chatbotx.io/database/client"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { getNationalPublicHolidayDates } from "../src/business-hours/national-holidays"
 
 const mocks = vi.hoisted(() => ({
   isActiveNow: vi.fn(() => true),
@@ -209,7 +210,10 @@ describe("isWithinBusinessHours", () => {
 })
 
 describe("create", () => {
-  const mockInsertTx = (existing: { id: string; name: string }[] = []) => {
+  const mockInsertTx = (
+    existing: { id: string; name: string }[] = [],
+    workspace: unknown = null,
+  ) => {
     const returning = vi.fn(async () => [
       { id: "sched-1", workspaceId: "ws-1" },
     ])
@@ -219,6 +223,7 @@ describe("create", () => {
         insert: vi.fn(() => ({ values })),
         query: {
           businessHoursModel: { findMany: vi.fn(async () => existing) },
+          workspaceModel: { findFirst: vi.fn(async () => workspace) },
         },
       } as unknown as DatabaseClient,
       values,
@@ -239,6 +244,45 @@ describe("create", () => {
       intervals: [],
       holidays: [],
     })
+  })
+
+  test("prefills national holidays for the workspace country and timezone", async () => {
+    const workspace = {
+      targetCountry: "CO",
+      timezone: "America/Bogota",
+    }
+    const { tx, values } = mockInsertTx([], workspace)
+    await businessHoursService.create({
+      workspaceId: "ws-1",
+      name: "Colombia",
+      tx,
+    })
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        holidays: getNationalPublicHolidayDates({
+          country: workspace.targetCountry,
+          timezone: workspace.timezone,
+        }),
+      }),
+    )
+  })
+
+  test("preserves an explicitly provided holiday list", async () => {
+    const { tx, values } = mockInsertTx([], {
+      targetCountry: "CO",
+      timezone: "America/Bogota",
+    })
+    await businessHoursService.create({
+      workspaceId: "ws-1",
+      name: "Manual",
+      holidays: ["2026-12-31"],
+      tx,
+    })
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ holidays: ["2026-12-31"] }),
+    )
   })
 
   test("rejects duplicate names case-insensitively", async () => {

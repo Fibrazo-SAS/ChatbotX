@@ -60,3 +60,18 @@ Argentina's displayed marker ranges now match the agreed boundaries. Gray remain
 - Run `pnpm --filter builder test` for the full builder suite.
 - Run the focused timeout/marker coverage command with `--coverage.include` restricted to `attention-timeout.ts`, `draft.ts` and `waiting-marker.ts`.
 - Run `pnpm --filter @chatbotx.io/database exec drizzle-kit check` to validate the migration chain. Do not apply migrations without environment-specific authorization.
+
+## Follow-up iteration: national holidays
+
+Added the client-requested national holiday prefill as an additional requirement on Redmine #15917. Creating a schedule now stores the country's national public holidays for the current year according to the workspace timezone. The existing editor remains the way to remove suggested dates or add custom dates. Unknown/unsupported countries keep the manual workflow; existing schedules are not backfilled and are not refreshed annually. Regional holidays and file imports remain out of scope.
+
+The implementation uses `date-holidays@3.39.2`, which supports the repository's Node 24 baseline. Its holiday data attribution (CC BY-SA 4.0) is documented in `THIRD_PARTY_NOTICES.md`. No schema change or migration was required.
+
+### Follow-up verification
+
+- `pnpm lint`: passed with the five existing generated Drizzle snapshot size warnings.
+- `NODE_OPTIONS=--max-old-space-size=8192 pnpm --filter @chatbotx.io/business check-types`: passed. The default 2 GB heap attempt ran out of memory.
+- `pnpm --filter @chatbotx.io/business test`: 161 files and 1828 tests passed.
+- Focused coverage for `national-holidays.ts`: 90.9% statements/lines, 100% branches/functions.
+- Full business-package coverage: 62.32% lines, 57.19% functions, 62.16% statements and 58.63% branches, below the repository's 80% global threshold due to the package-wide baseline. No coverage threshold was skipped.
+- No database migration was generated or applied.

@@ -4,7 +4,7 @@
 
 - Specification: approved by the user.
 - Plan: approved by the user for implementation with the queue/team approach described below.
-- Approval covers local implementation and verification. It does not authorize applying migrations to persistent databases, production access or Git operations.
+- Approval covers local implementation and verification. The follow-up branch was explicitly authorized by the user. It does not authorize applying migrations to persistent databases, production access, committing, pushing or opening a PR.
 - Open decisions must be resolved before implementing the affected behavior. Approval does not select an answer to the unresolved questions.
 
 ## Findings
@@ -36,6 +36,15 @@ Federico identified a case not explicitly covered by the ticket: some conversati
 The exact storage and integration with current inbox filters remain part of the plan design. This clarification does not by itself approve changing existing data, permissions or visibility.
 
 ## Approach
+
+### Addendum: national holidays for new business-hours schedules
+
+- Use the existing workspace `targetCountry` and `timezone`; do not introduce a region field or alter the workspace settings model.
+- Generate the national public-holiday dates for the current calendar year in the workspace timezone when creating a new schedule. Store them in the schedule's existing `holidays` JSON field, so the existing evaluator and editor continue to work.
+- Preserve an explicitly supplied holiday list, and return an empty list when the workspace country is unknown, unsupported, or has no national public holidays. Country-data lookup failures must not block schedule creation.
+- Retain existing manual add/remove controls. Existing schedules are not backfilled and do not receive automatic yearly updates.
+- Use `date-holidays@3.39.2`: its Node engine supports the repository's Node 24 baseline, and its country dataset covers Argentina and Colombia. Record the package's CC BY-SA 4.0 data attribution in `THIRD_PARTY_NOTICES.md`; package code is ISC. No database migration is needed.
+- Verify the generated dates for Argentina and Colombia, timezone year-boundary behavior, unsupported-country fallback, manual date preservation, and the existing business-hours runtime check.
 
 ### 1. Resolve product contracts and ownership
 
@@ -89,6 +98,8 @@ The final file list depends on the model and product decisions; these are affect
 | `apps/builder/src/components/app-sidebar.tsx`, `nav-main.tsx` | Grouped navigation, child permissions, active and collapsed states. |
 | `apps/builder/src/app/space/[workspaceId]/(settings)/settings/` | Register the page in the existing settings layout and route. |
 | `apps/builder/src/features/` | Chat-configuration UI, actions, queries, schemas and translations integration. |
+| `packages/business/src/business-hours/` | Generate national public-holiday dates from workspace country and timezone during schedule creation. |
+| `packages/business/package.json`, `pnpm-lock.yaml`, `THIRD_PARTY_NOTICES.md` | Add `date-holidays@3.39.2` and its CC BY-SA 4.0 data attribution. |
 | `apps/builder/messages/` | Add or reuse localized copy across supported locales. |
 | `packages/database/src/schema/`, `relations/`, repositories and migrations | Workspace-scoped storage and constraints if the approved data model requires them. |
 | `packages/business/src/` | Queue, type, settings and conversation behavior using existing domain boundaries. |
@@ -97,7 +108,7 @@ The final file list depends on the model and product decisions; these are affect
 | Affected workspace `__tests__/` directories | Unit, component, authorization, integration and concurrency tests. |
 | `docs/context/feature/chat-configuration.md` | Agreed behavior and operational notes. |
 
-No dependency addition is currently decided.
+The national-holiday follow-up adds the explicitly approved `date-holidays@3.39.2` dependency; no other dependency additions are planned.
 
 ## Risk assessment
 

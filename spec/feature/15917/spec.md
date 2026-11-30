@@ -104,6 +104,17 @@ This distinction was added during the review with Federico because the ticket do
 - [ ] User-facing labels, validation, errors and empty states use the project's translation system.
 - [ ] Import, bulk-delete and pagination controls must not present a successful action if no corresponding operation took place. Their exact contracts are open questions below.
 
+### Scope addition: national holidays in business hours
+
+This is an additional feature agreed during client review; it is not part of the original business-hours navigation requirement.
+
+- [x] When creating a business-hours schedule, prefill the schedule's holidays with the national public holidays for the workspace's configured `targetCountry`.
+- [x] Use the workspace timezone to determine the current local calendar year and interpret holiday dates.
+- [x] Keep the resulting dates editable through the existing manual holiday controls. Preserve the existing manual behavior when the workspace country is unknown or unsupported.
+- [x] Include national holidays only. Regional/provincial holidays and file import are out of scope.
+- [x] Do not retroactively change existing schedules or add automatic yearly updates to already-created schedules.
+- [x] Use a country-calendar source that supports the configured country; if it has no national public-holiday data, schedule creation must still succeed with an empty holiday list.
+
 ## Open questions and decisions needed
 
 1. **Gray marker**: Resolved: keep gray as configuration/preview only; do not apply a gray color to live cards.
