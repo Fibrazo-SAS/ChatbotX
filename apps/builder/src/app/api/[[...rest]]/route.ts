@@ -3,6 +3,7 @@ import { OpenAPIHandler } from "@orpc/openapi/fetch"
 import { OpenAPIReferencePlugin } from "@orpc/openapi/plugins"
 import { onError } from "@orpc/server"
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4"
+import { auth } from "@/lib/auth/auth"
 import { logger } from "@/lib/log"
 import { router } from "@/routers"
 import "@/polyfill"
@@ -72,10 +73,41 @@ const openAPIHandler = new OpenAPIHandler(router, {
 })
 
 async function handleRequest(request: Request) {
+  // Match the reference plugin's trailing-slash normalization. Other API
+  // routes keep their own authentication and must remain accessible.
+  const rawPathname = new URL(request.url).pathname
+  const pathname = rawPathname.endsWith("/")
+    ? rawPathname.slice(0, -1)
+    : rawPathname
+  const isReference = pathname === "/api" || pathname === "/api/spec.json"
+
+  if (isReference) {
+    const session = await auth.api.getSession({ headers: request.headers })
+    if (session?.user.isAnonymous !== false) {
+      if (pathname === "/api") {
+        return new Response(null, {
+          status: 307,
+          headers: {
+            "Cache-Control": "private, no-store",
+            Location: "/auth/sign-in?callbackURL=%2Fapi",
+          },
+        })
+      }
+
+      return new Response("Unauthorized", {
+        status: 401,
+        headers: { "Cache-Control": "private, no-store" },
+      })
+    }
+  }
+
   const { response } = await openAPIHandler.handle(request, {
     prefix: "/api",
     context: { headers: request.headers, url: request.url },
   })
+  if (isReference && response) {
+    response.headers.set("Cache-Control", "private, no-store")
+  }
   return response ?? new Response("Not found", { status: 404 })
 }
 
