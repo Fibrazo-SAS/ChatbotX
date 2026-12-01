@@ -6460,16 +6460,26 @@
       },
       "description": "Não reconhecemos este cliente. Consulte por tipo e número de documento, ou por ID Gaiia. Basta um dos dois.",
       "validationError": "Introduza o ID Gaiia ou o tipo e o número do documento. Não deixe nenhum campo do documento incompleto.",
+      "documentCountry": "País do documento",
+      "documentCountries": {
+        "auto": "Usar país do contacto",
+        "colombia": "Colômbia",
+        "argentina": "Argentina"
+      },
       "documentType": "Tipo de documento",
       "selectDocumentType": "Selecione o tipo",
       "documentTypes": {
         "nationalId": "Documento de identificação",
         "foreignId": "Título de residência",
         "taxId": "NIF",
+        "argentinaDni": "DNI",
+        "argentinaCuit": "CUIT",
+        "argentinaCuil": "CUIL",
         "passport": "Passaporte"
       },
       "documentNumber": "Número do documento",
       "documentNumberPlaceholder": "Ex.: 1098765432",
+      "documentNumberPlaceholderArgentina": "Ex.: 20-12345678-3",
       "lookup": "Consultar cliente",
       "lookingUp": "A consultar no Sysbrazo…",
       "lookupError": "Não foi possível consultar este cliente. Verifique os dados e tente novamente."

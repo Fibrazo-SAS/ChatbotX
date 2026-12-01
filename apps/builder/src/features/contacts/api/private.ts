@@ -90,7 +90,12 @@ import {
   sysbrazoStartDiagnosticResponseSchema,
   sysbrazoTicketsLookupSchema,
 } from "../schema/sysbrazo-support"
-import { isNumericDocument, normalizeDocumentId } from "../sysbrazo-config"
+import {
+  argentinaDocumentTypes,
+  isNumericDocument,
+  normalizeArgentinaDocumentId,
+  normalizeDocumentId,
+} from "../sysbrazo-config"
 import {
   canRunSysbrazoAutodiagnostic,
   canUseSysbrazoMultimedia,
@@ -503,7 +508,13 @@ export const contactsAuthenticatedAPI = {
           contactId: z.string().min(1),
           conversationId: z.string().min(1),
           documentType: z
-            .enum(["nationalId", "foreignId", "taxId", "passport"])
+            .enum([
+              "nationalId",
+              "foreignId",
+              "taxId",
+              "passport",
+              ...argentinaDocumentTypes,
+            ])
             .optional(),
           documentId: z.string().trim().min(1).max(64).optional(),
           gaiiaId: z.string().regex(/^\d+$/).max(64).optional(),
@@ -520,9 +531,15 @@ export const contactsAuthenticatedAPI = {
     .handler(async ({ input }) => {
       const conversation = await requireSysbrazoConversation(input)
       const scope = await requireContactPermissionScope(input.workspaceId)
-      const suppliedDocumentId = input.documentId
-        ? normalizeDocumentId(input.documentId)
-        : null
+      const isArgentinaDocumentType = argentinaDocumentTypes.some(
+        (type) => type === input.documentType,
+      )
+      let suppliedDocumentId: string | null = null
+      if (input.documentId) {
+        suppliedDocumentId = isArgentinaDocumentType
+          ? normalizeArgentinaDocumentId(input.documentId)
+          : normalizeDocumentId(input.documentId)
+      }
       if (
         input.documentId &&
         (!suppliedDocumentId ||

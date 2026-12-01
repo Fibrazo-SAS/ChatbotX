@@ -12,3 +12,9 @@
 | 8 | Update and extend panel tests | parent | [x] |
 | 9 | Update `docs/context/feature/contact-sysbrazo-panel.md` | parent | [x] |
 | 10 | Run types, targeted tests, i18n check, and lint | parent | [x] |
+| 11 | Record Redmine Argentina feedback and scope addendum | parent | [x] |
+| 12 | Pass contact country context and show Argentina document types for AR contacts | parent | [x] |
+| 13 | Validate/normalize Argentina document numbers and preserve Gaiia ID lookup | parent | [x] |
+| 14 | Add regression tests for Argentina and existing-country behavior | parent | [x] |
+| 15 | Run targeted builder tests, types, i18n check, and lint for the addendum | parent | [x] |
+| 16 | Add automatic/manual document-country selector and regression tests | parent | [x] |

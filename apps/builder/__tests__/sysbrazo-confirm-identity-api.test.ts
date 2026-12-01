@@ -4,7 +4,14 @@ type Input = {
   workspaceId: string
   contactId: string
   conversationId: string
-  documentType?: "nationalId" | "foreignId" | "taxId" | "passport"
+  documentType?:
+    | "nationalId"
+    | "foreignId"
+    | "taxId"
+    | "passport"
+    | "argentinaDni"
+    | "argentinaCuit"
+    | "argentinaCuil"
   documentId?: string
   gaiiaId?: string
 }
@@ -321,6 +328,20 @@ describe("confirmSysbrazoClientByDocumentAuthenticatedAPI", () => {
         intentVersion: "intent-1",
       }),
     )
+  })
+
+  test("normalizes hyphenated Argentina CUIT/CUIL before lookup", async () => {
+    await expect(
+      call({
+        ...baseInput,
+        documentType: "argentinaCuil",
+        documentId: "20-12345678-3",
+      }),
+    ).resolves.toEqual(primary)
+    expect(mocks.byDocument).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      documentId: "20123456783",
+    })
   })
 
   test("accepts matching document and Gaiia after document normalization", async () => {

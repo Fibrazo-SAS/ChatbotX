@@ -15,6 +15,7 @@ import { selectConversationById } from "../chat/store/chat-store-selectors"
 import { ContactNotesManage } from "../contact-notes/contact-notes-manage"
 import type { ContactOnSequenceWithRelations } from "../contact-sequences/schema"
 import UpdateContactSequenceField from "../contact-sequences/update-contact-sequence-field"
+import { resolveConversationCountryCode } from "../conversations/queries/resolve-conversation-country"
 import { SequenceStoreProvider } from "../sequences/provider/sequence-store-context"
 import type { TagResource } from "../tags/schema/resource"
 import { ContactAppointmentsList } from "./components/contact-appointments-list"
@@ -249,6 +250,9 @@ export const ContactInboxPanel = ({
 
   const lastInteractionAt =
     activeConversation.contactInboxes[0]?.lastIncomingMessageAt ?? null
+  const contactCountryCode = resolveConversationCountryCode(
+    contactData ?? storeContact,
+  )
 
   return (
     <div className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-background">
@@ -261,6 +265,7 @@ export const ContactInboxPanel = ({
             : undefined
         }
         conversationId={activeConversation.id}
+        countryCode={contactCountryCode}
         lastInteractionAt={lastInteractionAt}
         workspaceId={workspaceId}
       />

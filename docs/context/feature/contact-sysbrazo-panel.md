@@ -122,6 +122,19 @@ propios). La ONU (`sysbrazoOnuStatusSchema`) viaja por su propio endpoint:
   (CC/CE/TI/PA…); iniciales del avatar derivadas de `full_name`.
 - "Última sesión" = `last_interaction` de ChatbotX (no de Sysbrazo).
 
+## Identificación por país (#15956)
+
+El formulario manual recibe el país ISO resuelto del contacto (código guardado
+o prefijo telefónico). Para `AR` muestra DNI, CUIT, CUIL y Pasaporte; para los
+demás países conserva los tipos anteriores. DNI acepta el formato numérico
+existente; CUIT/CUIL pueden ingresarse con guiones (por ejemplo
+`20-12345678-3`), que se eliminan antes del lookup. La normalización especial
+solo se aplica a esos tres tipos argentinos.
+
+El Gaiia ID conserva el contrato común: solo dígitos y lookup por el endpoint
+verificado existente. El tipo de documento sigue siendo una clasificación de
+validación en ChatbotX; el endpoint de Sysbrazo recibe el número normalizado.
+
 ## Bloque Servicios — 9 variantes
 
 | # | Estado | Cómo se muestra |
