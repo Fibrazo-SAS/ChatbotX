@@ -42,7 +42,9 @@ vi.mock("../src/features/contacts/sysbrazo-panel/onu-block", () => ({
   OnuBlock: () => null,
 }))
 vi.mock("../src/features/contacts/sysbrazo-panel/autodiagnostic-block", () => ({
-  AutodiagnosticBlock: () => null,
+  AutodiagnosticBlock: ({ hasCpe }: { hasCpe: boolean }) => (
+    <div data-has-cpe={String(hasCpe)} data-testid="autodiagnostic-block" />
+  ),
 }))
 vi.mock("../src/features/contacts/sysbrazo-panel/tickets-block", () => ({
   TicketsBlock: () => null,
@@ -56,7 +58,12 @@ vi.mock("../src/features/contacts/sysbrazo-panel/multimedia-block", () => ({
 
 const lookup = {
   found: true as const,
-  client: { id: 42, gaiia_id: "123", full_name: "Example client" },
+  client: {
+    id: 42,
+    gaiia_id: "123",
+    full_name: "Example client",
+    has_cpe: true,
+  },
 }
 const active = {
   contextStatus: "active",
@@ -179,6 +186,26 @@ describe("Sysbrazo identification panel", () => {
     expect(container.querySelector("form")).toBeNull()
     expect(container.textContent).toContain("identity.gaiiaId: 123")
     expect(container.textContent).toContain("Client services")
+    expect(mocks.getOnu).toHaveBeenCalledTimes(1)
+    expect(
+      container
+        .querySelector('[data-testid="autodiagnostic-block"]')
+        ?.getAttribute("data-has-cpe"),
+    ).toBe("true")
+  })
+
+  test("skips the ONU request and disables autodiagnostics when no CPE is assigned", async () => {
+    mocks.getClient.mockResolvedValue({
+      ...active,
+      lookup: { ...lookup, client: { ...lookup.client, has_cpe: false } },
+    })
+    await renderPanel()
+    expect(mocks.getOnu).not.toHaveBeenCalled()
+    expect(
+      container
+        .querySelector('[data-testid="autodiagnostic-block"]')
+        ?.getAttribute("data-has-cpe"),
+    ).toBe("false")
   })
 
   test("identifies the client after a confirmed lookup", async () => {
