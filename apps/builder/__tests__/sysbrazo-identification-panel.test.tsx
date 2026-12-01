@@ -42,7 +42,9 @@ vi.mock("../src/features/contacts/sysbrazo-panel/onu-block", () => ({
   OnuBlock: () => null,
 }))
 vi.mock("../src/features/contacts/sysbrazo-panel/autodiagnostic-block", () => ({
-  AutodiagnosticBlock: () => null,
+  AutodiagnosticBlock: ({ hasCpe }: { hasCpe: boolean }) => (
+    <div data-has-cpe={String(hasCpe)} data-testid="autodiagnostic-block" />
+  ),
 }))
 vi.mock("../src/features/contacts/sysbrazo-panel/tickets-block", () => ({
   TicketsBlock: () => null,
@@ -56,7 +58,12 @@ vi.mock("../src/features/contacts/sysbrazo-panel/multimedia-block", () => ({
 
 const lookup = {
   found: true as const,
-  client: { id: 42, gaiia_id: "123", full_name: "Example client" },
+  client: {
+    id: 42,
+    gaiia_id: "123",
+    full_name: "Example client",
+    has_cpe: true,
+  },
 }
 const active = {
   contextStatus: "active",
