@@ -8,7 +8,11 @@ import { useChatStore } from "@/features/chat/store/chat-store-provider"
 export function PostponeNotice({
   conversation,
 }: {
-  conversation: { id: string; postponedUntil: Date | null }
+  conversation: {
+    id: string
+    assignedUserId: string | null
+    postponedUntil: Date | null
+  }
 }) {
   const t = useTranslations("postponeChat")
   const hours = useChatStore((state) => state.postponeNotices[conversation.id])
@@ -34,9 +38,14 @@ export function PostponeNotice({
       <div className="leading-snug">
         <p className="font-semibold text-xs">{t("successTitle", { hours })}</p>
         <p className="mt-0.5 text-[11px]">
-          {t("successDescription", {
-            time: format(postponedUntil, "HH:mm"),
-          })}
+          {t(
+            conversation.assignedUserId
+              ? "successDescription"
+              : "unassignedSuccessDescription",
+            {
+              time: format(postponedUntil, "HH:mm"),
+            },
+          )}
         </p>
       </div>
     </div>

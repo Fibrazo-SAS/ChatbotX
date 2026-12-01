@@ -156,6 +156,75 @@ describe("postpone transition", () => {
     expect(query.params).toContain("me")
   })
 
+  test.each([
+    1, 4, 8, 12,
+  ] as const)("postpones an unassigned conversation for %s hours without assigning it", async (hours) => {
+    const now = new Date("2026-11-25T12:00:00.000Z")
+    mocks.conversation.mockResolvedValue({ ...row, assignedUserId: null })
+    mocks.returning.mockResolvedValue([
+      {
+        ...row,
+        assignedUserId: null,
+        postponedUntil: new Date(now.getTime() + hours * 3_600_000),
+      },
+    ])
+
+    const result = await postponeConversationForAdvisor({
+      ...postpone,
+      hours,
+      now,
+      expectedAssignedUserId: null,
+    })
+
+    expect(result.assignedUserId).toBeNull()
+    expect(mocks.set).toHaveBeenCalledWith({
+      postponedUntil: new Date(now.getTime() + hours * 3_600_000),
+    })
+    const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
+    expect(query.sql.toLowerCase()).toContain('"assigneduserid" is null')
+    expect(query.sql.toLowerCase()).toContain('"assignedinboxteamid" is null')
+    expect(query.params).toContain("workspace")
+  })
+
+  test("rejects unassigned postponements for assigned-only advisors and queued chats", async () => {
+    mocks.members.mockResolvedValue([
+      member("me", { permissions: { onlyAssignedContacts: true } }),
+    ])
+    mocks.conversation.mockResolvedValue({ ...row, assignedUserId: null })
+    await expect(
+      postponeConversationForAdvisor({
+        ...postpone,
+        expectedAssignedUserId: null,
+      }),
+    ).rejects.toMatchObject({ httpStatusCode: 409 })
+
+    mocks.members.mockResolvedValue([member("me")])
+    mocks.conversation.mockResolvedValue({
+      ...row,
+      assignedUserId: null,
+      assignedInboxTeamId: "team",
+    })
+    await expect(
+      postponeConversationForAdvisor({
+        ...postpone,
+        expectedAssignedUserId: null,
+        expectedAssignedInboxTeamId: "team",
+      }),
+    ).rejects.toMatchObject({ httpStatusCode: 409 })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  test("rejects a concurrent assignment during unassigned postponement", async () => {
+    mocks.conversation.mockResolvedValue({ ...row, assignedUserId: null })
+    mocks.returning.mockResolvedValue([])
+    await expect(
+      postponeConversationForAdvisor({
+        ...postpone,
+        expectedAssignedUserId: null,
+      }),
+    ).rejects.toMatchObject({ httpStatusCode: 409 })
+  })
+
   test("accepts a past postpone but rejects another owner and an active postpone", async () => {
     await expect(
       postponeConversationForAdvisor({ ...postpone, hours: 1 }),
@@ -210,6 +279,55 @@ describe("reactivate transition", () => {
     const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
     expect(query.sql).toContain('"postponedUntil"')
     expect(query.params).toContain(expectedPostponedUntil.toISOString())
+  })
+
+  test("reactivates an unassigned conversation without changing its assignment", async () => {
+    mocks.conversation.mockResolvedValue({
+      ...row,
+      assignedUserId: null,
+      postponedUntil: expectedPostponedUntil,
+    })
+    mocks.returning.mockResolvedValue([
+      { ...row, assignedUserId: null, postponedUntil: null },
+    ])
+
+    await reactivateConversationForAdvisor({
+      workspaceId: "workspace",
+      conversationId: "chat",
+      actorUserId: "me",
+      expectedAssignedUserId: null,
+      expectedAssignedInboxTeamId: null,
+      expectedPostponedUntil,
+    })
+
+    expect(mocks.set).toHaveBeenCalledWith({ postponedUntil: null })
+    const query = new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0])
+    expect(query.sql.toLowerCase()).toContain('"assigneduserid" is null')
+    expect(query.sql.toLowerCase()).toContain('"assignedinboxteamid" is null')
+    expect(query.params).toContain(expectedPostponedUntil.toISOString())
+  })
+
+  test("rejects reactivation of an unassigned chat by an assigned-only advisor", async () => {
+    mocks.members.mockResolvedValue([
+      member("me", { permissions: { onlyAssignedContacts: true } }),
+    ])
+    mocks.conversation.mockResolvedValue({
+      ...row,
+      assignedUserId: null,
+      postponedUntil: expectedPostponedUntil,
+    })
+
+    await expect(
+      reactivateConversationForAdvisor({
+        workspaceId: "workspace",
+        conversationId: "chat",
+        actorUserId: "me",
+        expectedAssignedUserId: null,
+        expectedAssignedInboxTeamId: null,
+        expectedPostponedUntil,
+      }),
+    ).rejects.toMatchObject({ httpStatusCode: 409 })
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 
   test("rejects a stale postpone or another owner", async () => {

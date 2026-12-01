@@ -174,6 +174,7 @@ describe("TakeChatAction", () => {
     expect(mocks.refreshConversationSummary).toHaveBeenCalledWith("workspace")
     expect(mocks.success).toHaveBeenCalledWith("successTitle", {
       description: "successDescription Other advisor Customer",
+      duration: 6000,
     })
   })
 
@@ -248,6 +249,7 @@ describe("TakeChatAction", () => {
     expect(mocks.executeAsync).toHaveBeenCalledOnce()
     expect(mocks.success).toHaveBeenCalledWith("successTitle", {
       description: "successDescriptionNoPrevious Customer",
+      duration: 6000,
     })
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })

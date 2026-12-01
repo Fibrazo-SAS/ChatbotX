@@ -104,6 +104,7 @@ export function TakeChatAction({
         description: previousAdvisor
           ? t("successDescription", { advisor: previousAdvisor, contact })
           : t("successDescriptionNoPrevious", { contact }),
+        duration: 6000,
       })
     } catch {
       toast.error(t("assignmentChanged"))

@@ -20,6 +20,7 @@ vi.mock("@/features/chat/store/chat-store-provider", () => ({
 const conversation = (postponedUntil: Date) =>
   ({
     id: "chat",
+    assignedUserId: "me",
     postponedUntil,
   }) as ListConversationItemResource
 
@@ -46,6 +47,16 @@ describe("PostponeNotice", () => {
     render(conversation(new Date(2026, 11, 25, 15, 59)))
     expect(container.textContent).toContain("successTitle 1")
     expect(container.textContent).toContain("successDescription 15:59")
+  })
+
+  test("says an unassigned chat will return to Unassigned", () => {
+    render({
+      ...conversation(new Date(2026, 11, 25, 15, 59)),
+      assignedUserId: null,
+    })
+    expect(container.textContent).toContain(
+      "unassignedSuccessDescription 15:59",
+    )
   })
 
   test("renders nothing without a local notice", () => {

@@ -25,7 +25,7 @@ and adds:
 | `unreadOnly` | Boolean. Server predicate is `lastActivityAt > agentLastReadAt`. |
 | `mineOnly` | Boolean only. The client never sends a user id. |
 | `unassignedOnly` | Boolean. |
-| `postponedOnly` | Boolean. Shows only the current advisor's future postpones; fails closed without a member. |
+| `postponedOnly` | Boolean. Shows the current advisor's future postpones and, for members with access to unassigned chats, fully unassigned postpones; fails closed without a member. |
 | `channels` | Multi-select. `omnichannel` is dropped server-side (UI sentinel, never stored). |
 | `assigneeId` | Single selection, `u_<userId>` / `t_<teamId>` / `unassigned`. |
 | `createdAtRange` | `{ preset, from?, to? }`; `custom` requires both dates and `from <= to`. |

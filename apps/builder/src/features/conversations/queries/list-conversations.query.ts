@@ -12,7 +12,11 @@ import type { ContactInboxModel, InboxModel } from "@chatbotx.io/database/types"
 import { zodBigintAsString } from "@chatbotx.io/utils"
 import { endOfHour } from "date-fns"
 import z from "zod"
-import { canViewContactEmailAndPhone } from "@/features/contacts/permissions"
+import {
+  canAccessContactsSection,
+  canViewContactEmailAndPhone,
+  getAssignedContactsUserId,
+} from "@/features/contacts/permissions"
 import type { ListConversationsRequest } from "@/features/conversations/schema/query"
 import {
   assertCurrentUserCanAccessChatbot,
@@ -110,6 +114,16 @@ export const listConversations = async (
   const whereOptions = {
     includeEmailAndPhone,
     currentUserId: userAndWorkspace?.user.id,
+    includeUnassignedPostponed: Boolean(
+      userAndWorkspace &&
+        canAccessContactsSection(
+          userAndWorkspace.targetWorkspaceMember.permissions,
+        ) &&
+        !getAssignedContactsUserId({
+          permissions: userAndWorkspace.targetWorkspaceMember.permissions,
+          userId: userAndWorkspace.user.id,
+        }),
+    ),
     now: new Date(),
   }
   const filterWhere = buildConversationWhere(
@@ -251,6 +265,16 @@ export const getConversationFilterSummary = async (
   const whereOptions = {
     includeEmailAndPhone,
     currentUserId: userAndWorkspace?.user.id,
+    includeUnassignedPostponed: Boolean(
+      userAndWorkspace &&
+        canAccessContactsSection(
+          userAndWorkspace.targetWorkspaceMember.permissions,
+        ) &&
+        !getAssignedContactsUserId({
+          permissions: userAndWorkspace.targetWorkspaceMember.permissions,
+          userId: userAndWorkspace.user.id,
+        }),
+    ),
     now: new Date(),
   }
 

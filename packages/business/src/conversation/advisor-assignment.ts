@@ -132,6 +132,29 @@ async function requireAdvisors(
       )
     }
   }
+  const actor = members.find((member) => member.userId === props.actorUserId)
+  if (!actor) {
+    throw new ChatbotXException("Advisor is not valid", "invalidAssignee", 403)
+  }
+  return actor
+}
+
+function canManagePostponement(
+  assignment: Assignment,
+  actor: AdvisorMember,
+): boolean {
+  if (assignment.assignedUserId === actor.userId) {
+    return true
+  }
+  const permissions = actor.permissions
+  return (
+    assignment.assignedUserId === null &&
+    assignment.assignedInboxTeamId === null &&
+    (isCommunity() ||
+      permissions.superAdmin === true ||
+      (permissions.contacts === true &&
+        permissions.onlyAssignedContacts !== true))
+  )
 }
 
 const expectedAssignmentWhere = (expected: Assignment) => [
@@ -272,7 +295,7 @@ export async function reactivateConversationForAdvisor(props: {
   expectedPostponedUntil: Date
 }) {
   return await db.transaction(async (tx) => {
-    await requireAdvisors(tx, props, null)
+    const actor = await requireAdvisors(tx, props, null)
     const conversation = await tx.query.conversationModel.findFirst({
       where: { workspaceId: props.workspaceId, id: props.conversationId },
     })
@@ -285,7 +308,7 @@ export async function reactivateConversationForAdvisor(props: {
       assignedInboxTeamId: props.expectedAssignedInboxTeamId,
     }
     if (
-      conversation.assignedUserId !== props.actorUserId ||
+      !canManagePostponement(conversation, actor) ||
       conversation.assignedUserId !== expected.assignedUserId ||
       conversation.assignedInboxTeamId !== expected.assignedInboxTeamId ||
       !conversation.postponedUntil ||
@@ -302,7 +325,6 @@ export async function reactivateConversationForAdvisor(props: {
         and(
           eq(conversationModel.workspaceId, props.workspaceId),
           eq(conversationModel.id, props.conversationId),
-          eq(conversationModel.assignedUserId, props.actorUserId),
           ...expectedAssignmentWhere(expected),
           eq(conversationModel.postponedUntil, props.expectedPostponedUntil),
         ),
@@ -327,7 +349,7 @@ export async function postponeConversationForAdvisor(props: {
   const now = props.now ?? new Date()
   const postponedUntil = new Date(now.getTime() + props.hours * 60 * 60 * 1000)
   return await db.transaction(async (tx) => {
-    await requireAdvisors(tx, props, null)
+    const actor = await requireAdvisors(tx, props, null)
     const conversation = await tx.query.conversationModel.findFirst({
       where: { workspaceId: props.workspaceId, id: props.conversationId },
     })
@@ -340,7 +362,7 @@ export async function postponeConversationForAdvisor(props: {
       assignedInboxTeamId: props.expectedAssignedInboxTeamId,
     }
     if (
-      conversation.assignedUserId !== props.actorUserId ||
+      !canManagePostponement(conversation, actor) ||
       conversation.assignedUserId !== expected.assignedUserId ||
       conversation.assignedInboxTeamId !== expected.assignedInboxTeamId ||
       (conversation.postponedUntil !== null &&
@@ -356,7 +378,6 @@ export async function postponeConversationForAdvisor(props: {
         and(
           eq(conversationModel.workspaceId, props.workspaceId),
           eq(conversationModel.id, props.conversationId),
-          eq(conversationModel.assignedUserId, props.actorUserId),
           ...expectedAssignmentWhere(expected),
           or(
             isNull(conversationModel.postponedUntil),

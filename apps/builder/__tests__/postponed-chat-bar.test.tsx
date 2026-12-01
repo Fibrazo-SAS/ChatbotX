@@ -50,8 +50,8 @@ describe("PostponedChatBar", () => {
   let container: HTMLDivElement
   let root: Root
 
-  const render = () => {
-    act(() => root.render(<PostponedChatBar conversation={conversation} />))
+  const render = (item = conversation) => {
+    act(() => root.render(<PostponedChatBar conversation={item} />))
   }
   const click = async (text: string) => {
     const button = Array.from(document.querySelectorAll("button")).find(
@@ -110,5 +110,17 @@ describe("PostponedChatBar", () => {
     await click("reactivate")
     expect(mocks.updateConversation).not.toHaveBeenCalled()
     expect(mocks.error).toHaveBeenCalledWith("reactivateFailed")
+  })
+
+  test("reactivates an unassigned chat back to Unassigned", async () => {
+    render({ ...conversation, assignedUserId: null })
+    expect(document.body.textContent).toContain("unassignedBarBody")
+    await click("reactivate")
+    expect(mocks.executeAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedAssignedUserId: null }),
+    )
+    expect(mocks.success).toHaveBeenCalledWith("reactivateSuccessTitle", {
+      description: "unassignedReactivateSuccessDescription",
+    })
   })
 })

@@ -18,7 +18,7 @@
 | Redis | Docker | **systemd** `redis-server` |
 | Storage | RustFS en Docker | RustFS en Docker (puerto 9000) — funciona |
 | Dominio | — | `dev-chatbotx.fibrazo.com.co` → Caddy (en el repo) |
-| Acceso admin | Teleport | Teleport (`tsh ssh manager@dev-chatbotx-sysbrazo`); el deploy usa SSH por **bastión** `bhdev.fibrazo.com.co` |
+| Acceso admin | Teleport | Acceso humano por `tsh ssh manager@dev-chatbotx-sysbrazo`; GitHub Actions despliega por Teleport con identidad OIDC y certificados de corta duración |
 
 **Lección:** los requisitos escritos "en teoría" NO coincidían con lo que Fer entregó.
 El server venía con Postgres 16 + Redis en systemd, sin DB de aplicación creada.
@@ -165,13 +165,14 @@ user como SUPERUSER (pgvector no es "trusted"). Las migraciones crean las tablas
 ```
 push a main (privado)
   → GitHub Actions runner self-hosted `gl-runner01` (máquina ip-10-7-3-8)
-  → init-ssh.sh (config SSH con bastión bhdev.fibrazo.com.co)
-  → webfactory/ssh-agent (key `sysbrazo@fibrazo.com.co`)
-  → deploy.sh: rsync → .env desde AWS (JSON→KEY=value con python3) → **stop apps viejas** → builds secuenciales → up -d --no-deps (si falla a mitad: trap restaura las apps viejas + maintenance off)
-  → run-smoke-tests.sh: curl /api/health en :3123 con retries
+  → Teleport GitHub Actions MWI (OIDC → Bot → certificado temporal)
+  → `tsh` verifica el nodo; OpenSSH usa el `ssh-config` efímero emitido por Teleport
+  → `deploy.sh`: rsync → `.env` desde AWS Secrets Manager → **stop apps viejas** → builds secuenciales → `up -d --no-deps`
+  → si falla: restore + maintenance off; `run-smoke-tests.sh` consulta `/api/health` en :3123
 ```
 
 Archivos clave: `.github/workflows/deploy-devel.yml`, `scripts/deployment/*.sh`, `rsync_exclude`.
+El GitHub environment `devel` debe tener la variable `TELEPORT_PROXY` y el secret `TELEPORT_JOIN_TOKEN` (nombre del recurso de unión GitHub en Teleport). El Bot debe poder entrar como `sysbrazo` al nodo `dev-chatbotx-sysbrazo`. No se usa la clave SSH estática ni el bastión `bhdev` para estos jobs.
 Secret: `dev/chatbotx/all-secret` (us-west-2).
 
 ## 6. Checklist para PRODUCCIÓN (diferencias con dev)

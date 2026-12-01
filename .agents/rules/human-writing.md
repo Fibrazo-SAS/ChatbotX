@@ -124,3 +124,11 @@ English; talk to the human in their language.
 
 Nothing ships containing claims that were not verified. If something is uncertain,
 label it uncertain (confidence tags). Prefer silence over filler.
+
+## R18 — GitHub text for this user is ASCII-only
+
+When drafting PR titles or descriptions for this user, write in Spanish using ASCII
+characters only. Do not use accented letters, `ñ`, curly quotes, or typographic
+dashes; these can render as replacement characters in the user's GitHub view. Before
+delivering, verify the complete title and description contain no non-ASCII characters.
+Keep the description concise, but include the change and its relevant behavior.

@@ -200,6 +200,26 @@ describe("buildConversationWhere channel filter", () => {
     expect(where.AND).toContainEqual({ id: { in: [] } })
   })
 
+  test("includes unassigned postponements only when explicitly allowed", () => {
+    const now = new Date("2026-11-25T12:00:00.000Z")
+    const where = buildConversationWhere(
+      "1",
+      { ...baseInput, postponedOnly: true },
+      null,
+      { currentUserId: "42", includeUnassignedPostponed: true, now },
+    )
+    expect(where.AND).toContainEqual({
+      OR: [
+        { assignedUserId: "42" },
+        {
+          assignedUserId: { isNull: true },
+          assignedInboxTeamId: { isNull: true },
+        },
+      ],
+    })
+    expect(where.AND).toContainEqual({ postponedUntil: { gt: now } })
+  })
+
   test("combines an agent with a separate inbox team queue", () => {
     const where = buildConversationWhere(
       "1",

@@ -151,6 +151,29 @@ describe("PostponeChatAction", () => {
     expect(mocks.refreshConversationSummary).toHaveBeenCalledWith("workspace")
   })
 
+  test("offers all durations and postpones an unassigned conversation", async () => {
+    render(conversation(null))
+    const buttons = Array.from(container.querySelectorAll("button"))
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "action",
+      "hour1",
+      "hour4",
+      "hour8",
+      "hour12",
+    ])
+    expect(buttons.every((button) => !button.disabled)).toBe(true)
+
+    await click("hour4")
+
+    expect(mocks.executeAsync).toHaveBeenCalledWith({
+      conversationId: "chat",
+      hours: 4,
+      expectedAssignedUserId: null,
+      expectedAssignedInboxTeamId: null,
+    })
+    expect(mocks.applyConversationPostpone).toHaveBeenCalled()
+  })
+
   test("is disabled when another advisor owns the chat", async () => {
     render(conversation("other"))
     await click("hour4")

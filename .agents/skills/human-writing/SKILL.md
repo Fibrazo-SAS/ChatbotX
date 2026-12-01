@@ -35,6 +35,9 @@ For each questionable sentence ask, in order:
    rule of three, negative parallelism) → restructure. (R6, R13)
 5. **Is it the wrong register or format?** (chatbot voice, markdown in a non-markdown
    target, emoji, mechanical bold) → fix the format. (R8, R10, R11)
+6. **Is the text intended for this user's GitHub PR?** Use Spanish ASCII only:
+   no accents, `ñ`, curly quotes, or typographic dashes. Check the complete title
+   and description for non-ASCII characters before sending.
 
 ## Pre-delivery checklist (20 points)
 
