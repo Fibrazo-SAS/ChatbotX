@@ -113,6 +113,7 @@ export const sysbrazoClientSchema = z.object({
   // ("CC") se resuelve en el panel con el mismo mapeo de Sysbrazo.
   document_type: sysbrazoString,
   city: sysbrazoString,
+  has_cpe: z.boolean().nullable().optional(),
   // El payload expone el teléfono principal como `primary_phone` (no
   // `phone_number`) y no incluye su prefijo.
   primary_phone: sysbrazoString,

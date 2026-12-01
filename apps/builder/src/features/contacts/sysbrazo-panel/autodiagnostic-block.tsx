@@ -60,11 +60,13 @@ export const AutodiagnosticBlock = ({
   contactId,
   conversationId,
   expectedIdentityVersion,
+  hasCpe,
 }: {
   workspaceId: string
   contactId: string
   conversationId: string
   expectedIdentityVersion: string
+  hasCpe: boolean
 }) => {
   const t = useTranslations("sysbrazoPanel")
   const [list, setList] = useState<ListState>({ status: "loading" })
@@ -205,7 +207,9 @@ export const AutodiagnosticBlock = ({
     <>
       <PanelSection
         actions={
-          list.status !== "notFound" && canRun === true ? runButton : null
+          list.status !== "notFound" && canRun === true && hasCpe
+            ? runButton
+            : null
         }
         title={t("autodiagnostic.title")}
       >

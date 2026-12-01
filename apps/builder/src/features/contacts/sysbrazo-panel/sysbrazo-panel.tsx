@@ -530,7 +530,8 @@ const SysbrazoPanelContent = ({
         if (
           result.contextStatus === "active" &&
           typeof result.identityVersion === "string" &&
-          result.lookup.found
+          result.lookup.found &&
+          result.lookup.client.has_cpe !== false
         ) {
           loadOnu(false, result.identityVersion).catch(() => undefined)
         } else {
@@ -652,7 +653,8 @@ const SysbrazoPanelContent = ({
     if (
       data?.contextStatus !== "active" ||
       typeof data.identityVersion !== "string" ||
-      !data.lookup.found
+      !data.lookup.found ||
+      data.lookup.client.has_cpe === false
     ) {
       return
     }
@@ -809,6 +811,7 @@ const SysbrazoPanelContent = ({
                 contactId={contactId}
                 conversationId={conversationId}
                 expectedIdentityVersion={data.identityVersion}
+                hasCpe={sysbrazoClient.has_cpe !== false}
                 key={data.identityVersion}
                 workspaceId={workspaceId}
               />
