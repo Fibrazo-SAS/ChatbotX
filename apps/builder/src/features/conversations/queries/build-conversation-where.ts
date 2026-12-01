@@ -38,6 +38,7 @@ type ConversationTicketFilterName =
 export type BuildConversationWhereOptions = {
   includeEmailAndPhone?: boolean
   currentUserId?: string
+  includeUnassignedPostponed?: boolean
   now?: Date
   omitTicketFilters?: readonly ConversationTicketFilterName[]
 }
@@ -158,18 +159,27 @@ export function buildConversationWhere(
   }
 
   // ── postponed ─────────────────────────────────────────────────────────────
-  // The postponed view shows only the current advisor's future postpones.
+  // The postponed view shows the advisor's and, when permitted, unassigned chats.
   // Every other view hides them; a due postpone behaves as active even before
   // the cleanup cron clears the column.
   const now = options.now ?? new Date()
   if (input.postponedOnly && !shouldOmitTicketFilter(options, "postponed")) {
     addWhereClause(where, { postponedUntil: { gt: now } })
-    addWhereClause(
-      where,
-      options.currentUserId
-        ? { assignedUserId: options.currentUserId }
-        : { id: { in: [] } },
-    )
+    let assignmentWhere: QueryWhere = { id: { in: [] } }
+    if (options.currentUserId) {
+      assignmentWhere = options.includeUnassignedPostponed
+        ? {
+            OR: [
+              { assignedUserId: options.currentUserId },
+              {
+                assignedUserId: { isNull: true },
+                assignedInboxTeamId: { isNull: true },
+              },
+            ],
+          }
+        : { assignedUserId: options.currentUserId }
+    }
+    addWhereClause(where, assignmentWhere)
   } else {
     addWhereClause(where, {
       OR: [

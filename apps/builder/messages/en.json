@@ -543,13 +543,16 @@
     "hour12": "For 12 hours",
     "successTitle": "Attention postponed {hours, plural, one {# hour} other {# hours}}",
     "successDescription": "It will return to your inbox at {time}.",
+    "unassignedSuccessDescription": "It will return to Unassigned at {time}.",
     "failed": "Could not postpone the chat. Check who is handling it and try again.",
     "rowLabel": "Postponed until {time}",
     "barTitle": "Attention postponed until {time}",
     "barBody": "The chat will return to your inbox automatically. If you need it now, reactivate it.",
+    "unassignedBarBody": "The chat will return to Unassigned automatically. If you need it now, reactivate it.",
     "reactivate": "Reactivate now",
     "reactivateSuccessTitle": "Attention reactivated",
     "reactivateSuccessDescription": "The chat returned to your inbox.",
+    "unassignedReactivateSuccessDescription": "The chat returned to Unassigned.",
     "reactivateFailed": "Could not reactivate the chat. Check who is handling it and try again."
   },
   "aiAgent": {

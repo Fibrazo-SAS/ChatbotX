@@ -8,8 +8,10 @@
 #   maintenance_off — restaura tráfico si deploy/smoke falló
 #
 # Los scripts viven en el repo (scripts/deployment/*.sh) y corren desde el
-# runner, igual que sysbrazo (deploy-v3.sh). Las credenciales de AWS las
-# tiene la instancia EC2 (IAM role). El runner se autentica con SSH_PRIVATE_KEY.
+# runner. Teleport autentica los jobs con GitHub OIDC y certificados de corta
+# duración; AWS sigue usando el IAM role de la instancia EC2.
+# El GitHub environment `devel` requiere la variable TELEPORT_PROXY y el secret
+# TELEPORT_JOIN_TOKEN. El Bot debe poder entrar como sysbrazo al nodo de DEV.
 
 name: Deploy Devel
 
@@ -37,9 +39,9 @@ concurrency:
 env:
   ENV: devel
   WORKSPACE: /var/www/chatbotx-dev
-  SERVER: ip-10-6-3-11.us-west-2.compute.internal
   SSH_USER: sysbrazo
-  BASTION: bhdev.fibrazo.com.co
+  TELEPORT_NODE: dev-chatbotx-sysbrazo
+  TELEPORT_SSH_HOST: dev-chatbotx-sysbrazo.teleport.fibrazo.com.co
   SECRET_NAME: dev/chatbotx/all-secret
   COMPOSE_FILES: "-f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.dev.yml"
   HUSKY: "0"
@@ -55,23 +57,41 @@ jobs:
       )
     runs-on: [self-hosted, chatbotx]
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: devel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Init SSH
-        run: |
-          chmod +x ./scripts/deployment/init-ssh.sh
-          ./scripts/deployment/init-ssh.sh
+      - name: Install Teleport
+        uses: teleport-actions/setup@v2
+        with:
+          version: auto
+          proxy: ${{ vars.TELEPORT_PROXY }}
 
-      - name: Write SSH key (no ssh-agent — self-hosted runners leak orphan agents on cancelled jobs)
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 700 ~/.ssh
-          chmod 600 ~/.ssh/id_ed25519
+      - name: Authenticate with Teleport
+        id: auth
+        uses: teleport-actions/auth@v2
+        with:
+          proxy: ${{ vars.TELEPORT_PROXY }}
+          token: ${{ secrets.TELEPORT_JOIN_TOKEN }}
+          certificate-ttl: 1h
+          anonymous-telemetry: 1
+
+      - name: Verify Teleport access
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
+          TELEPORT_PROXY: ${{ vars.TELEPORT_PROXY }}
+        run: |
+          tsh --proxy "$TELEPORT_PROXY" ls
+          tsh --proxy "$TELEPORT_PROXY" ssh "$SSH_USER@$TELEPORT_NODE" true
+          if ! ssh -F "$SSH_CONFIG" -G "$TELEPORT_SSH_HOST" | awk '$1 == "proxycommand" && $2 != "none" { found = 1 } END { exit !found }'; then
+            echo "Teleport SSH config has no proxy rule for $TELEPORT_SSH_HOST; check the cluster name" >&2
+            exit 1
+          fi
+          ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Enable maintenance
         run: |
@@ -87,25 +107,45 @@ jobs:
       needs.maintenance_on.result == 'success'
     runs-on: [self-hosted, chatbotx]
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    environment: devel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Init SSH
-        run: |
-          chmod +x ./scripts/deployment/init-ssh.sh
-          ./scripts/deployment/init-ssh.sh
+      - name: Install Teleport
+        uses: teleport-actions/setup@v2
+        with:
+          version: auto
+          proxy: ${{ vars.TELEPORT_PROXY }}
 
-      - name: Write SSH key (no ssh-agent — self-hosted runners leak orphan agents on cancelled jobs)
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 700 ~/.ssh
-          chmod 600 ~/.ssh/id_ed25519
+      - name: Authenticate with Teleport
+        id: auth
+        uses: teleport-actions/auth@v2
+        with:
+          proxy: ${{ vars.TELEPORT_PROXY }}
+          token: ${{ secrets.TELEPORT_JOIN_TOKEN }}
+          certificate-ttl: 1h
+          anonymous-telemetry: 1
+
+      - name: Verify Teleport access
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
+          TELEPORT_PROXY: ${{ vars.TELEPORT_PROXY }}
+        run: |
+          tsh --proxy "$TELEPORT_PROXY" ls
+          tsh --proxy "$TELEPORT_PROXY" ssh "$SSH_USER@$TELEPORT_NODE" true
+          if ! ssh -F "$SSH_CONFIG" -G "$TELEPORT_SSH_HOST" | awk '$1 == "proxycommand" && $2 != "none" { found = 1 } END { exit !found }'; then
+            echo "Teleport SSH config has no proxy rule for $TELEPORT_SSH_HOST; check the cluster name" >&2
+            exit 1
+          fi
+          ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Deploy
+        env:
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
         run: |
           chmod +x ./scripts/deployment/deploy.sh
           ./scripts/deployment/deploy.sh
@@ -119,25 +159,45 @@ jobs:
       needs.deploy.result == 'success'
     runs-on: [self-hosted, chatbotx]
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: devel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Init SSH
-        run: |
-          chmod +x ./scripts/deployment/init-ssh.sh
-          ./scripts/deployment/init-ssh.sh
+      - name: Install Teleport
+        uses: teleport-actions/setup@v2
+        with:
+          version: auto
+          proxy: ${{ vars.TELEPORT_PROXY }}
 
-      - name: Write SSH key (no ssh-agent — self-hosted runners leak orphan agents on cancelled jobs)
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 700 ~/.ssh
-          chmod 600 ~/.ssh/id_ed25519
+      - name: Authenticate with Teleport
+        id: auth
+        uses: teleport-actions/auth@v2
+        with:
+          proxy: ${{ vars.TELEPORT_PROXY }}
+          token: ${{ secrets.TELEPORT_JOIN_TOKEN }}
+          certificate-ttl: 1h
+          anonymous-telemetry: 1
+
+      - name: Verify Teleport access
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
+          TELEPORT_PROXY: ${{ vars.TELEPORT_PROXY }}
+        run: |
+          tsh --proxy "$TELEPORT_PROXY" ls
+          tsh --proxy "$TELEPORT_PROXY" ssh "$SSH_USER@$TELEPORT_NODE" true
+          if ! ssh -F "$SSH_CONFIG" -G "$TELEPORT_SSH_HOST" | awk '$1 == "proxycommand" && $2 != "none" { found = 1 } END { exit !found }'; then
+            echo "Teleport SSH config has no proxy rule for $TELEPORT_SSH_HOST; check the cluster name" >&2
+            exit 1
+          fi
+          ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Smoke tests
+        env:
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
         run: |
           chmod +x ./scripts/deployment/run-smoke-tests.sh
           ./scripts/deployment/run-smoke-tests.sh
@@ -153,25 +213,45 @@ jobs:
       )
     runs-on: [self-hosted, chatbotx]
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: devel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Init SSH
-        run: |
-          chmod +x ./scripts/deployment/init-ssh.sh
-          ./scripts/deployment/init-ssh.sh
+      - name: Install Teleport
+        uses: teleport-actions/setup@v2
+        with:
+          version: auto
+          proxy: ${{ vars.TELEPORT_PROXY }}
 
-      - name: Write SSH key (no ssh-agent — self-hosted runners leak orphan agents on cancelled jobs)
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 700 ~/.ssh
-          chmod 600 ~/.ssh/id_ed25519
+      - name: Authenticate with Teleport
+        id: auth
+        uses: teleport-actions/auth@v2
+        with:
+          proxy: ${{ vars.TELEPORT_PROXY }}
+          token: ${{ secrets.TELEPORT_JOIN_TOKEN }}
+          certificate-ttl: 1h
+          anonymous-telemetry: 1
+
+      - name: Verify Teleport access
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
+          TELEPORT_PROXY: ${{ vars.TELEPORT_PROXY }}
+        run: |
+          tsh --proxy "$TELEPORT_PROXY" ls
+          tsh --proxy "$TELEPORT_PROXY" ssh "$SSH_USER@$TELEPORT_NODE" true
+          if ! ssh -F "$SSH_CONFIG" -G "$TELEPORT_SSH_HOST" | awk '$1 == "proxycommand" && $2 != "none" { found = 1 } END { exit !found }'; then
+            echo "Teleport SSH config has no proxy rule for $TELEPORT_SSH_HOST; check the cluster name" >&2
+            exit 1
+          fi
+          ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Disable maintenance
+        env:
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
         run: |
           chmod +x ./scripts/deployment/maintenance-off.sh
           ./scripts/deployment/maintenance-off.sh
@@ -185,25 +265,45 @@ jobs:
       needs.deploy.result == 'failure'
     runs-on: [self-hosted, chatbotx]
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: devel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Init SSH
-        run: |
-          chmod +x ./scripts/deployment/init-ssh.sh
-          ./scripts/deployment/init-ssh.sh
+      - name: Install Teleport
+        uses: teleport-actions/setup@v2
+        with:
+          version: auto
+          proxy: ${{ vars.TELEPORT_PROXY }}
 
-      - name: Write SSH key (no ssh-agent — self-hosted runners leak orphan agents on cancelled jobs)
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 700 ~/.ssh
-          chmod 600 ~/.ssh/id_ed25519
+      - name: Authenticate with Teleport
+        id: auth
+        uses: teleport-actions/auth@v2
+        with:
+          proxy: ${{ vars.TELEPORT_PROXY }}
+          token: ${{ secrets.TELEPORT_JOIN_TOKEN }}
+          certificate-ttl: 1h
+          anonymous-telemetry: 1
+
+      - name: Verify Teleport access
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
+          TELEPORT_PROXY: ${{ vars.TELEPORT_PROXY }}
+        run: |
+          tsh --proxy "$TELEPORT_PROXY" ls
+          tsh --proxy "$TELEPORT_PROXY" ssh "$SSH_USER@$TELEPORT_NODE" true
+          if ! ssh -F "$SSH_CONFIG" -G "$TELEPORT_SSH_HOST" | awk '$1 == "proxycommand" && $2 != "none" { found = 1 } END { exit !found }'; then
+            echo "Teleport SSH config has no proxy rule for $TELEPORT_SSH_HOST; check the cluster name" >&2
+            exit 1
+          fi
+          ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Restore apps + maintenance off
+        env:
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
         run: |
           chmod +x ./scripts/deployment/restore.sh
           ./scripts/deployment/restore.sh

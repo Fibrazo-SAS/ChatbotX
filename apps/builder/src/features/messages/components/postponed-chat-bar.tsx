@@ -50,7 +50,11 @@ export function PostponedChatBar({
     ]).catch(() => undefined)
     refreshConversationSummary(conversation.workspaceId)
     toast.success(t("reactivateSuccessTitle"), {
-      description: t("reactivateSuccessDescription"),
+      description: t(
+        conversation.assignedUserId
+          ? "reactivateSuccessDescription"
+          : "unassignedReactivateSuccessDescription",
+      ),
     })
   }
 
@@ -64,7 +68,9 @@ export function PostponedChatBar({
         <ClockIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-sm">{t("barTitle", { time })}</p>
-          <p className="mt-1 text-xs leading-relaxed">{t("barBody")}</p>
+          <p className="mt-1 text-xs leading-relaxed">
+            {t(conversation.assignedUserId ? "barBody" : "unassignedBarBody")}
+          </p>
         </div>
         <Button
           disabled={isPending}

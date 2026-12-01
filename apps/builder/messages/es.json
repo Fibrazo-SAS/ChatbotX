@@ -543,13 +543,16 @@
     "hour12": "Por 12 horas",
     "successTitle": "Atención pospuesta {hours, plural, one {# hora} other {# horas}}",
     "successDescription": "Volverá a tu bandeja a las {time}.",
+    "unassignedSuccessDescription": "Volverá a Sin asignar a las {time}.",
     "failed": "No se pudo posponer el chat. Revisa quién lo atiende e inténtalo de nuevo.",
     "rowLabel": "Pospuesta hasta las {time}",
     "barTitle": "Atención pospuesta hasta las {time}",
     "barBody": "El chat volverá a tu bandeja automáticamente. Si lo necesitas ahora, reactívalo.",
+    "unassignedBarBody": "El chat volverá a Sin asignar automáticamente. Si lo necesitas ahora, reactívalo.",
     "reactivate": "Reactivar ahora",
     "reactivateSuccessTitle": "Atención reactivada",
     "reactivateSuccessDescription": "El chat volvió a tu bandeja.",
+    "unassignedReactivateSuccessDescription": "El chat volvió a Sin asignar.",
     "reactivateFailed": "No se pudo reactivar el chat. Revisa quién lo atiende e inténtalo de nuevo."
   },
   "aiAgent": {

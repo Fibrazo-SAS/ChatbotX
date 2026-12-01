@@ -9,16 +9,16 @@ set -eu
 # `up` las levanta tal cual estaban.
 #
 # Expected environment variables (provided by the workflow):
-#   SSH_USER, BASTION, SERVER, WORKSPACE, COMPOSE_FILES
+#   SSH_USER, SSH_CONFIG, TELEPORT_SSH_HOST, WORKSPACE, COMPOSE_FILES
 
-: "${BASTION:?BASTION is required}"
 : "${SSH_USER:?SSH_USER is required}"
-: "${SERVER:?SERVER is required}"
+: "${SSH_CONFIG:?SSH_CONFIG is required}"
+: "${TELEPORT_SSH_HOST:?TELEPORT_SSH_HOST is required}"
 : "${WORKSPACE:?WORKSPACE is required}"
 
-echo "Restoring apps after failed deploy on ${SERVER}"
+echo "Restoring apps after failed deploy on ${TELEPORT_SSH_HOST}"
 
-ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVER}" "
+ssh -F "${SSH_CONFIG}" -o BatchMode=yes "${SSH_USER}@${TELEPORT_SSH_HOST}" "
   set -eu
   export TERM=xterm;
 
@@ -33,4 +33,4 @@ ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVE
   docker compose ${COMPOSE_FILES} up -d --no-deps builder worker realtime javascript-executor caddy || true;
 "
 
-echo "Restore completed on ${SERVER}"
+echo "Restore completed on ${TELEPORT_SSH_HOST}"

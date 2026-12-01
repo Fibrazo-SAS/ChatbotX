@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 set -eu
 
-# Habilita maintenance mode en el server de ChatbotX (patrón deploy-v3: bastión)
+# Habilita maintenance mode en el server de ChatbotX vía Teleport.
 #
 # Expected environment variables (provided by the workflow):
-#   SSH_USER, BASTION, SERVER, WORKSPACE
+#   SSH_USER, SSH_CONFIG, TELEPORT_SSH_HOST, WORKSPACE
 
-: "${BASTION:?BASTION is required}"
 : "${SSH_USER:?SSH_USER is required}"
-: "${SERVER:?SERVER is required}"
+: "${SSH_CONFIG:?SSH_CONFIG is required}"
+: "${TELEPORT_SSH_HOST:?TELEPORT_SSH_HOST is required}"
 : "${WORKSPACE:?WORKSPACE is required}"
 
-echo "Enabling maintenance mode on ${SERVER}"
+echo "Enabling maintenance mode on ${TELEPORT_SSH_HOST}"
 
-ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVER}" "
+ssh -F "${SSH_CONFIG}" -o BatchMode=yes "${SSH_USER}@${TELEPORT_SSH_HOST}" "
   set -eu
   export TERM=xterm;
   touch ${WORKSPACE}/.maintenance;
 "
 
-echo "Maintenance mode enabled on ${SERVER}"
+echo "Maintenance mode enabled on ${TELEPORT_SSH_HOST}"

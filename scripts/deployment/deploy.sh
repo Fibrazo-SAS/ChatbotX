@@ -12,27 +12,27 @@ set -eu
 # `restore` del workflow (scripts/deployment/restore.sh).
 #
 # Variables de entorno (las pasa el workflow):
-#   SSH_USER, BASTION, SERVER, WORKSPACE, SECRET_NAME, ENV, COMPOSE_FILES
+#   SSH_USER, SSH_CONFIG, TELEPORT_SSH_HOST, WORKSPACE, SECRET_NAME, ENV, COMPOSE_FILES
 
-: "${BASTION:?BASTION is required}"
 : "${SSH_USER:?SSH_USER is required}"
-: "${SERVER:?SERVER is required}"
+: "${SSH_CONFIG:?SSH_CONFIG is required}"
+: "${TELEPORT_SSH_HOST:?TELEPORT_SSH_HOST is required}"
 : "${WORKSPACE:?WORKSPACE is required}"
 : "${SECRET_NAME:?SECRET_NAME is required}"
 
 RSYNC_EXCLUDE="${RSYNC_EXCLUDE:-rsync_exclude}"
 
-echo "Deploying ChatbotX to ${SERVER} (${ENV})"
+echo "Deploying ChatbotX to ${TELEPORT_SSH_HOST} (${ENV})"
 
 # 1. Sync del código (rsync desde el runner, igual que el portal)
 /usr/bin/rsync \
-  -e "ssh -J ${SSH_USER}@${BASTION} -o StrictHostKeyChecking=no" \
+  -e "ssh -F ${SSH_CONFIG} -o BatchMode=yes" \
   -rlz --verbose --checksum --delete --itemize-changes \
   --exclude-from="${RSYNC_EXCLUDE}" \
-  . "${SSH_USER}@${SERVER}:${WORKSPACE}"
+  . "${SSH_USER}@${TELEPORT_SSH_HOST}:${WORKSPACE}"
 
 # 2. Post-sync setup + builds + up (UNA sola sesión SSH en el server)
-ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVER}" "
+ssh -F "${SSH_CONFIG}" -o BatchMode=yes "${SSH_USER}@${TELEPORT_SSH_HOST}" "
   set -eu
   export TERM=xterm;
 
@@ -81,4 +81,4 @@ ssh -J "${SSH_USER}@${BASTION}" -o StrictHostKeyChecking=no "${SSH_USER}@${SERVE
   docker compose ${COMPOSE_FILES} up -d --no-deps filesystem filesystem-init builder worker realtime javascript-executor caddy;
 "
 
-echo "Deploy completed on ${SERVER}"
+echo "Deploy completed on ${TELEPORT_SSH_HOST}"

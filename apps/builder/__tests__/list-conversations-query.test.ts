@@ -148,6 +148,41 @@ describe("listConversations / findConversation last-message sinceTime", () => {
     )
   })
 
+  test.each([
+    [{ contacts: true }, true],
+    [{ superAdmin: true, onlyAssignedContacts: true }, true],
+    [{ contacts: true, onlyAssignedContacts: true }, false],
+    [{ onlyAssignedContacts: true }, false],
+    [{}, false],
+  ])("scopes unassigned postponements for member permissions %j", async (permissions, allowed) => {
+    mocks.getCurrentUserAndTargetWorkspace.mockResolvedValue({
+      user: { id: "me" },
+      targetWorkspaceMember: { permissions },
+    })
+
+    const input = { workspaceId: "ws-1", postponedOnly: true }
+    await listConversations(input, ["chat"])
+    expect(mocks.buildConversationWhere).toHaveBeenCalledWith(
+      "ws-1",
+      expect.anything(),
+      null,
+      expect.objectContaining({ includeUnassignedPostponed: allowed }),
+    )
+    expect(mocks.buildConversationFilterSummaryWheres).toHaveBeenCalledWith(
+      "ws-1",
+      expect.anything(),
+      expect.objectContaining({ includeUnassignedPostponed: allowed }),
+    )
+
+    vi.clearAllMocks()
+    await getConversationFilterSummary(input)
+    expect(mocks.buildConversationFilterSummaryWheres).toHaveBeenCalledWith(
+      "ws-1",
+      expect.anything(),
+      expect.objectContaining({ includeUnassignedPostponed: allowed }),
+    )
+  })
+
   test("anchors each conversation's sinceTime on its own lastActivityAt, not a shared contactInbox anchor", async () => {
     // Same contact, same shared ContactInbox (its lastMessageAt would reflect
     // whichever conversation was most recently active — irrelevant here since

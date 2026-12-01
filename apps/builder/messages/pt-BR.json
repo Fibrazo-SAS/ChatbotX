@@ -543,13 +543,16 @@
     "hour12": "Por 12 horas",
     "successTitle": "Atendimento adiado {hours, plural, one {# hora} other {# horas}}",
     "successDescription": "Voltará para a sua caixa às {time}.",
+    "unassignedSuccessDescription": "Voltará para Não atribuído às {time}.",
     "failed": "Não foi possível adiar o chat. Verifique quem o atende e tente novamente.",
     "rowLabel": "Adiada até às {time}",
     "barTitle": "Atendimento adiado até às {time}",
     "barBody": "O chat voltará para a sua caixa automaticamente. Se precisar dele agora, reative-o.",
+    "unassignedBarBody": "O chat voltará para Não atribuído automaticamente. Se precisar dele agora, reative-o.",
     "reactivate": "Reativar agora",
     "reactivateSuccessTitle": "Atendimento reativado",
     "reactivateSuccessDescription": "O chat voltou para a sua caixa.",
+    "unassignedReactivateSuccessDescription": "O chat voltou para Não atribuído.",
     "reactivateFailed": "Não foi possível reativar o chat. Verifique quem o atende e tente novamente."
   },
   "aiAgent": {

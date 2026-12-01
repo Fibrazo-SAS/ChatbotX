@@ -49,8 +49,9 @@ export function PostponeChatAction({
     conversation,
     session?.user.id,
   )
-  const isMine = assignment.kind === "mine"
-  const disabled = !(session?.user.id && isMine) || isPending
+  const canPostpone =
+    assignment.kind === "mine" || assignment.kind === "unassigned"
+  const disabled = !(session?.user.id && canPostpone) || isPending
 
   const postpone = async (hours: Duration) => {
     if (disabled || pending.current) {

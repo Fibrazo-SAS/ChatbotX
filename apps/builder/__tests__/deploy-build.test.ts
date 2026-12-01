@@ -11,6 +11,19 @@ const dockerfile = readFileSync(
   new URL("../docker/Dockerfile", import.meta.url),
   "utf8",
 )
+const deployWorkflows = [
+  readFileSync(
+    new URL("../../../.github/workflows/deploy-devel.yml", import.meta.url),
+    "utf8",
+  ),
+  readFileSync(
+    new URL(
+      "../../../.github/workflows/deploy-production.yml",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+]
 
 describe("builder deploy configuration", () => {
   it("gives the Docker compiler an overridable 8 GiB heap", () => {
@@ -34,7 +47,7 @@ describe("builder deploy configuration", () => {
   })
 
   it("does not execute storage service names while preparing the SSH command", () => {
-    const start = deployScript.indexOf("\nssh -J ")
+    const start = deployScript.indexOf("\nssh -F ")
     const end = deployScript.indexOf('\necho "Deploy completed', start)
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
@@ -56,8 +69,8 @@ ${deployScript.slice(start, end)}`,
           NODE_ENV: "test",
           PATH: process.env.PATH,
           SSH_USER: "test-user",
-          BASTION: "bastion.invalid",
-          SERVER: "server.invalid",
+          SSH_CONFIG: "/tmp/teleport-ssh-config",
+          TELEPORT_SSH_HOST: "chatbotx.teleport.invalid",
           WORKSPACE: "/isolated/test-workspace",
           SECRET_NAME: "test/unused-secret",
           COMPOSE_FILES: "-f docker-compose.yml -f docker-compose.apps.yml",
@@ -72,5 +85,21 @@ ${deployScript.slice(start, end)}`,
       "--no-deps filesystem filesystem-init builder",
     )
     expect(result.stdout).toContain("cd /isolated/test-workspace")
+  })
+
+  it("uses the Teleport-generated SSH config instead of a bastion key", () => {
+    expect(deployScript).toContain('-e "ssh -F ')
+    expect(deployScript).toContain('-o BatchMode=yes"')
+    expect(deployScript).not.toContain("ssh -J ")
+    expect(deployScript).not.toContain("StrictHostKeyChecking=no")
+  })
+
+  it.each(
+    deployWorkflows,
+  )("authenticates every remote workflow job with Teleport OIDC", (workflow) => {
+    expect(workflow).toContain("id-token: write")
+    expect(workflow.split("teleport-actions/auth@v2")).toHaveLength(6)
+    expect(workflow).not.toContain("SSH_PRIVATE_KEY")
+    expect(workflow).not.toContain("init-ssh.sh")
   })
 })

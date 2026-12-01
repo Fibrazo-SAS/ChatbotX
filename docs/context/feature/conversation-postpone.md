@@ -11,7 +11,7 @@ Ticket #15939 adds the postpone action to the advisor's attention menu and compl
 - `NULL` or a past value: the chat is active.
 - A future value: the chat is postponed and hidden.
 
-The chat stays assigned to the same advisor. Postpone is only available to the current assignee (`assignedUserId === currentUserId`); the server enforces it independently of the menu state.
+The assignment does not change. An eligible advisor can postpone their own chat or a chat with neither an assigned user nor an assigned team. A fully unassigned chat returns to «Sin asignar». Assigned-only members cannot postpone or reactivate unassigned chats; the server enforces these rules independently of the menu state. Chats owned by another advisor or assigned to a team remain ineligible.
 
 The four durations are 1, 4, 8, and 12 hours. `postponeConversationAction` is conversation-scoped and conditional on the user and team assignment the client reviewed. A stale assignment returns `assignmentChanged` with status 409.
 
@@ -27,18 +27,18 @@ A new customer message does not cancel the postpone in this ticket. `updateConve
 
 ## Active detail
 
-After a successful postpone, the client removes the row from the normal list but keeps the active detail open. The chat shows a floating green notice at the top-right: «Atención pospuesta {duración}» and «Volverá a tu bandeja a las HH:MM.» in 24-hour format. The notice is driven by a local `postponeNotices` map and disappears when the chat is reactivated or the postpone ends. The «Pospuestas» filter is the way to find the chat again before the due time.
+After a successful postpone, the client removes the row from the normal list but keeps the active detail open. The chat shows a floating green notice at the top-right: «Atención pospuesta {duración}» and the return destination and time in 24-hour format. Unassigned chats identify «Sin asignar» as the destination. The notice is driven by a local `postponeNotices` map and disappears when the chat is reactivated or the postpone ends. The «Pospuestas» filter is the way to find the chat again before the due time.
 
 ## Postponed view and reactivation
 
 The inbox filter menu has a direct «Pospuestas» entry with a count. The filter sets `postponedOnly`, which changes the predicate from the hide rule to:
 
 - `postponedUntil > now()`;
-- `assignedUserId = currentUserId`.
+- `assignedUserId = currentUserId`, or both assignment fields are null when the member has access to unassigned chats.
 
-Without a current user the query fails closed. The base summary still hides postponed chats, and the summary returns `direct.postponed` for the current advisor. The summary bar shows a «N por volver» pill when that count is positive. The active chip and the clear action include the new filter, and postponed rows show «Pospuesta hasta las HH:MM».
+Without a current user the query fails closed. Assigned-only members see only their own postponed chats; eligible members with broader contact access can also see fully unassigned postponements. The base summary still hides postponed chats, and `direct.postponed` follows the same visibility rule. The summary bar shows a «N por volver» pill when that count is positive. The active chip and the clear action include the new filter, and postponed rows show «Pospuesta hasta las HH:MM».
 
-Opening a postponed chat replaces the composer with `PostponedChatBar`. The bar shows the return time and a «Reactivar ahora» button. `reactivateConversationAction` is conversation-scoped and requires the current assignee; it clears `postponedUntil` only when the value still matches the timestamp the client reviewed. A concurrent re-postpone returns `assignmentChanged` (409). On success the bar unmounts, the composer returns, the row leaves the postponed view, and the summary count decreases.
+Opening a postponed chat replaces the composer with `PostponedChatBar`. The bar shows the return time and a «Reactivar ahora» button. `reactivateConversationAction` is conversation-scoped and accepts the current assignee or an eligible advisor for a fully unassigned chat; it clears `postponedUntil` only when the assignment and timestamp still match those the client reviewed. A concurrent assignment or re-postpone returns `assignmentChanged` (409). On success the bar unmounts, the composer returns, the row leaves the postponed view, and the summary count decreases.
 
 `applyConversationPostpone` reads the current filter at event time. In the normal views it removes a future-postponed row; in the postponed view it reconciles membership so the row stays or appears. `updateConversationViaMessage` follows the same rule: a customer message updates a postponed row while the postponed view is active, and still hides it elsewhere.
 
