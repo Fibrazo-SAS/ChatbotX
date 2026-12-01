@@ -101,5 +101,8 @@ ${deployScript.slice(start, end)}`,
     expect(workflow.split("teleport-actions/auth@v2")).toHaveLength(6)
     expect(workflow).not.toContain("SSH_PRIVATE_KEY")
     expect(workflow).not.toContain("init-ssh.sh")
+    expect(workflow).toMatch(
+      /- name: Enable maintenance\s+env:\s+SSH_CONFIG: \$\{\{ steps\.auth\.outputs\.ssh-config \}\}/,
+    )
   })
 })

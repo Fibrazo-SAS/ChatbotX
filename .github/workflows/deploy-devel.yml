@@ -94,6 +94,8 @@ jobs:
           ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_USER@$TELEPORT_SSH_HOST" true
 
       - name: Enable maintenance
+        env:
+          SSH_CONFIG: ${{ steps.auth.outputs.ssh-config }}
         run: |
           chmod +x ./scripts/deployment/maintenance-on.sh
           ./scripts/deployment/maintenance-on.sh
