@@ -6460,16 +6460,26 @@
       },
       "description": "No reconocemos a este cliente. Consúltalo por tipo y número de documento, o por Gaiia ID. Basta con uno de los dos.",
       "validationError": "Ingresa el ID de Gaiia o el tipo y número de documento. No dejes ningún campo de documento incompleto.",
+      "documentCountry": "País del documento",
+      "documentCountries": {
+        "auto": "Usar país del contacto",
+        "colombia": "Colombia",
+        "argentina": "Argentina"
+      },
       "documentType": "Tipo de documento",
       "selectDocumentType": "Selecciona el tipo",
       "documentTypes": {
         "nationalId": "Cédula de ciudadanía",
         "foreignId": "Cédula de extranjería",
         "taxId": "NIT",
+        "argentinaDni": "DNI",
+        "argentinaCuit": "CUIT",
+        "argentinaCuil": "CUIL",
         "passport": "Pasaporte"
       },
       "documentNumber": "Número de documento",
       "documentNumberPlaceholder": "Ej. 1098765432",
+      "documentNumberPlaceholderArgentina": "Ej. 20-12345678-3",
       "lookup": "Consultar cliente",
       "lookingUp": "Consultando en Sysbrazo…",
       "lookupError": "No se pudo consultar el cliente. Verifica los datos e inténtalo de nuevo."

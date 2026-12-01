@@ -100,13 +100,14 @@ describe("Sysbrazo identification panel", () => {
     container.remove()
   })
 
-  const renderPanel = async () => {
+  const renderPanel = async (countryCode?: string) => {
     await act(async () => {
       root.render(
         <SysbrazoPanel
           contactId="2"
           contactName="Chat contact"
           conversationId="3"
+          countryCode={countryCode}
           workspaceId="1"
         />,
       )
@@ -123,7 +124,7 @@ describe("Sysbrazo identification panel", () => {
     document?: string
     gaiia?: string
   }) => {
-    const select = container.querySelector("select")
+    const select = container.querySelectorAll("select")[1]
     const inputs = container.querySelectorAll<HTMLInputElement>("input")
     if (!(select && inputs[0] && inputs[1])) {
       throw new Error("Identification form missing")
@@ -153,6 +154,18 @@ describe("Sysbrazo identification panel", () => {
         new Event("submit", { bubbles: true, cancelable: true }),
       ),
     )
+  }
+
+  const changeDocumentCountry = async (country: "auto" | "AR" | "CO") => {
+    const select = container.querySelectorAll("select")[0]
+    if (!select) {
+      throw new Error("Document country selector missing")
+    }
+    await act(async () => {
+      select.value = country
+      select.dispatchEvent(new Event("change", { bubbles: true }))
+      await Promise.resolve()
+    })
   }
 
   const submitDocument = async () => {
@@ -197,9 +210,14 @@ describe("Sysbrazo identification panel", () => {
   test("skips the ONU request and disables autodiagnostics when no CPE is assigned", async () => {
     mocks.getClient.mockResolvedValue({
       ...active,
-      lookup: { ...lookup, client: { ...lookup.client, has_cpe: false } },
+      lookup: {
+        ...lookup,
+        client: { ...lookup.client, has_cpe: false },
+      },
     })
+
     await renderPanel()
+
     expect(mocks.getOnu).not.toHaveBeenCalled()
     expect(
       container
@@ -242,7 +260,7 @@ describe("Sysbrazo identification panel", () => {
     expect(documentInput?.className).toContain("border-destructive")
     expect(gaiiaInput?.getAttribute("aria-invalid")).toBe("false")
     expect(
-      container.querySelector("select")?.getAttribute("aria-invalid"),
+      container.querySelectorAll("select")[1]?.getAttribute("aria-invalid"),
     ).toBe("false")
   })
 
@@ -282,6 +300,60 @@ describe("Sysbrazo identification panel", () => {
     })
   })
 
+  test("shows Argentina document types and keeps the Gaiia ID lookup available", async () => {
+    mocks.confirmClient.mockResolvedValue({ found: false })
+    await renderPanel("AR")
+
+    const countrySelect = container.querySelectorAll("select")[0]
+    const documentTypeSelect = container.querySelectorAll("select")[1]
+    expect(countrySelect?.value).toBe("auto")
+    expect(
+      Array.from(documentTypeSelect?.options ?? []).map(
+        (option) => option.value,
+      ),
+    ).toEqual([
+      "",
+      "argentinaDni",
+      "argentinaCuit",
+      "argentinaCuil",
+      "passport",
+    ])
+    expect(container.textContent).toContain(
+      "identify.documentTypes.argentinaDni",
+    )
+    expect(container.textContent).not.toContain(
+      "identify.documentTypes.nationalId",
+    )
+    await fillIdentification({
+      type: "argentinaCuil",
+      document: "20-12345678-3",
+    })
+    await changeDocumentCountry("CO")
+    expect(
+      Array.from(container.querySelectorAll("select")[1]?.options ?? []).map(
+        (option) => option.value,
+      ),
+    ).toEqual(["", "nationalId", "foreignId", "taxId", "passport"])
+    expect(container.querySelectorAll("select")[1]?.value).toBe("")
+    expect(
+      container.querySelectorAll<HTMLInputElement>("input")[0]?.value,
+    ).toBe("20-12345678-3")
+    await changeDocumentCountry("AR")
+    expect(container.querySelector("input")?.getAttribute("placeholder")).toBe(
+      "identify.documentNumberPlaceholderArgentina",
+    )
+    expect(container.querySelectorAll("input")[1]?.inputMode).toBe("numeric")
+
+    await fillIdentification({ gaiia: "123" })
+    await submit()
+    expect(mocks.confirmClient).toHaveBeenCalledWith({
+      workspaceId: "1",
+      contactId: "2",
+      conversationId: "3",
+      gaiiaId: "123",
+    })
+  })
+
   test.each([
     {},
     { type: "nationalId" },
@@ -297,10 +369,10 @@ describe("Sysbrazo identification panel", () => {
     const alert = container.querySelector('[role="alert"]')
     expect(alert?.textContent).toBe("identify.validationError")
     expect(
-      container.querySelector("select")?.getAttribute("aria-describedby"),
+      container.querySelectorAll("select")[1]?.getAttribute("aria-describedby"),
     ).toBe(alert?.id)
     expect(
-      container.querySelector("select")?.getAttribute("aria-invalid"),
+      container.querySelectorAll("select")[1]?.getAttribute("aria-invalid"),
     ).toBe("true")
     await fillIdentification({ gaiia: "123" })
     expect(container.textContent).not.toContain("identify.validationError")

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 import {
   isNumericDocument,
   isPassportLikeDocument,
+  normalizeArgentinaDocumentId,
   normalizeDocumentId,
 } from "../sysbrazo-config"
 
@@ -28,6 +29,16 @@ describe("normalizeDocumentId", () => {
   test("rejects invalid characters", () => {
     expect(normalizeDocumentId("10-45-123")).toBeNull()
     expect(normalizeDocumentId("abc")).toBeNull()
+  })
+})
+
+describe("normalizeArgentinaDocumentId", () => {
+  test("removes CUIT/CUIL hyphen separators before standard validation", () => {
+    expect(normalizeArgentinaDocumentId("20-12345678-3")).toBe("20123456783")
+  })
+
+  test("retains the shared document length validation", () => {
+    expect(normalizeArgentinaDocumentId("1-2-3")).toBeNull()
   })
 })
 

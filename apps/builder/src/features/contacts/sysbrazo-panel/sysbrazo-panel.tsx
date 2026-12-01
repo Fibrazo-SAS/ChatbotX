@@ -25,6 +25,7 @@ import type {
   SysbrazoOnuStatus,
 } from "../schema/sysbrazo-client"
 import type { SysbrazoContactValidationField } from "../schema/sysbrazo-support"
+import type { argentinaDocumentTypes } from "../sysbrazo-config"
 import { AutodiagnosticBlock } from "./autodiagnostic-block"
 import { ContactBlock } from "./contact-block"
 import {
@@ -39,7 +40,13 @@ import { PanelSection } from "./panel-section"
 import { ServicesBlock } from "./services-block"
 import { TicketsBlock } from "./tickets-block"
 
-type DocumentType = "nationalId" | "foreignId" | "taxId" | "passport"
+type DocumentType =
+  | "nationalId"
+  | "foreignId"
+  | "taxId"
+  | "passport"
+  | (typeof argentinaDocumentTypes)[number]
+type DocumentCountrySelection = "auto" | "AR" | "CO"
 
 /** Card "no registra como cliente": skeleton de la card principal en grande. */
 const NotRegisteredCard = () => {
@@ -216,6 +223,8 @@ type LookupFeedback = {
 }
 
 type IdentificationFormProps = {
+  countryCode?: string | null
+  documentCountrySelection: DocumentCountrySelection
   description: string
   documentType: DocumentType | ""
   documentNumber: string
@@ -225,6 +234,7 @@ type IdentificationFormProps = {
   lookupError: boolean
   loading: boolean
   onDocumentTypeChange: (value: DocumentType | "") => void
+  onDocumentCountrySelectionChange: (value: DocumentCountrySelection) => void
   onDocumentNumberChange: (value: string) => void
   onGaiiaIdChange: (value: string) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -236,6 +246,8 @@ type IdentificationFormProps = {
  * se usó (documento o Gaiia ID), no a una tarjeta genérica.
  */
 const IdentificationForm = ({
+  countryCode,
+  documentCountrySelection,
   description,
   documentType,
   documentNumber,
@@ -245,6 +257,7 @@ const IdentificationForm = ({
   lookupError,
   loading,
   onDocumentTypeChange,
+  onDocumentCountrySelectionChange,
   onDocumentNumberChange,
   onGaiiaIdChange,
   onSubmit,
@@ -287,6 +300,36 @@ const IdentificationForm = ({
       ) : null}
       <label className="block space-y-1">
         <span className="font-semibold text-[11.5px] text-card-foreground">
+          {t("identify.documentCountry")}
+        </span>
+        <span className="relative block">
+          <select
+            className="h-9 w-full appearance-none rounded-lg border border-border bg-card px-3 pe-8 text-[12.5px] text-card-foreground outline-none transition-colors focus:border-primary"
+            disabled={loading}
+            name="documentCountry"
+            onChange={(event) =>
+              onDocumentCountrySelectionChange(
+                event.target.value as DocumentCountrySelection,
+              )
+            }
+            value={documentCountrySelection}
+          >
+            <option value="auto">{t("identify.documentCountries.auto")}</option>
+            <option value="CO">
+              {t("identify.documentCountries.colombia")}
+            </option>
+            <option value="AR">
+              {t("identify.documentCountries.argentina")}
+            </option>
+          </select>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+        </span>
+      </label>
+      <label className="block space-y-1">
+        <span className="font-semibold text-[11.5px] text-card-foreground">
           {t("identify.documentType")}
         </span>
         <span className="relative block">
@@ -301,13 +344,31 @@ const IdentificationForm = ({
             value={documentType}
           >
             <option value="">{t("identify.selectDocumentType")}</option>
-            <option value="nationalId">
-              {t("identify.documentTypes.nationalId")}
-            </option>
-            <option value="foreignId">
-              {t("identify.documentTypes.foreignId")}
-            </option>
-            <option value="taxId">{t("identify.documentTypes.taxId")}</option>
+            {countryCode === "AR" ? (
+              <>
+                <option value="argentinaDni">
+                  {t("identify.documentTypes.argentinaDni")}
+                </option>
+                <option value="argentinaCuit">
+                  {t("identify.documentTypes.argentinaCuit")}
+                </option>
+                <option value="argentinaCuil">
+                  {t("identify.documentTypes.argentinaCuil")}
+                </option>
+              </>
+            ) : (
+              <>
+                <option value="nationalId">
+                  {t("identify.documentTypes.nationalId")}
+                </option>
+                <option value="foreignId">
+                  {t("identify.documentTypes.foreignId")}
+                </option>
+                <option value="taxId">
+                  {t("identify.documentTypes.taxId")}
+                </option>
+              </>
+            )}
             <option value="passport">
               {t("identify.documentTypes.passport")}
             </option>
@@ -333,7 +394,11 @@ const IdentificationForm = ({
           }`}
           disabled={loading}
           onChange={(event) => onDocumentNumberChange(event.target.value)}
-          placeholder={t("identify.documentNumberPlaceholder")}
+          placeholder={
+            countryCode === "AR"
+              ? t("identify.documentNumberPlaceholderArgentina")
+              : t("identify.documentNumberPlaceholder")
+          }
           value={documentNumber}
         />
         {documentError ? (
@@ -420,6 +485,7 @@ type SysbrazoPanelProps = {
   workspaceId: string
   contactId: string
   conversationId: string
+  countryCode?: string | null
   contactName?: string | null
   contextRefreshSignal?: unknown
   lastInteractionAt?: Date | string | null
@@ -440,6 +506,7 @@ const SysbrazoPanelContent = ({
   workspaceId,
   contactId,
   conversationId,
+  countryCode,
   contextRefreshSignal,
   lastInteractionAt,
 }: SysbrazoPanelProps) => {
@@ -456,6 +523,8 @@ const SysbrazoPanelContent = ({
   const [refreshingOnu, setRefreshingOnu] = useState(false)
   const [error, setError] = useState(false)
   const [documentType, setDocumentType] = useState<DocumentType | "">("")
+  const [documentCountrySelection, setDocumentCountrySelection] =
+    useState<DocumentCountrySelection>("auto")
   const [documentNumber, setDocumentNumber] = useState("")
   const [gaiiaId, setGaiiaId] = useState("")
   const [identificationOpen, setIdentificationOpen] = useState(true)
@@ -466,6 +535,18 @@ const SysbrazoPanelContent = ({
   const [manualLookupLoading, setManualLookupLoading] = useState(false)
   const [manualLookupError, setManualLookupError] = useState(false)
   const [identificationError, setIdentificationError] = useState(false)
+  const documentCountryCode =
+    documentCountrySelection === "auto" ? countryCode : documentCountrySelection
+
+  const handleDocumentCountrySelectionChange = (
+    value: DocumentCountrySelection,
+  ) => {
+    setDocumentCountrySelection(value)
+    setDocumentType("")
+    setLookupFeedback(null)
+    setManualLookupError(false)
+    setIdentificationError(false)
+  }
 
   // Guard contra resoluciones fuera de orden: al cambiar de contacto/
   // documento, la última petición emitida gana (una respuesta vieja y lenta
@@ -758,13 +839,18 @@ const SysbrazoPanelContent = ({
             title={t("identify.other.title")}
           >
             <IdentificationForm
+              countryCode={documentCountryCode}
               description={t("identify.other.description")}
+              documentCountrySelection={documentCountrySelection}
               documentNumber={documentNumber}
               documentType={documentType}
               gaiiaId={gaiiaId}
               loading={manualLookupLoading || loading}
               lookupError={manualLookupError}
               lookupFeedback={lookupFeedback}
+              onDocumentCountrySelectionChange={
+                handleDocumentCountrySelectionChange
+              }
               onDocumentNumberChange={(value) => {
                 setDocumentNumber(value)
                 setLookupFeedback(null)
@@ -860,13 +946,18 @@ const SysbrazoPanelContent = ({
             title={t("identify.title")}
           >
             <IdentificationForm
+              countryCode={documentCountryCode}
               description={t("identify.description")}
+              documentCountrySelection={documentCountrySelection}
               documentNumber={documentNumber}
               documentType={documentType}
               gaiiaId={gaiiaId}
               loading={manualLookupLoading || loading}
               lookupError={manualLookupError}
               lookupFeedback={lookupFeedback}
+              onDocumentCountrySelectionChange={
+                handleDocumentCountrySelectionChange
+              }
               onDocumentNumberChange={(value) => {
                 setDocumentNumber(value)
                 setLookupFeedback(null)

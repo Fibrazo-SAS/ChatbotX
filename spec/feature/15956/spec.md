@@ -12,6 +12,7 @@
 
 - Ticket #15956 requirements and acceptance criteria.
 - Seven reference states supplied by the user as a prototype (`a31`–`a41`): unidentified panel, document lookup, document not found, Gaiia ID lookup, identified client, expandable "Consultar otro cliente", and other client not found.
+- Redmine feedback from 2026-11-27: identification works for the tested Colombian case; the Argentina customer case needs its document types/numbers and Gaiia ID handled appropriately. A customer without an assigned CPE must not be able to start autodiagnostics (tracked separately from this Argentina slice).
 - Existing panel: `apps/builder/src/features/contacts/sysbrazo-panel/sysbrazo-panel.tsx`.
 - Existing confirm endpoint: `apps/builder/src/features/contacts/api/private.ts::confirmSysbrazoClientByDocumentAuthenticatedAPI`.
 
@@ -49,6 +50,15 @@ A failed lookup from the "Consultar otro cliente" form must not clear, hide, or 
 - [ ] CA-04 Expanding shows the prompt and the form; a found client replaces the current one (R4).
 - [ ] CA-05 A missing other client leaves the current client card intact and the message says it remains (R5).
 
+### Argentina feedback addendum — current slice
+
+- [x] CA-06 For an Argentina contact, the identification form offers Argentina-appropriate document types while preserving the existing options for other countries.
+- [x] CA-07 Argentina document numbers are accepted and normalized by the authenticated lookup without weakening validation for existing document types.
+- [x] CA-08 Argentina Gaiia ID lookup uses the supported input format and existing identity-verification flow.
+- [x] CA-09 The advisor can override the contact-country suggestion and manually select Argentina or Colombia document types.
+
+Implementation assumption to verify against the current Sysbrazo integration contract: use the contact's ISO country code (`AR`) to select Argentina-specific options; initially support DNI, CUIT, CUIL, and passport. The current lookup API accepts a document number and has a numeric Gaiia ID constraint; do not change the Gaiia ID format unless repository/API evidence requires it.
+
 ## Do's and Don'ts
 
 - Reuse the existing `sysbrazoClientMultimediaService` identity lock/version flow; do not add a second identification store.
@@ -56,6 +66,7 @@ A failed lookup from the "Consultar otro cliente" form must not clear, hide, or 
 - Keep translations in `en`, `es`, `pt-BR`, and `pt-PT`; user-facing strings go through `useTranslations`.
 - Do not add a Gaiia ID pill to the chat header: ticket #15956 only covers the contact panel, and the reference chat header is a broader mock.
 - Do not change the worker identification path; the reserve-late change is scoped to the authenticated confirm endpoint.
+- Keep the no-CPE autodiagnostic feedback out of this Argentina-specific slice; it is a separate behavior with its own authorization/eligibility path.
 
 ## Docs to update
 

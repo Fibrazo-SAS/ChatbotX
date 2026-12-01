@@ -26,6 +26,13 @@ export const SYSBRAZO_ONU_PATH = "/api/krill/cpe-onu-status"
 /** Nombre del custom field del contacto que guarda el documento. */
 export const SYSBRAZO_DOCUMENT_FIELD_NAME = "document_id"
 
+/** Additional document identifiers supported by Sysbrazo for Argentina. */
+export const argentinaDocumentTypes = [
+  "argentinaDni",
+  "argentinaCuit",
+  "argentinaCuil",
+] as const
+
 /**
  * Regla de Sysbrazo (`getClientByDocumentId`): dígitos 5–20 o pasaporte
  * alfanumérico 6–12. Se replica aquí para validar antes de consultar.
@@ -56,6 +63,14 @@ export const normalizeDocumentId = (raw: string): string | null => {
   }
   return null
 }
+
+/**
+ * Argentina CUIT/CUIL values are commonly entered with hyphens
+ * (`20-12345678-3`). Strip those separators only for Argentina's local
+ * document types so existing passport and Colombian validation is unchanged.
+ */
+export const normalizeArgentinaDocumentId = (raw: string): string | null =>
+  normalizeDocumentId(raw.replaceAll("-", ""))
 
 /** URL del botón "Ir Sysbrazo" (ticket #15467). */
 export const sysbrazoInstallationUrl = (
