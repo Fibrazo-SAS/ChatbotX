@@ -16,6 +16,7 @@ type ActionHandler = (args: {
     workspaceId?: string | null
     signupSessionId?: string | null
     accessToken?: string | null
+    appSecret?: string | null
     code?: string | null
   }
 }) => Promise<unknown>
@@ -30,6 +31,8 @@ const {
   findActiveSignupSessionMock,
   createIdMock,
   dbTransactionMock,
+  debugTokenMock,
+  debugTokenOrThrowMock,
   exchangeAccessTokenMock,
   findConnectedPhoneNumberIdsMock,
   findWabaMock,
@@ -56,6 +59,8 @@ const {
   findActiveSignupSessionMock: vi.fn(),
   createIdMock: vi.fn(),
   dbTransactionMock: vi.fn(),
+  debugTokenMock: vi.fn(),
+  debugTokenOrThrowMock: vi.fn(),
   exchangeAccessTokenMock: vi.fn(),
   findConnectedPhoneNumberIdsMock: vi.fn(),
   findWabaMock: vi.fn(),
@@ -150,7 +155,8 @@ vi.mock("@chatbotx.io/integration-whatsapp", () => ({
 }))
 
 vi.mock("@chatbotx.io/integration-whatsapp/api/auth", () => ({
-  debugToken: vi.fn(),
+  debugToken: debugTokenMock,
+  debugTokenOrThrow: debugTokenOrThrowMock,
   exchangeAccessToken: exchangeAccessTokenMock,
   getSharedWabaId: getSharedWabaIdMock,
 }))
@@ -201,6 +207,8 @@ vi.mock("next-intl/server", () => ({
         "Selected WhatsApp phone number was not found.",
       "whatsapp.connect.errors.unableToVerifyToken":
         "Unable to verify the WhatsApp token.",
+      "whatsapp.connect.errors.invalidAppSecret":
+        "The App Secret does not match the Meta app that issued this access token.",
       "whatsapp.connect.errors.wabaMismatch":
         "Selected WhatsApp Business Account does not match the authorization.",
       "whatsapp.connect.errors.wabaResolveFailed":
@@ -692,5 +700,61 @@ describe("connectWhatsappAction registration", () => {
         },
       }),
     ).rejects.toThrow("Channel limit reached for this plan")
+  })
+})
+
+describe("connectWhatsappAction manual App Secret", () => {
+  const manualInput = (appSecret: string | null) => ({
+    businessId: "business-1",
+    wabaId: "waba-1",
+    connectExisting: true,
+    transferPhoneNumber: false,
+    manualConnect: true,
+    marketingMessageLite: false,
+    phoneNumberId: selectedPhoneNumber.id,
+    workspaceId: "ws-1",
+    signupSessionId: null,
+    accessToken: "manual-token",
+    appSecret,
+    code: null,
+  })
+
+  beforeEach(() => {
+    debugTokenMock.mockResolvedValue({ app_id: "app-123", is_valid: true })
+  })
+
+  test("rejects an App Secret that does not belong to the token's app, before saving anything", async () => {
+    // Graph refuses the `{app-id}|{app-secret}` app token when the pair is wrong.
+    debugTokenOrThrowMock.mockRejectedValue(
+      new Error("Error validating client secret"),
+    )
+
+    await expect(
+      callConnectWhatsappAction({
+        ctx: { user: { id: "user-1" } },
+        parsedInput: manualInput("wrong-secret"),
+      }),
+    ).rejects.toThrow(
+      "The App Secret does not match the Meta app that issued this access token.",
+    )
+
+    expect(debugTokenOrThrowMock).toHaveBeenCalledWith(
+      "manual-token",
+      "app-123|wrong-secret",
+    )
+    expect(dbTransactionMock).not.toHaveBeenCalled()
+  })
+
+  test("rejects when the access token's app cannot be resolved", async () => {
+    debugTokenMock.mockResolvedValue(null)
+
+    await expect(
+      callConnectWhatsappAction({
+        ctx: { user: { id: "user-1" } },
+        parsedInput: manualInput("app-secret"),
+      }),
+    ).rejects.toThrow("Unable to verify the WhatsApp token.")
+
+    expect(dbTransactionMock).not.toHaveBeenCalled()
   })
 })

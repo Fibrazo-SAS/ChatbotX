@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
+import { signedWebhookRequest, TEST_APP_SECRET } from "./signed-webhook-request"
 
 const { mockLogger } = vi.hoisted(() => ({
   mockLogger: {
@@ -241,11 +242,8 @@ describe("webhookHandler automatic events", () => {
 
     await expect(
       webhookHandler({
-        config: { verifyToken: "verify-token" },
-        req: new Request("https://example.com/webhook", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }),
+        config: { verifyToken: "verify-token", clientSecret: TEST_APP_SECRET },
+        req: signedWebhookRequest(JSON.stringify(payload)),
         queue: { add: queueAdd },
       } as unknown as Parameters<typeof webhookHandler>[0]),
     ).resolves.toBe("ok")
@@ -311,11 +309,8 @@ describe("webhookHandler automatic events", () => {
 
     await expect(
       webhookHandler({
-        config: { verifyToken: "verify-token" },
-        req: new Request("https://example.com/webhook", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }),
+        config: { verifyToken: "verify-token", clientSecret: TEST_APP_SECRET },
+        req: signedWebhookRequest(JSON.stringify(payload)),
         queue: { add: queueAdd },
       } as unknown as Parameters<typeof webhookHandler>[0]),
     ).resolves.toBe("ok")

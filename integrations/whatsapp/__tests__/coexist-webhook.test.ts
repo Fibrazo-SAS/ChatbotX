@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { extractCoexistPayloads, webhookHandler } from "../src/handlers/webhook"
+import { signedWebhookRequest } from "./signed-webhook-request"
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -272,12 +273,10 @@ vi.mock("whatsapp-api-js/middleware/next", () => ({
 }))
 
 /** Build a minimal Request that looks like a WhatsApp POST webhook. */
+// Signed with the same secret as `baseConfig`, so the handler's signature
+// check passes and these tests exercise the handle_post race behind it.
 const makePostRequest = (body: unknown) =>
-  new Request("https://example.com/webhook", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
+  signedWebhookRequest(JSON.stringify(body), "secret")
 
 /** A minimal coexist body envelope with a history payload. */
 const coexistBody = {
@@ -336,6 +335,10 @@ describe("webhookHandler — H2 setTimeout race", () => {
       queue,
     })
 
+    // Signature verification (Web Crypto) runs before handle_post starts;
+    // wait for it so the 300 ms guard is armed before timers advance.
+    await vi.waitFor(() => expect(handlePostMock).toHaveBeenCalled())
+
     // Advance past the internal 300 ms guard — handle_post is still pending.
     // In the OLD code the enqueue check would run here with hmacVerified=false.
     // In the NEW code the handler is waiting for handle_post to resolve.
@@ -372,6 +375,8 @@ describe("webhookHandler — H2 setTimeout race", () => {
       req: makePostRequest(coexistBody),
       queue,
     })
+
+    await vi.waitFor(() => expect(handlePostMock).toHaveBeenCalled())
 
     // Advance past the 300 ms guard; handle_post is still pending.
     await vi.advanceTimersByTimeAsync(400)

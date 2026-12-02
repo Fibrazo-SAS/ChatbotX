@@ -13,7 +13,15 @@ import type {
 
 export type WhatsappConfig = BaseConfig & {
   verifyToken?: string
+  /** Meta App Secret — the key for `x-hub-signature-256` verification. */
   clientSecret?: string
+  /**
+   * Legacy escape hatch for manual integrations connected before the App
+   * Secret was collected: with no secret to verify against, the POST is
+   * accepted (and logged) instead of rejected. Never set this when a secret is
+   * available — the platform webhook always verifies.
+   */
+  allowUnsignedWebhook?: boolean
 }
 
 export type WhatsappAuthValue = Oauth2AuthValue & {

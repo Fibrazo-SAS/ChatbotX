@@ -9,7 +9,12 @@ export type TelegramConfig = BaseConfig & {
   }
 }
 
-export type TelegramAuthValue = SecretTextAuthValue
+export type TelegramAuthValue = SecretTextAuthValue & {
+  metadata?: {
+    /** `secret_token` registered with `setWebhook`; absent on legacy bots. */
+    webhookSecretToken?: string
+  }
+}
 
 export type TelegramActions = {
   connect: (props: { botToken: string }) => Promise<{
@@ -19,6 +24,7 @@ export type TelegramActions = {
   registerWebhook: (props: {
     botToken: string
     webhookUrl: string
+    secretToken: string
   }) => Promise<void>
 }
 

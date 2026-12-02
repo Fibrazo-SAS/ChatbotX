@@ -52,6 +52,12 @@ export async function buildAuthValue(params: {
   phoneNumber: WhatsappPhoneNumber
   businessId: string
   isManual: boolean
+  /**
+   * Manual connect only: the customer's own Meta App Secret (already checked
+   * against the token's app by the caller). The manual webhook route verifies
+   * `x-hub-signature-256` with it.
+   */
+  manualAppSecret?: string | null
 }): Promise<WhatsappAuthValue> {
   const {
     whatsappSettings,
@@ -63,6 +69,7 @@ export async function buildAuthValue(params: {
     phoneNumber,
     businessId,
     isManual,
+    manualAppSecret,
   } = params
 
   let redirectUrl = webhookUrl
@@ -82,15 +89,16 @@ export async function buildAuthValue(params: {
   }
 
   // Don't mutate the caller's credential object (repo immutability rule). On
-  // manual connect there is no reseller client secret, and the app id is derived
-  // from the access token rather than the stored config.
+  // manual connect the customer's own app signs the webhooks, so the secret is
+  // the App Secret they entered (never the platform's), and the app id is
+  // derived from the access token rather than the stored config.
   let clientId = whatsappSettings.clientId
   let clientSecret = whatsappSettings.clientSecret
 
   if (isManual) {
     metadata.isManual = true
 
-    clientSecret = ""
+    clientSecret = manualAppSecret ?? ""
 
     const tokenData = await debugToken(accessToken)
     clientId = tokenData?.app_id ?? ""

@@ -315,18 +315,6 @@ const handleTiktokWebhook = async (req: NextRequest) => {
     return new Response("ok")
   }
 
-  if (eventType === "authorization.removed") {
-    await db
-      .update(inboxModel)
-      .set({ status: inboxStatuses.enum.disconnected })
-      .where(eq(inboxModel.id, integrationTiktok.inboxId))
-    logger.info(
-      { openId: userOpenId },
-      "TikTok authorization removed — inbox marked disconnected",
-    )
-    return new Response("ok")
-  }
-
   const auth = integrationTiktok.auth as TiktokAuthValue
 
   // Reconstruct request because req.text() already consumed the body
@@ -344,11 +332,26 @@ const handleTiktokWebhook = async (req: NextRequest) => {
   }
 
   try {
+    // handleRequest verifies the TikTok-Signature header first and throws on a
+    // bad or missing one, so nothing below runs for a forged request.
     const result = await integration.handleRequest({
       config: tiktokConfig,
       req: reqWithBody,
       queue: integrationQueue,
     })
+
+    // Only act on the deauthorization once the signature has been verified:
+    // `user_openid` alone is not proof the event came from TikTok.
+    if (eventType === "authorization.removed") {
+      await db
+        .update(inboxModel)
+        .set({ status: inboxStatuses.enum.disconnected })
+        .where(eq(inboxModel.id, integrationTiktok.inboxId))
+      logger.info(
+        { openId: userOpenId },
+        "TikTok authorization removed — inbox marked disconnected",
+      )
+    }
 
     return new Response(result as BodyInit)
   } catch (e: unknown) {

@@ -15,6 +15,10 @@ import {
 } from "../lib/automatic-events"
 import { logger } from "../lib/logger"
 import { extractWhatsappStatusRecipientUserId } from "../lib/raw-identity"
+import {
+  verifyWhatsappSignature,
+  WHATSAPP_SIGNATURE_HEADER,
+} from "../lib/webhook-signature"
 import type { WhatsappConfig } from "../schema"
 
 /** One buffered Coexistence history slice keyed by its phone number. */
@@ -315,22 +319,48 @@ const handleGetHandshake = async (
   return await middleware.get(params)
 }
 
-const readVerifiedPostPayloads = async (
-  req: Request,
-): Promise<{
-  rawBodyBuffer: ArrayBuffer
+/**
+ * Rejects the POST unless `x-hub-signature-256` is a valid HMAC of the raw
+ * body under the Meta App Secret. Runs before any payload is parsed or
+ * enqueued, so a forged request can never reach the queue.
+ */
+const assertWebhookSignature = async (
+  props: HandleRequestProps<WhatsappConfig>,
+  rawBody: ArrayBuffer,
+): Promise<void> => {
+  const appSecret = props.config.clientSecret
+  if (!appSecret) {
+    if (props.config.allowUnsignedWebhook) {
+      logger.warn(
+        "Whatsapp manual webhook accepted without signature check: no App Secret stored for this integration",
+      )
+      return
+    }
+    throw new SdkException("Missing app secret for webhook verification")
+  }
+
+  const isValid = await verifyWhatsappSignature({
+    rawBody,
+    signatureHeader: props.req.headers.get(WHATSAPP_SIGNATURE_HEADER),
+    appSecret,
+  })
+  if (!isValid) {
+    throw new SdkException("Invalid webhook signature")
+  }
+}
+
+const extractPostPayloads = (
+  rawBodyBuffer: ArrayBuffer,
+): {
   coexistPayloads: CoexistPayload[]
   automaticEventPayloads: AutomaticEventPayload[]
   statusPayloads: WhatsappStatusPayload[]
-}> => {
-  let rawBodyBuffer = new ArrayBuffer(0)
-  let rawBodyText = ""
+} => {
   let coexistPayloads: CoexistPayload[] = []
   let automaticEventPayloads: AutomaticEventPayload[] = []
   let statusPayloads: WhatsappStatusPayload[] = []
   try {
-    rawBodyBuffer = await req.arrayBuffer()
-    rawBodyText = new TextDecoder().decode(rawBodyBuffer)
+    const rawBodyText = new TextDecoder().decode(rawBodyBuffer)
     const rawBody = JSON.parse(rawBodyText) as unknown
     coexistPayloads = extractCoexistPayloads(rawBody)
     statusPayloads = extractWhatsappStatusPayloads(rawBody)
@@ -347,7 +377,6 @@ const readVerifiedPostPayloads = async (
   }
 
   return {
-    rawBodyBuffer,
     coexistPayloads,
     automaticEventPayloads,
     statusPayloads,
@@ -398,9 +427,10 @@ const capturePostResult = async (input: {
     }, 300)
   })
 
-  // Always await handle_post to completion so hmacVerified reflects the
-  // actual HMAC outcome — even if the middleware callbacks fired first or
-  // the 300 ms guard already resolved the inner promise above.
+  // Always await handle_post to completion so a parse failure surfaces —
+  // even if the middleware callbacks fired first or the 300 ms guard already
+  // resolved the inner promise above. The HMAC itself is checked earlier by
+  // `assertWebhookSignature`, before this runs.
   const handlePostStatus = await handlePostPromise
   if (handlePostStatus !== 200) {
     throw new SdkException("Failed to handle webhook")
@@ -530,6 +560,9 @@ export const webhookHandler = async (
   props: HandleRequestProps<WhatsappConfig>,
 ) => {
   const { version = DEFAULT_API_VERSION } = props.config
+  // `secure: false` only skips the library's own HMAC check: the signature is
+  // verified explicitly by `assertWebhookSignature` before the middleware
+  // ever sees the body.
   const middleware = new Middleware({
     token: "",
     webhookVerifyToken: props.config.verifyToken as string,
@@ -542,17 +575,16 @@ export const webhookHandler = async (
   }
 
   if (props.req.method === "POST") {
+    // Read the body once as raw bytes — HTTP body is a one-shot stream.
+    // Using arrayBuffer() preserves the exact bytes for HMAC verification;
+    // text() would silently re-encode, risking a signature mismatch on
+    // non-ASCII payloads. We decode to string only for JSON parsing.
+    const rawBodyBuffer = await props.req.arrayBuffer()
+    await assertWebhookSignature(props, rawBodyBuffer)
+
     try {
-      // Read the body once as raw bytes — HTTP body is a one-shot stream.
-      // Using arrayBuffer() preserves the exact bytes for HMAC verification;
-      // text() would silently re-encode, risking a signature mismatch on
-      // non-ASCII payloads. We decode to string only for JSON parsing.
-      const {
-        rawBodyBuffer,
-        coexistPayloads,
-        automaticEventPayloads,
-        statusPayloads,
-      } = await readVerifiedPostPayloads(props.req)
+      const { coexistPayloads, automaticEventPayloads, statusPayloads } =
+        extractPostPayloads(rawBodyBuffer)
       const result = await capturePostResult({
         req: props.req,
         rawBodyBuffer,

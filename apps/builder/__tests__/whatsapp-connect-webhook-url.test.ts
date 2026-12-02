@@ -116,4 +116,24 @@ describe("buildAuthValue", () => {
     expect(input.clientId).toBe(whatsappSettings.clientId)
     expect(input.clientSecret).toBe(whatsappSettings.clientSecret)
   })
+
+  test("manual stores the customer's App Secret, never the platform secret", async () => {
+    const auth = await buildAuthValue({
+      whatsappSettings,
+      accessToken: "token",
+      verifyToken: "verify-token",
+      webhookUrl: `${BROKER_ORIGIN}/integrations/whatsapp/webhook/int-42`,
+      originUrl: BROKER_ORIGIN,
+      wabaId: "waba-1",
+      phoneNumber,
+      businessId: "biz-1",
+      isManual: true,
+      manualAppSecret: "customer-app-secret",
+    })
+
+    // The manual webhook route verifies x-hub-signature-256 with this value,
+    // so it must be the secret of the customer's own app.
+    expect(auth.clientSecret).toBe("customer-app-secret")
+    expect(auth.clientSecret).not.toBe(whatsappSettings.clientSecret)
+  })
 })

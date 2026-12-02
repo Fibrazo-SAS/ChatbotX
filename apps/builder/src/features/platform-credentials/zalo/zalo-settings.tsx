@@ -209,6 +209,7 @@ export function EditZaloSettingsForm({
             version: publicConfig?.version ?? "v2.0",
             verifyToken: publicConfig?.verifyToken ?? "",
             clientSecret: "",
+            oaSecretKey: "",
           } satisfies ZaloCredentialUpdate,
         },
       },
@@ -235,6 +236,13 @@ export function EditZaloSettingsForm({
           label={t("fields.appSecret.label")}
           name="clientSecret"
           required
+          type="password"
+        />
+
+        <InputField
+          description={t("fields.oaSecretKey.description")}
+          label={t("fields.oaSecretKey.label")}
+          name="oaSecretKey"
           type="password"
         />
 

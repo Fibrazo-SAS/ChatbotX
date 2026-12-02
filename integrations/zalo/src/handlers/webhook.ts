@@ -3,6 +3,7 @@ import {
   type HandleRequestProps,
   SdkException,
 } from "@chatbotx.io/sdk"
+import { logger } from "../lib/logger"
 import { sha256Hex, timingSafeStringEqual } from "../lib/webhook"
 import type { ZaloConfig } from "../schema/definition"
 import {
@@ -56,28 +57,47 @@ const enqueueZaloStatus = async (
   }
 }
 
-const _verifyWebhookSignature = async (
-  payload: ZaloWebhookEvent,
-  signature: string,
-  config: ZaloConfig,
-): Promise<boolean> => {
-  try {
-    const elements = signature.split("=")
-    if (elements.length !== 2) {
-      return false
-    }
+const SIGNATURE_HEADER = "X-ZEvent-Signature"
+const SIGNATURE_PREFIX = "mac="
 
-    const signatureHash = elements[1]
+/**
+ * Zalo signs each delivery as `mac=` + sha256(appId + body + timestamp +
+ * OA Secret Key). The body must be the raw text as received: the earlier
+ * (disabled) check re-serialised the parsed payload, which changes the bytes,
+ * and keyed it with our own `verifyToken` instead of the OA Secret Key.
+ *
+ * Without an OA Secret Key configured there is nothing to verify against, so
+ * the event is accepted and logged — the same transition rule as the other
+ * channels. Once the key is set, unsigned or mis-signed events are rejected
+ * before anything (tag events included) is enqueued.
+ */
+const assertWebhookSignature = async (input: {
+  req: Request
+  rawBody: string
+  webhookData: ZaloWebhookEvent
+  config: ZaloConfig
+}): Promise<void> => {
+  const { req, rawBody, webhookData, config } = input
+  const oaSecretKey = config.oaSecretKey
+  if (!oaSecretKey) {
+    logger.warn(
+      "Zalo webhook accepted without signature check: no OA Secret Key configured",
+    )
+    return
+  }
 
-    const appId = payload.app_id
-    const timeStamp = payload.timestamp
-    const dataString = JSON.stringify(payload)
-    const content = appId + dataString + timeStamp + config.verifyToken
-    const expectedHash = await sha256Hex(content)
+  const header = req.headers.get(SIGNATURE_HEADER) ?? ""
+  const received = (
+    header.startsWith(SIGNATURE_PREFIX)
+      ? header.slice(SIGNATURE_PREFIX.length)
+      : header
+  ).toLowerCase()
+  const expected = await sha256Hex(
+    `${config.clientId}${rawBody}${webhookData.timestamp ?? ""}${oaSecretKey}`,
+  )
 
-    return timingSafeStringEqual(signatureHash, expectedHash)
-  } catch {
-    return false
+  if (!(received && timingSafeStringEqual(received, expected))) {
+    throw new SdkException("Invalid webhook signature")
   }
 }
 
@@ -87,12 +107,13 @@ const handleWebhookEvent = async (
   queue: ContextQueue,
 ): Promise<void> => {
   try {
-    const body = await req.json()
-    if (!body) {
+    const rawBody = await req.text()
+    if (!rawBody) {
       throw new SdkException("Empty webhook payload")
     }
 
-    const webhookData = zaloWebhookEventSchema.parse(body)
+    const webhookData = zaloWebhookEventSchema.parse(JSON.parse(rawBody))
+    await assertWebhookSignature({ req, rawBody, webhookData, config })
 
     // Tag events carry oa_id + tag (no sender/recipient). Route them before
     // the message-event handling below.
@@ -107,19 +128,6 @@ const handleWebhookEvent = async (
       })
       return
     }
-
-    // const signature = req.headers.get("X-ZEvent-Signature") ?? ""
-    // if (!signature) {
-    //   throw new SdkException("Missing webhook signature")
-    // }
-    // const isValidSignature = await _verifyWebhookSignature(
-    //   webhookData,
-    //   signature,
-    //   config,
-    // )
-    // if (!isValidSignature) {
-    //   throw new SdkException("Invalid webhook signature")
-    // }
 
     if (webhookData.app_id !== config.clientId) {
       throw new SdkException("Invalid app_id in webhook payload")

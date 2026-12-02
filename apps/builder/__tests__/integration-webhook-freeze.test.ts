@@ -8,6 +8,8 @@ const findIntegrationTiktokByOpenId = vi.fn()
 const telegramHandleRequest = vi.fn()
 const tiktokHandleRequest = vi.fn()
 const loggerInfo = vi.fn()
+const dbWhere = vi.fn()
+const dbUpdate = vi.fn(() => ({ set: () => ({ where: dbWhere }) }))
 
 vi.mock("@chatbotx.io/business", async () => {
   const { resolveWorkspaceFreezeReason } = await import(
@@ -27,7 +29,7 @@ vi.mock("@chatbotx.io/business", async () => {
 })
 
 vi.mock("@chatbotx.io/database/client", () => ({
-  db: { update: vi.fn() },
+  db: { update: dbUpdate },
   eq: vi.fn(),
 }))
 
@@ -194,5 +196,33 @@ describe("tiktok webhook freeze", () => {
 
     expect(await response.text()).toBe("ok")
     expect(tiktokHandleRequest).not.toHaveBeenCalled()
+  })
+})
+
+describe("tiktok authorization.removed", () => {
+  const request = () =>
+    asNextRequest(
+      "http://localhost/integrations/tiktok",
+      JSON.stringify({ user_openid: "open-1", event: "authorization.removed" }),
+    )
+
+  test("does not disconnect the inbox when the signature check fails", async () => {
+    tiktokHandleRequest.mockRejectedValue(
+      new Error("Invalid or missing webhook signature"),
+    )
+
+    const response = await handleWebhook("tiktok", request())
+
+    expect(response.status).toBe(400)
+    expect(dbUpdate).not.toHaveBeenCalled()
+  })
+
+  test("disconnects the inbox only after the signed event is verified", async () => {
+    const response = await handleWebhook("tiktok", request())
+
+    expect(await response.text()).toBe("ok")
+    expect(tiktokHandleRequest).toHaveBeenCalledOnce()
+    expect(dbUpdate).toHaveBeenCalledOnce()
+    expect(dbWhere).toHaveBeenCalledOnce()
   })
 })

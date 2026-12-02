@@ -18,6 +18,11 @@ export const updateZaloSettingsAction = authActionClient
       version: parsedInput.version,
       verifyToken: parsedInput.verifyToken,
       clientSecret: parsedInput.clientSecret,
+      // Like clientSecret, it is re-entered on every save (secrets are never
+      // sent back to the form). Leaving it blank turns verification off.
+      ...(parsedInput.oaSecretKey
+        ? { oaSecretKey: parsedInput.oaSecretKey }
+        : {}),
     }
 
     await platformCredentialService.upsert({

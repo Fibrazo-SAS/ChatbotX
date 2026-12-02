@@ -213,6 +213,7 @@ export default function WhatsappCreate({
           businessId: "",
           phoneNumberId: "",
           accessToken: "",
+          appSecret: "",
           code: "",
           signupSessionId: "",
         },
@@ -542,13 +543,15 @@ function ManualConnectSection({
 
       setValue(FORM_FIELDS.WABA_ID, "")
       setValue(FORM_FIELDS.ACCESS_TOKEN, "")
+      setValue(FORM_FIELDS.APP_SECRET, "")
       setValue(FORM_FIELDS.PHONE_NUMBER_ID, "")
     }
   }, [watchManualConnect, clearPhoneNumbers, setValue])
 
   // Event handlers
   const handleListPhoneNumbers = useCallback(() => {
-    if (!(getValues().wabaId && getValues().accessToken)) {
+    const { wabaId, accessToken, appSecret } = getValues()
+    if (!(wabaId && accessToken && appSecret)) {
       toast.error(t("whatsapp.fillRequiredFields"))
       return
     }
@@ -599,6 +602,14 @@ function ManualConnectSection({
                 label={t("fields.accessToken.label")}
                 name={FORM_FIELDS.ACCESS_TOKEN}
                 required
+              />
+
+              <InputField
+                description={t("whatsapp.manualAppSecretHint")}
+                label={t("fields.appSecret.label")}
+                name={FORM_FIELDS.APP_SECRET}
+                required
+                type="password"
               />
 
               <div className="flex items-center justify-end gap-2">

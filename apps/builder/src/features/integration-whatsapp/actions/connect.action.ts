@@ -32,6 +32,8 @@ import {
   type WhatsappAuthValue,
 } from "@chatbotx.io/integration-whatsapp"
 import {
+  debugToken,
+  debugTokenOrThrow,
   exchangeAccessToken,
   getSharedWabaId,
 } from "@chatbotx.io/integration-whatsapp/api/auth"
@@ -171,8 +173,36 @@ type ConnectErrorMessages = {
   phoneNumberNotFound: string
   signupSessionExpired: string
   unableToVerifyToken: string
+  invalidAppSecret: string
   wabaMismatch: string
   wabaResolveFailed: string
+}
+
+/**
+ * Manual connect stores the customer's Meta App Secret so their webhooks can
+ * be signature-verified. A wrong secret would make every future webhook fail
+ * verification, so prove it belongs to the app that issued the access token
+ * before saving: Graph only accepts the `{app-id}|{app-secret}` app token when
+ * the pair matches.
+ */
+async function assertManualAppSecret(params: {
+  accessToken: string
+  appSecret: string
+  messages: ConnectErrorMessages
+}): Promise<void> {
+  const { accessToken, appSecret, messages } = params
+  const tokenData = await debugToken(accessToken)
+  if (!tokenData?.app_id) {
+    throw new ChatbotXException(messages.unableToVerifyToken)
+  }
+
+  const verified = await debugTokenOrThrow(
+    accessToken,
+    `${tokenData.app_id}|${appSecret}`,
+  ).catch(() => null)
+  if (!verified) {
+    throw new ChatbotXException(messages.invalidAppSecret)
+  }
 }
 
 /**
@@ -770,6 +800,7 @@ export const connectWhatsappAction = authActionClient
         phoneNumberNotFound: t("whatsapp.connect.errors.phoneNumberNotFound"),
         signupSessionExpired: t("whatsapp.signupSessionExpired"),
         unableToVerifyToken: t("whatsapp.connect.errors.unableToVerifyToken"),
+        invalidAppSecret: t("whatsapp.connect.errors.invalidAppSecret"),
         wabaMismatch: t("whatsapp.connect.errors.wabaMismatch"),
         wabaResolveFailed: t("whatsapp.connect.errors.wabaResolveFailed"),
       }
@@ -813,6 +844,13 @@ export const connectWhatsappAction = authActionClient
         }
 
         const { accessToken, wabaId, businessId, phoneNumber } = preparedInput
+        if (isManual) {
+          await assertManualAppSecret({
+            accessToken,
+            appSecret: parsedInput.appSecret ?? "",
+            messages,
+          })
+        }
         await ensurePhoneNumberNotConnected(phoneNumber.id, messages)
 
         const integrationId = createId()
@@ -834,6 +872,7 @@ export const connectWhatsappAction = authActionClient
           phoneNumber,
           businessId,
           isManual,
+          manualAppSecret: parsedInput.appSecret,
         })
 
         if (!isManual) {

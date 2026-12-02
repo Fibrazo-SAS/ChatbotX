@@ -57,6 +57,39 @@ describe("Zalo credential actions", () => {
       },
     })
   })
+  test("stores the OA Secret Key when provided", async () => {
+    await call(updateZaloSettingsAction)({
+      ctx: { user: { id: "user-1" } },
+      bindArgsParsedInputs: ["user"],
+      parsedInput: {
+        clientId: "id",
+        version: "v1",
+        verifyToken: "verify",
+        clientSecret: "secret",
+        oaSecretKey: "oa-key",
+      },
+    })
+    expect(upsertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ oaSecretKey: "oa-key" }),
+      }),
+    )
+  })
+  test("drops a blank OA Secret Key instead of storing an empty one", async () => {
+    await call(updateZaloSettingsAction)({
+      ctx: { user: { id: "user-1" } },
+      bindArgsParsedInputs: ["user"],
+      parsedInput: {
+        clientId: "id",
+        version: "v1",
+        verifyToken: "verify",
+        clientSecret: "secret",
+        oaSecretKey: "",
+      },
+    })
+    const [[{ config }]] = upsertSpy.mock.calls as [[{ config: object }]]
+    expect(config).not.toHaveProperty("oaSecretKey")
+  })
   test.each([
     "clientId",
     "version",

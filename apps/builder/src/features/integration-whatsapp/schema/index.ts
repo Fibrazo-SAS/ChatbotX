@@ -71,6 +71,9 @@ export const connectWhatsappSchema = z
     workspaceId: z.string().nullish(),
     signupSessionId: z.string().nullish(),
     accessToken: z.string().nullish(),
+    // Manual connect only: the customer's Meta App Secret, the key Meta signs
+    // every webhook with. Required there so the webhook can be verified.
+    appSecret: z.string().trim().nullish(),
     code: z.string().nullish(),
   })
   .superRefine((data, ctx) => {
@@ -94,6 +97,13 @@ export const connectWhatsappSchema = z
           code: z.ZodIssueCode.custom,
           message: "Required access token",
           path: ["accessToken"],
+        })
+      }
+      if (!data.appSecret) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Required app secret",
+          path: ["appSecret"],
         })
       }
       return

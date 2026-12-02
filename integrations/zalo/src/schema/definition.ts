@@ -4,7 +4,14 @@ export const DEFAULT_VERSION = "v4"
 
 export const ZALO_MESSAGE_METADATA = "SENT_FROM_CHATBOTX"
 
-export type ZaloConfig = Oauth2Config
+export type ZaloConfig = Oauth2Config & {
+  /**
+   * "OA Secret Key" from the Zalo app's Webhook settings — the key Zalo signs
+   * `X-ZEvent-Signature` with. Optional on the platform credential; webhooks
+   * are verified only when it is set.
+   */
+  oaSecretKey?: string
+}
 
 export type ZaloAuthValue = Oauth2AuthValue & {
   oaId: string

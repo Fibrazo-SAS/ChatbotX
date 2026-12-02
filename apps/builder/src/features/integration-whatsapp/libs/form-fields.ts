@@ -11,6 +11,7 @@ import type { ConnectWhatsappSchema } from "../schema"
 export const FORM_FIELDS = {
   WABA_ID: "wabaId",
   ACCESS_TOKEN: "accessToken",
+  APP_SECRET: "appSecret",
   CONNECT_EXISTING: "connectExisting",
   TRANSFER_PHONE_NUMBER: "transferPhoneNumber",
   MANUAL_CONNECT: "manualConnect",

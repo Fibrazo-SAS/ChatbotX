@@ -11,7 +11,10 @@ import { db, isDatabaseError } from "@chatbotx.io/database/client"
 import { integrationTypes } from "@chatbotx.io/database/partials"
 import { integrationTelegramModel } from "@chatbotx.io/database/schema"
 import type { UserModel } from "@chatbotx.io/database/types"
-import type { TelegramAuthValue } from "@chatbotx.io/integration-telegram"
+import {
+  generateWebhookSecretToken,
+  type TelegramAuthValue,
+} from "@chatbotx.io/integration-telegram"
 import { createId } from "@chatbotx.io/utils"
 import { redirect } from "next/navigation"
 import { isCloud } from "@/env"
@@ -67,9 +70,13 @@ export const connectTelegramAction = authActionClient
         }
 
         const result = await db.transaction(async (tx) => {
+          // Registered with Telegram below as `secret_token`; the webhook route
+          // rejects any delivery that doesn't echo it back.
+          const webhookSecretToken = generateWebhookSecretToken()
           const auth: TelegramAuthValue = {
             authType: "secretText",
             secretText: parsedInput.botToken,
+            metadata: { webhookSecretToken },
           }
           let createdWorkspace = false
 
@@ -117,6 +124,7 @@ export const connectTelegramAction = authActionClient
           await integrations.telegram.runAction("registerWebhook", {
             botToken: parsedInput.botToken,
             webhookUrl,
+            secretToken: webhookSecretToken,
           })
 
           return {

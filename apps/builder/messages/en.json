@@ -2629,6 +2629,10 @@
     },
     "adSource": {
       "label": "Ad source"
+    },
+    "oaSecretKey": {
+      "label": "OA Secret Key",
+      "description": "From the Webhook settings of your Zalo app. When set, webhooks without a valid signature are rejected."
     }
   },
   "metaConversions": {
@@ -4056,7 +4060,8 @@
         "phoneNumberNotFound": "Selected WhatsApp phone number was not found.",
         "unableToVerifyToken": "Unable to verify the WhatsApp token.",
         "wabaMismatch": "Selected WhatsApp Business Account does not match the authorization.",
-        "wabaResolveFailed": "Could not resolve the WhatsApp Business Account from the authorization."
+        "wabaResolveFailed": "Could not resolve the WhatsApp Business Account from the authorization.",
+        "invalidAppSecret": "The App Secret does not match the Meta app that issued this access token."
       }
     },
     "reconnect": {
@@ -4292,7 +4297,8 @@
         "title": "Automatic Events",
         "description": "Automatically send conversion events from this WhatsApp number to Meta. If the permission is missing, reconnect the account to grant it."
       }
-    }
+    },
+    "manualAppSecretHint": "Find it in your Meta App Dashboard under App settings → Basic. It is used to verify that webhooks really come from Meta."
   },
   "zalo": {
     "title": "Zalo OA",

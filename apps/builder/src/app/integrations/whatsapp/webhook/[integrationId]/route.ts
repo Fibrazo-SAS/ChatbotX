@@ -1,4 +1,5 @@
 import type { WhatsappAuthValue } from "@chatbotx.io/integration-whatsapp"
+import { timingSafeStringEqual } from "@chatbotx.io/utils/crypto"
 import { integrationQueue } from "@chatbotx.io/worker-config"
 import type { NextRequest } from "next/server"
 import {
@@ -54,7 +55,7 @@ const handleGet = async (req: NextRequest, integrationId: string) => {
     return json({ message: "Challenge too long" }, 400)
   }
 
-  if (token !== auth.verifyToken) {
+  if (!(token && timingSafeStringEqual(token, auth.verifyToken ?? ""))) {
     logger.warn(
       { integrationId },
       "Whatsapp manual webhook verify_token mismatch",
@@ -103,7 +104,11 @@ const handlePost = async (req: NextRequest, integrationId: string) => {
     const handlerResult = await integration.handleRequest({
       config: {
         verifyToken: auth.verifyToken,
+        // The handler verifies `x-hub-signature-256` against this App Secret.
+        // Manual integrations connected before the App Secret was collected
+        // have none stored; only those fall back to the logged unsigned path.
         clientSecret: auth.clientSecret,
+        allowUnsignedWebhook: !auth.clientSecret,
         manualIntegration: true,
         // biome-ignore lint/suspicious/noExplicitAny: pass-through config
       } as any,

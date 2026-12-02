@@ -106,6 +106,9 @@ export const zaloCredentialSchema = z.object({
   version: z.string(),
   verifyToken: z.string(),
   clientSecret: z.string(),
+  // Zalo "OA Secret Key" (app Webhook settings): signs X-ZEvent-Signature.
+  // Optional — webhooks are verified only once it is set. Never public.
+  oaSecretKey: z.string().optional(),
 })
 export type ZaloCredential = z.infer<typeof zaloCredentialSchema>
 
@@ -309,6 +312,7 @@ export const zaloCredentialUpdateSchema = z.object({
   version: z.string().trim().min(1),
   verifyToken: z.string().trim().min(1),
   clientSecret: z.string().trim().min(1),
+  oaSecretKey: z.string().trim().optional(),
 })
 export type ZaloCredentialUpdate = z.infer<typeof zaloCredentialUpdateSchema>
 

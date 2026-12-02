@@ -15,9 +15,15 @@ export async function sha256Hex(payload: string): Promise<string> {
     .join("")
 }
 
+/**
+ * HMAC-SHA256 → lowercase hex. Pass the raw request bytes (`ArrayBuffer`)
+ * when the provider signs the exact payload bytes (e.g. Meta's
+ * `x-hub-signature-256`), so a decode/re-encode round-trip can never change
+ * what is hashed. Strings are UTF-8 encoded.
+ */
 export async function hmacSha256Hex(
   secret: string,
-  payload: string,
+  payload: string | ArrayBuffer,
 ): Promise<string> {
   const enc = new TextEncoder()
   const key = await crypto.subtle.importKey(
@@ -27,7 +33,8 @@ export async function hmacSha256Hex(
     false,
     ["sign"],
   )
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payload))
+  const data = typeof payload === "string" ? enc.encode(payload) : payload
+  const sig = await crypto.subtle.sign("HMAC", key, data)
   return Array.from(new Uint8Array(sig))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
